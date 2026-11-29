@@ -10,3 +10,6 @@ The baseline documents are [ARCHITECTURE](../ARCHITECTURE.md), [DATABASE_DESIGN]
 | [D30](D30-platform-admin-cli.md)             | Platform administrator CLI              | Accepted, implemented | ARCHITECTURE §6.2 and LOCAL_DEVELOPMENT §Start the stack |
 | [D31](D31-single-connection-and-timeouts.md) | Single connection and database timeouts | Accepted, implemented | ARCHITECTURE §3.3–3.4 and DATABASE_DESIGN §11.1          |
 | [D32](D32-time-zones.md)                     | Time zone input and storage             | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §4.1               |
+| [D33](D33-patient-search-post.md)            | Patient search with POST                | Accepted, implemented | ARCHITECTURE §6.2 and RBAC_MATRIX §3.3                   |
+| [D34](D34-doctor-profile-from-role.md)       | Doctor profiles follow staff roles      | Accepted, implemented | ARCHITECTURE §3.3 and §6.2 and RBAC_MATRIX §3.2          |
+| [D35](D35-reason-codes.md)                   | Reason codes for patient disposition    | Accepted, implemented | DATABASE_DESIGN §5 and ARCHITECTURE §6.2                 |

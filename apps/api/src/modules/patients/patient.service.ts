@@ -1,0 +1,396 @@
+import { patientMrn, type DeactivatePatientInput, type MarkDuplicateInput } from '@clinik/shared';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { notFound } from '../../core/access/access';
+import { AuditWriter } from '../../core/audit';
+import { CLOCK, type Clock } from '../../core/clock/clock';
+import { branches, organizations } from '../../core/db/schema/m1a';
+import { patients } from '../../core/db/schema/m2a';
+import { parseInput } from '../../core/errors/http-validation';
+import {
+  cursorPage,
+  cursorPageWithPosition,
+  cursorTimestamp,
+  readCursor,
+  readCursorPosition,
+} from '../../core/pagination/cursor';
+import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
+import type { RequestMeta } from '../identity/core';
+import {
+  createPatientInput,
+  duplicateMatchCap,
+  patientSearchInput,
+  updatePatientInput,
+  type DuplicateReason,
+  type NewPatient,
+} from './patient.dto';
+
+export const pageCursor = z.guid();
+const duplicateCursor = z.tuple([z.number().int().min(1).max(3), pageCursor]);
+type Patient = typeof patients.$inferSelect;
+type DuplicateInput = Pick<
+  NewPatient,
+  'firstName' | 'lastName' | 'dateOfBirth' | 'email' | 'phone'
+>;
+const patientName = sql`lower(${patients.lastName} || ' ' || ${patients.firstName})`;
+
+function stateChanged(): never {
+  throw new HttpException({ code: 'PATIENT_STATE_CHANGED' }, 409);
+}
+
+function patientDto(patient: Patient) {
+  return {
+    id: patient.id,
+    organizationId: patient.organizationId,
+    mrn: patient.mrn,
+    firstName: patient.firstName,
+    lastName: patient.lastName,
+    dateOfBirth: patient.dateOfBirth,
+    sexAtBirth: patient.sexAtBirth,
+    gender: patient.gender,
+    email: patient.email,
+    phone: patient.phone,
+    addressLine1: patient.addressLine1,
+    addressLine2: patient.addressLine2,
+    city: patient.city,
+    region: patient.region,
+    postalCode: patient.postalCode,
+    country: patient.country,
+    preferredBranchId: patient.preferredBranchId,
+    status: patient.status,
+    deceasedAt: patient.deceasedAt,
+    verificationStatus: patient.verificationStatus,
+    verifiedAt: patient.verifiedAt,
+    verifiedBy: patient.verifiedBy,
+    sourceSystem: patient.sourceSystem,
+    createdAt: patient.createdAt,
+    updatedAt: patient.updatedAt,
+  };
+}
+
+@Injectable()
+export class PatientService {
+  constructor(
+    @Inject(AuditWriter) private readonly audit: AuditWriter,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  private async today({ tx, orgId }: TenantOperation): Promise<string> {
+    const [organization] = await tx
+      .select({ timeZone: organizations.defaultTimezone })
+      .from(organizations)
+      .where(eq(organizations.id, orgId));
+    if (!organization) notFound();
+    const formatter = new Intl.DateTimeFormat('en', {
+      timeZone: organization.timeZone,
+      calendar: 'iso8601',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const { year, month, day } = Object.fromEntries(
+      formatter.formatToParts(this.clock.now()).map(({ type, value }) => [type, value]),
+    );
+    return `${year}-${month}-${day}`;
+  }
+
+  async search(actor: TenantOperation, input: unknown) {
+    const { q, dob, verification, status, cursor, limit } = parseInput(
+      patientSearchInput(await this.today(actor)),
+      input,
+    );
+    const { tx, orgId } = actor;
+    const since = readCursor(cursor, pageCursor);
+    const mrn = q ? patientMrn.safeParse(q.toUpperCase()) : undefined;
+    const rows = await tx
+      .select({ patient: patients, id: patients.id, cursorAt: cursorTimestamp(patients.createdAt) })
+      .from(patients)
+      .where(
+        and(
+          eq(patients.organizationId, orgId),
+          dob ? eq(patients.dateOfBirth, dob) : undefined,
+          verification && eq(patients.verificationStatus, verification),
+          status && eq(patients.status, status),
+          mrn?.success
+            ? eq(patients.mrn, mrn.data)
+            : q
+              ? or(sql`${patientName} % lower(${q})`, sql`lower(${q}) <% ${patientName}`)
+              : undefined,
+          since
+            ? sql`(${patients.createdAt}, ${patients.id}) < (${since.at}::timestamptz, ${since.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(patients.createdAt), desc(patients.id))
+      .limit(limit + 1);
+    const page = cursorPage(rows, limit);
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.map(({ patient }) => patientDto(patient)),
+    };
+  }
+
+  private duplicateRows(
+    { tx, orgId }: TenantOperation,
+    input: DuplicateInput,
+    excludedId?: string,
+    cursor?: string,
+  ) {
+    const { firstName, lastName, dateOfBirth, email, phone } = input;
+    const nameMatches = sql<boolean>`similarity(${patientName}, lower(${lastName + ' ' + firstName})) >= 0.6`;
+    const emailMatches = email
+      ? sql<boolean>`coalesce(${patients.email} = ${email}::citext, false)`
+      : sql<boolean>`false`;
+    const phoneMatches = phone
+      ? sql<boolean>`coalesce(${patients.phone} = ${phone}, false)`
+      : sql<boolean>`false`;
+    const strength = sql<number>`((${nameMatches})::int + (${emailMatches})::int + (${phoneMatches})::int)`;
+    const since = readCursorPosition(cursor, duplicateCursor);
+    return tx
+      .select({
+        id: patients.id,
+        mrn: patients.mrn,
+        firstName: patients.firstName,
+        lastName: patients.lastName,
+        dateOfBirth: patients.dateOfBirth,
+        status: patients.status,
+        strength,
+        name: nameMatches,
+        email: emailMatches,
+        phone: phoneMatches,
+      })
+      .from(patients)
+      .where(
+        and(
+          eq(patients.organizationId, orgId),
+          eq(patients.dateOfBirth, dateOfBirth),
+          or(nameMatches, emailMatches, phoneMatches),
+          excludedId ? ne(patients.id, excludedId) : undefined,
+          since
+            ? sql`(${strength} < ${since[0]} OR (${strength} = ${since[0]} AND ${patients.id} > ${since[1]}::uuid))`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(strength), asc(patients.id));
+  }
+
+  private matchDto({
+    name,
+    email,
+    phone,
+    id,
+    mrn,
+    firstName,
+    lastName,
+    dateOfBirth,
+    status,
+  }: Awaited<ReturnType<PatientService['duplicateRows']>>[number]) {
+    const reasons: DuplicateReason[] = [];
+    if (name) reasons.push('name');
+    if (email) reasons.push('email');
+    if (phone) reasons.push('phone');
+    return { id, mrn, firstName, lastName, dateOfBirth, status, reasons };
+  }
+
+  private async checkPreferredBranch({ tx, orgId }: TenantOperation, branchId?: string | null) {
+    if (!branchId) return;
+    const [branch] = await tx
+      .select({ status: branches.status })
+      .from(branches)
+      .where(and(eq(branches.organizationId, orgId), eq(branches.id, branchId)))
+      .for('share');
+    if (!branch) notFound();
+    if (branch.status !== 'active') throw new HttpException({ code: 'BRANCH_INACTIVE' }, 422);
+  }
+
+  async create(actor: TenantOperation, input: unknown, meta: RequestMeta) {
+    const { acknowledgeDuplicates, ...values } = parseInput(
+      createPatientInput(await this.today(actor)),
+      input,
+    );
+    await this.checkPreferredBranch(actor, values.preferredBranchId);
+    const candidates = this.duplicateRows(actor, values);
+    const matches = await (acknowledgeDuplicates
+      ? candidates
+      : candidates.limit(duplicateMatchCap + 1));
+    if (matches.length && !acknowledgeDuplicates) {
+      throw new HttpException(
+        {
+          code: 'POSSIBLE_DUPLICATE',
+          matches: matches.slice(0, duplicateMatchCap).map((row) => this.matchDto(row)),
+          truncated: matches.length > duplicateMatchCap,
+        },
+        409,
+      );
+    }
+    const { tx, orgId, userId } = actor;
+    const [patient] = await tx
+      .insert(patients)
+      .values({
+        ...values,
+        organizationId: orgId,
+        sourceSystem: 'manual',
+        mrn: sql`'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0')`,
+        verificationStatus: 'verified',
+        verifiedAt: this.clock.now(),
+        verifiedBy: userId,
+        createdBy: userId,
+      })
+      .returning();
+    await this.record(actor, meta, patient.id, 'patient.created', Object.keys(values));
+    if (matches.length) {
+      await this.record(actor, meta, patient.id, 'patient.duplicate_acknowledged', undefined, {
+        patientIds: matches.map(({ id }) => id),
+      });
+    }
+    return patientDto(patient);
+  }
+
+  async find({ tx, orgId }: TenantOperation, id: string, lock = false) {
+    const query = tx
+      .select()
+      .from(patients)
+      .where(and(eq(patients.organizationId, orgId), eq(patients.id, id)));
+    const [patient] = await (lock ? query.for('no key update') : query);
+    return patient ?? notFound();
+  }
+
+  async get(actor: TenantOperation, id: string) {
+    return patientDto(await this.find(actor, id));
+  }
+
+  async patch(actor: TenantOperation, id: string, input: unknown, meta: RequestMeta) {
+    const changes = parseInput(updatePatientInput(await this.today(actor)), input);
+    await this.find(actor, id);
+    await this.checkPreferredBranch(actor, changes.preferredBranchId);
+    const patient = await this.update(actor, id, changes);
+    await this.record(actor, meta, id, 'patient.updated', Object.keys(changes));
+    return patientDto(patient);
+  }
+
+  async possibleDuplicates(
+    actor: TenantOperation,
+    id: string,
+    cursor: string | undefined,
+    limit: number,
+  ) {
+    const patient = await this.find(actor, id);
+    const pageSize = Math.min(limit, duplicateMatchCap);
+    const page = cursorPageWithPosition(
+      await this.duplicateRows(actor, patient, id, cursor).limit(pageSize + 1),
+      pageSize,
+      ({ strength, id: matchId }) => [strength, matchId],
+    );
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.map((row) => this.matchDto(row)),
+      truncated: page.nextCursor !== null,
+    };
+  }
+
+  async verify(actor: TenantOperation, id: string, meta: RequestMeta) {
+    const patient = await this.find(actor, id, true);
+    if (patient.status !== 'active' || patient.verificationStatus !== 'pending') stateChanged();
+    const updated = await this.update(actor, id, {
+      verificationStatus: 'verified',
+      verifiedAt: this.clock.now(),
+      verifiedBy: actor.userId,
+    });
+    await this.record(actor, meta, id, 'patient.verified', [
+      'verificationStatus',
+      'verifiedAt',
+      'verifiedBy',
+    ]);
+    return patientDto(updated);
+  }
+
+  private async lockDuplicateTarget(
+    actor: TenantOperation,
+    id: string,
+    existingPatientId: string,
+    pendingOnly: boolean,
+  ) {
+    if (id === existingPatientId) throw new HttpException({ code: 'SAME_PATIENT' }, 422);
+    const { tx, orgId } = actor;
+    const locked = await tx
+      .select()
+      .from(patients)
+      .where(and(eq(patients.organizationId, orgId), inArray(patients.id, [id, existingPatientId])))
+      .orderBy(patients.id)
+      .for('no key update');
+    const target = locked.find((row) => row.id === id);
+    const existing = locked.find((row) => row.id === existingPatientId);
+    if (!target || !existing) notFound();
+    if (target.status !== 'active' || (pendingOnly && target.verificationStatus !== 'pending'))
+      stateChanged();
+    if (existing.status !== 'active')
+      throw new HttpException({ code: 'EXISTING_PATIENT_INACTIVE' }, 422);
+  }
+
+  async markDuplicate(
+    actor: TenantOperation,
+    id: string,
+    { existingPatientId }: MarkDuplicateInput,
+    meta: RequestMeta,
+  ) {
+    await this.lockDuplicateTarget(actor, id, existingPatientId, true);
+    const updated = await this.update(actor, id, { status: 'inactive' });
+    await this.record(actor, meta, id, 'patient.marked_duplicate', ['status'], {
+      existingPatientId,
+      reasonCode: 'duplicate_of_existing',
+    });
+    return patientDto(updated);
+  }
+
+  async deactivate(
+    actor: TenantOperation,
+    id: string,
+    input: DeactivatePatientInput,
+    meta: RequestMeta,
+  ) {
+    if (input.reasonCode === 'duplicate_of_existing') {
+      await this.lockDuplicateTarget(actor, id, input.existingPatientId, false);
+    } else {
+      const patient = await this.find(actor, id, true);
+      if (patient.status !== 'active') stateChanged();
+    }
+    const updated = await this.update(actor, id, { status: 'inactive' });
+    await this.record(actor, meta, id, 'patient.deactivated', ['status'], input);
+    return patientDto(updated);
+  }
+
+  private async update({ tx, orgId }: TenantOperation, id: string, changes: Partial<Patient>) {
+    const [updated] = await tx
+      .update(patients)
+      .set(changes)
+      .where(and(eq(patients.organizationId, orgId), eq(patients.id, id)))
+      .returning();
+    return updated ?? notFound();
+  }
+
+  private record(
+    { tx, orgId, userId }: TenantOperation,
+    meta: RequestMeta,
+    id: string,
+    action: string,
+    changedFields?: string[],
+    metadata?: Record<string, unknown>,
+  ) {
+    return this.audit.record(
+      {
+        ...meta,
+        action,
+        organizationId: orgId,
+        actorUserId: userId,
+        resourceType: 'patient',
+        resourceId: id,
+        outcome: 'success',
+        changedFields,
+        metadata,
+      },
+      tx,
+    );
+  }
+}

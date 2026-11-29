@@ -19,7 +19,13 @@ import {
   TenantWork,
   type TenantRequest,
 } from '../tenancy-context/request-transaction';
-import { forbidden, notFound, PLATFORM_ADMIN, REQUIRED_PERMISSION } from './access';
+import {
+  forbidden,
+  HIDE_FROM_PLATFORM_ADMIN,
+  notFound,
+  PLATFORM_ADMIN,
+  REQUIRED_PERMISSION,
+} from './access';
 
 const orgIdInput = z.guid().transform((id) => id.toLowerCase());
 
@@ -34,6 +40,14 @@ export class PlatformAdminGuard implements CanActivate {
     ]);
     const req = context.switchToHttp().getRequest<TenantRequest>();
     if (required && !req.auth?.isPlatformAdmin) notFound();
+    if (
+      req.auth?.isPlatformAdmin &&
+      this.reflector.getAllAndOverride<boolean>(HIDE_FROM_PLATFORM_ADMIN, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    )
+      notFound();
     return true;
   }
 }

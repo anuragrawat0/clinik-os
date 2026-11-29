@@ -680,6 +680,11 @@ describe('staff invitation HTTP', () => {
         resource_id: invitation.id,
         actor_user_id: me.body.user.id,
       },
+      {
+        action: 'doctor.profile.created',
+        organization_id: organizationA,
+        actor_user_id: me.body.user.id,
+      },
     ]);
   });
 
@@ -1502,6 +1507,9 @@ describe('provisioning and tenant access', () => {
     await assertAuditActions([
       ['invitation.created', organizationA],
       [revoked.status === 204 ? 'invitation.revoked' : 'invitation.accepted', organizationA],
+      ...(accepted.status === 204
+        ? [['doctor.profile.created', organizationA] satisfies [string, string]]
+        : []),
     ]);
   });
 
@@ -1559,6 +1567,7 @@ describe('provisioning and tenant access', () => {
       await assertAuditActions([
         ['invitation.created', organizationA],
         ['invitation.accepted', organizationA],
+        ['doctor.profile.created', organizationA],
       ]);
     } finally {
       await mailpit.stop();

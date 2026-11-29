@@ -114,7 +114,11 @@ export class OrganizationService {
     return { ...actor, roles };
   }
 
-  async activeMemberRoles({ tx, orgId }: OrganizationActor, userId: string) {
+  async activeMemberRoles(context: OrganizationActor, userId: string) {
+    return (await this.findActiveMemberRoles(context, userId)) ?? notFound();
+  }
+
+  async findActiveMemberRoles({ tx, orgId }: OrganizationActor, userId: string) {
     const rows = await tx
       .select({
         id: staffRoleAssignments.id,
@@ -136,7 +140,7 @@ export class OrganizationService {
           eq(organizationMembers.status, 'active'),
         ),
       );
-    if (!rows.length) notFound();
+    if (!rows.length) return undefined;
     return rows.flatMap(({ id, role, branchId }) =>
       id !== null && role !== null && isStaffRole(role) ? [{ id, role, branchId }] : [],
     );

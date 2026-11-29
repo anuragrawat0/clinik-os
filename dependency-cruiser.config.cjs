@@ -18,6 +18,12 @@ module.exports = {
       from: { path: '^apps/web/' },
       to: { path: '^apps/api/' },
     },
+    {
+      name: 'tenancy-must-not-import-scheduling-or-patients',
+      severity: 'error',
+      from: { path: '^apps/api/src/modules/tenancy/' },
+      to: { path: '^apps/api/src/modules/(scheduling|patients)/' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },

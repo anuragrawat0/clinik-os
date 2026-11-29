@@ -15,3 +15,4 @@ export {
   normalizeTimeZone,
   timeZoneOptions,
 } from './time-zone.js';
+export * from './patient.js';
