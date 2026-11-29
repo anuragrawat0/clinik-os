@@ -1,0 +1,12 @@
+# Architecture decision records
+
+The six baseline docs are frozen at v1.2. ADRs in this folder and docs/AS_BUILT.md override them where they conflict. Read these first.
+
+The baseline documents are [ARCHITECTURE](../ARCHITECTURE.md), [DATABASE_DESIGN](../DATABASE_DESIGN.md), [RBAC_MATRIX](../RBAC_MATRIX.md), [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md), [LOCAL_DEVELOPMENT](../LOCAL_DEVELOPMENT.md), and [PROJECT_CONTEXT](../PROJECT_CONTEXT.md). See [AS_BUILT.md](../AS_BUILT.md) for the M1 implementation and [STATUS.md](../STATUS.md) for verification.
+
+| ID | Title | Status | Baseline sections superseded or clarified |
+| --- | --- | --- | --- |
+| [D29a](D29a-removal-and-invitations.md) | Member removal and invitations | Accepted, implemented | ARCHITECTURE §6.2, §7 and §11.1 D26/D29 |
+| [D30](D30-platform-admin-cli.md) | Platform administrator CLI | Accepted, implemented | ARCHITECTURE §6.2 and LOCAL_DEVELOPMENT §Start the stack |
+| [D31](D31-single-connection-and-timeouts.md) | Single connection and database timeouts | Accepted, implemented | ARCHITECTURE §3.3–3.4 and DATABASE_DESIGN §11.1 |
+| [D32](D32-time-zones.md) | Time zone input and storage | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §4.1 |
