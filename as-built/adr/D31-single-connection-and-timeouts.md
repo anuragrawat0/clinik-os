@@ -10,11 +10,11 @@ Request work uses the caller's transaction for database operations inside that t
 
 The tenant guard opens the transaction and the interceptor awaits its completion. `afterCommit` and `afterRollback` run after the transaction ends and the pool client has been released. All hooks for the outcome run in registration order and are awaited. The first hook failure is propagated after the remaining hooks run. Later failures log only their error class with a fixed message. If the rollback hooks succeed, the interceptor propagates the original transaction error.
 
-| Runtime setting | Default | Environment variable |
-| --- | --- | --- |
-| Connection acquire timeout | 5 s | `DB_POOL_ACQUIRE_TIMEOUT_MS` |
-| PostgreSQL statement timeout | 10 s | `DB_STATEMENT_TIMEOUT_MS` |
-| PostgreSQL idle-in-transaction timeout | 15 s | `DB_IDLE_IN_TX_TIMEOUT_MS` |
+| Runtime setting                        | Default | Environment variable         |
+| -------------------------------------- | ------- | ---------------------------- |
+| Connection acquire timeout             | 5 s     | `DB_POOL_ACQUIRE_TIMEOUT_MS` |
+| PostgreSQL statement timeout           | 10 s    | `DB_STATEMENT_TIMEOUT_MS`    |
+| PostgreSQL idle-in-transaction timeout | 15 s    | `DB_IDLE_IN_TX_TIMEOUT_MS`   |
 
 The pool settings apply to runtime `clinic_app` and `clinic_worker` connections. The migrator has a separate pool with a 3 s connection timeout. It does not set either PostgreSQL session timeout. Recognized pool acquire timeouts reaching the HTTP problem filter return `503 SERVICE_UNAVAILABLE`.
 

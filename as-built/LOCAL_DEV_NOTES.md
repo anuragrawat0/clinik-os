@@ -21,13 +21,13 @@ Enter the password on stdin. A terminal prompts twice and a pipe supplies one li
 
 Encode an `@` in a URL password as `%40`. A literal `#`, `/`, `?` or `%` can break URL parsing or decoding. For Compose, choose a URL-safe `CLINIC_APP_PASSWORD`. Compose interpolates the same value into the API URL and supplies it as the database role password during initialization. [docker-compose.yml:12](../docker-compose.yml#L12) · [docker-compose.yml:86](../docker-compose.yml#L86) · [001-roles.sh](../database/bootstrap/001-roles.sh)
 
-| Exit code | Meaning |
-| --- | --- |
-| 0 | User and audit row committed. |
-| 1 | Invalid command usage, email or name, or the email already exists. |
-| 2 | `DATABASE_URL` is missing, stdin is missing or confirmation failed, or the password policy rejected the password. |
-| 3 | Malformed database URL or failure to connect. This includes database authentication or a missing database. |
-| 4 | Unexpected bootstrap failure, including a failed runtime-role check or audit transaction. |
+| Exit code | Meaning                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| 0         | User and audit row committed.                                                                                     |
+| 1         | Invalid command usage, email or name, or the email already exists.                                                |
+| 2         | `DATABASE_URL` is missing, stdin is missing or confirmation failed, or the password policy rejected the password. |
+| 3         | Malformed database URL or failure to connect. This includes database authentication or a missing database.        |
+| 4         | Unexpected bootstrap failure, including a failed runtime-role check or audit transaction.                         |
 
 Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and [create-admin.ts:113](../apps/api/src/cli/create-admin.ts#L113). The [bootstrap integration tests](../apps/api/test/db/admin-bootstrap.int.spec.ts#L85) cover successful startup, duplicates and rollback on audit failure.
 
