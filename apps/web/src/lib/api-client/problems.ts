@@ -1,7 +1,7 @@
 const messages: Readonly<Record<string, string>> = {
-  FORBIDDEN: 'You don’t have permission to do that.',
-  NOT_FOUND: 'This item could not be found or is no longer available.',
-  BRANCH_INACTIVE: 'Reactivate this branch before assigning staff.',
+  FORBIDDEN: "You don't have permission for this action",
+  NOT_FOUND: 'Record not found.',
+  BRANCH_INACTIVE: 'This branch is inactive. Choose an active branch.',
   INVITATION_PENDING: 'An invitation for this email and role is already pending.',
   ALREADY_HAS_ROLE: 'This person already has that role.',
   OWNER_EXISTS: 'This clinic already has an owner.',
@@ -22,11 +22,40 @@ const messages: Readonly<Record<string, string>> = {
   PASSWORD_TOO_LONG: 'Use no more than 128 characters.',
   PASSWORD_TOO_COMMON: 'Choose a less common password.',
   PASSWORD_CONTAINS_EMAIL: 'Choose a password that does not contain your email.',
+  POSSIBLE_DUPLICATE: 'Possible duplicate patients were found.',
+  PATIENT_STATE_CHANGED: 'This record was already resolved',
+  PRIMARY_POLICY_EXISTS: 'This patient already has an active primary policy.',
+  INVALID_POLICY_DATES: 'The end date must be on or after the start date.',
+  SAME_PATIENT: 'Choose a different patient as the existing record.',
+  EXISTING_PATIENT_INACTIVE: 'Choose an active patient as the existing record.',
 };
 
 export const sessionEndedPath = '/login?reason=session-ended';
+export const permissionDeniedMessage = messages.FORBIDDEN;
 
-class ApiProblem extends Error {}
+const fallbackMessages: Readonly<Partial<Record<number, string>>> = {
+  401: messages.UNAUTHENTICATED,
+  403: messages.FORBIDDEN,
+  404: messages.NOT_FOUND,
+};
+
+class ApiProblem extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+function problemCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
+  return typeof error.code === 'string' ? error.code : undefined;
+}
+
+export function isProblem(error: unknown, code: string): boolean {
+  return error instanceof ApiProblem && error.code === code;
+}
 
 export function displayError(error: unknown): string {
   return error instanceof ApiProblem ? error.message : problemMessage(undefined);
@@ -36,29 +65,33 @@ export function problemMessage(
   error: unknown,
   fallback = 'Something went wrong. Please try again.',
 ): string {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
-  return typeof code === 'string' && Object.hasOwn(messages, code) ? messages[code] : fallback;
+  const code = problemCode(error);
+  return code && Object.hasOwn(messages, code) ? messages[code] : fallback;
 }
 
 export function checkResponse(response: Response, error: unknown): void {
   if (!response.ok) {
     throw new ApiProblem(
-      problemMessage(error, response.status === 401 ? messages.UNAUTHENTICATED : undefined),
+      problemMessage(error, fallbackMessages[response.status]),
+      problemCode(error),
     );
   }
 }
 
-export function responseData<T>({
-  data,
-  response,
-  error,
-}: {
+type ApiResult<T> = {
   data?: T;
   response: Response;
   error?: unknown;
-}): T {
+};
+
+export function responseData<T>({ data, response, error }: ApiResult<T>): T {
   checkResponse(response, error);
   if (data === undefined) throw new ApiProblem('The server did not return the information needed.');
   return data;
+}
+
+export function resourceData<T>(result: ApiResult<T>): T {
+  if (result.response.status === 403) throw new ApiProblem(messages.FORBIDDEN, 'FORBIDDEN');
+  if (result.response.status === 404) throw new ApiProblem(messages.NOT_FOUND, 'NOT_FOUND');
+  return responseData(result);
 }

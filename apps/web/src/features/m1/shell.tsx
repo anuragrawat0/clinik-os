@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { sessionEndedPath } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
-import { organizationNavigation } from './permissions';
+import { clinicNavigation } from './permissions';
 import { useLogout, useMe } from './session';
 import { LoadError, Notice, Unavailable, useSingleFlightSubmit } from './ui';
 
@@ -133,7 +133,7 @@ export function ClinicShell({ slug, children }: { slug: string; children: ReactN
               <aside className="m1-sidebar">
                 <strong>{membership.organizationName}</strong>
                 <nav aria-label="Clinic navigation">
-                  {organizationNavigation(roles).map(({ path, label }) => {
+                  {clinicNavigation(roles, account.user.isPlatformAdmin).map(({ path, label }) => {
                     const href = clinicPath(slug) + path;
                     return (
                       <Link

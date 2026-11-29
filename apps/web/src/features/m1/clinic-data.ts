@@ -7,6 +7,20 @@ import { responseData } from '@/lib/api-client/problems';
 export const clinicKey = (id: string) => ['clinic', id] as const;
 export const clinicParams = (orgId: string) => ({ path: { orgId } });
 
+export function useOrganization(orgId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...clinicKey(orgId), 'settings'],
+    enabled,
+    queryFn: async ({ signal }) =>
+      responseData(
+        await apiClient.GET('/api/v1/orgs/{orgId}', {
+          params: clinicParams(orgId),
+          signal,
+        }),
+      ),
+  });
+}
+
 export function useBranches(orgId: string, enabled = true) {
   return useQuery({
     queryKey: [...clinicKey(orgId), 'branches'],

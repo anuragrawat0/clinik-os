@@ -1,0 +1,256 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { useHydrated } from '@/components/auth/use-hydrated';
+import { Button } from '@/components/ui/button';
+import { hasPermission } from '@/features/m1/permissions';
+import { clinicPath, useClinic } from '@/features/m1/shell';
+import { Heading, LoadError, Notice, PermissionDenied } from '@/features/m1/ui';
+import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
+import {
+  clinicToday,
+  DemographicsDetails,
+  DemographicsFields,
+  DemographicsOptionsStatus,
+  readDemographics,
+  useDemographicsOptions,
+  type DemographicsErrors,
+} from './demographics';
+import { DeactivatePatientDialog } from './disposition';
+import { DuplicatePanel } from './duplicates';
+import { Insurance } from './insurance';
+import {
+  usePatient,
+  usePatientAction,
+  usePossibleDuplicates,
+  type Demographics,
+  type Patient,
+} from './patient-data';
+import { patientName, RegistryBadge } from './search';
+
+function DemographicsEditor({
+  orgId,
+  patient,
+  onClose,
+}: {
+  orgId: string;
+  patient: Patient;
+  onClose: () => void;
+}) {
+  const options = useDemographicsOptions(orgId);
+  const hydrated = useHydrated();
+  const runSubmit = useSingleFlightSubmit();
+  const [validation, setValidation] = useState<DemographicsErrors>();
+  const save = usePatientAction(orgId, patient.id);
+  const timeZone = options.timeZone;
+  return (
+    <>
+      <DemographicsOptionsStatus error={options.error} loading={options.loading} />
+      {timeZone && !options.error && !options.loading ? (
+        <form
+          className="m1-form"
+          method="post"
+          aria-label="Edit demographics"
+          aria-busy={save.isPending}
+          autoComplete="off"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!hydrated || save.isPending) return;
+            const data = new FormData(event.currentTarget);
+            const demographics = readDemographics(data, clinicToday(timeZone));
+            if ('errors' in demographics) {
+              setValidation(demographics.errors);
+              return;
+            }
+            const body = Object.fromEntries(
+              (Object.keys(demographics) as Array<keyof Demographics>)
+                .filter((key) => data.has(key) && demographics[key] !== (patient[key] ?? null))
+                .map((key) => [key, demographics[key]]),
+            );
+            if (Object.keys(body).length === 0) {
+              onClose();
+              return;
+            }
+            setValidation(undefined);
+            void runSubmit(async () => {
+              await save.mutateAsync({ kind: 'edit', body });
+              onClose();
+            });
+          }}
+        >
+          <fieldset disabled={save.isPending}>
+            <DemographicsFields
+              patient={patient}
+              branches={options.branches}
+              today={clinicToday(timeZone)}
+              errors={validation}
+            />
+          </fieldset>
+          {save.isError && <LoadError error={save.error} />}
+          <div className="m1-actions">
+            <Button type="button" tone="quiet" onClick={onClose} disabled={save.isPending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!hydrated || save.isPending}>
+              Save demographics
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button type="button" tone="quiet" onClick={onClose}>
+          Cancel
+        </Button>
+      )}
+    </>
+  );
+}
+
+function ProfileDuplicates({
+  orgId,
+  patientId,
+  clinic,
+}: {
+  orgId: string;
+  patientId: string;
+  clinic: string;
+}) {
+  const duplicates = usePossibleDuplicates(orgId, patientId);
+  return (
+    <section className="m1-panel" aria-label="Possible duplicates">
+      <h2>Possible duplicates</h2>
+      <DuplicatePanel clinic={clinic} query={duplicates} />
+    </section>
+  );
+}
+
+export function usePatientTitle(mrn: string) {
+  useEffect(() => {
+    const title = `${mrn} | Clinik OS`;
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      if (document.title === title) document.title = previous;
+    };
+  }, [mrn]);
+}
+
+export function PatientProfileContent({
+  patient,
+  orgId,
+  clinic,
+}: {
+  patient: Patient;
+  orgId: string;
+  clinic: string;
+}) {
+  const { roles } = useClinic();
+  const hydrated = useHydrated();
+  const runSubmit = useSingleFlightSubmit();
+  const verify = usePatientAction(orgId, patient.id);
+  const [editing, setEditing] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
+  const active = patient.status === 'active';
+  const canVerify = hasPermission(roles, 'patient.verify');
+  const canDeactivate = hasPermission(roles, 'patient.deactivate');
+  const canEdit = hasPermission(roles, 'patient.demographics');
+  usePatientTitle(patient.mrn);
+
+  return (
+    <>
+      <Heading title={patient.mrn} />
+      <div className="registry-profile-status">
+        <strong>{patientName(patient)}</strong>
+        <RegistryBadge value={patient.status} />
+        <RegistryBadge value={patient.verificationStatus} />
+        {canVerify && active && patient.verificationStatus === 'pending' && (
+          <Button
+            type="button"
+            disabled={!hydrated || verify.isPending}
+            onClick={() => void runSubmit(() => verify.mutateAsync({ kind: 'verify' }))}
+          >
+            Verify
+          </Button>
+        )}
+        {canDeactivate && active && (
+          <Button type="button" tone="quiet" onClick={() => setDeactivating(true)}>
+            Deactivate
+          </Button>
+        )}
+      </div>
+      {verify.isError && <LoadError error={verify.error} />}
+      <section className="m1-panel" aria-label="Demographics">
+        <h2>Demographics</h2>
+        {editing && canEdit ? (
+          <DemographicsEditor orgId={orgId} patient={patient} onClose={() => setEditing(false)} />
+        ) : (
+          <>
+            <DemographicsDetails patient={patient} orgId={orgId} />
+            {canEdit && (
+              <Button type="button" tone="quiet" onClick={() => setEditing(true)}>
+                Edit demographics
+              </Button>
+            )}
+          </>
+        )}
+      </section>
+      {canVerify && <ProfileDuplicates orgId={orgId} patientId={patient.id} clinic={clinic} />}
+      <Insurance
+        orgId={orgId}
+        patientId={patient.id}
+        canManage={hasPermission(roles, 'insurance.manage')}
+      />
+      {deactivating && canDeactivate && (
+        <DeactivatePatientDialog
+          orgId={orgId}
+          clinic={clinic}
+          patientId={patient.id}
+          onClose={() => setDeactivating(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function Profile({
+  orgId,
+  clinic,
+  patientId,
+}: {
+  orgId: string;
+  clinic: string;
+  patientId: string;
+}) {
+  const patient = usePatient(orgId, patientId);
+  return (
+    <>
+      <Link className="m1-back" href={`${clinic}/patients`}>
+        Back to patients
+      </Link>
+      {patient.isPending && <Notice>Loading patient…</Notice>}
+      {patient.isError && <LoadError error={patient.error} />}
+      {patient.isSuccess && (
+        <PatientProfileContent
+          key={patient.data.id}
+          orgId={orgId}
+          clinic={clinic}
+          patient={patient.data}
+        />
+      )}
+    </>
+  );
+}
+
+export function PatientProfile({ patientId }: { patientId: string }) {
+  const { membership, roles, user } = useClinic();
+  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics'))
+    return <PermissionDenied />;
+  return (
+    <Profile
+      orgId={membership.organizationId}
+      clinic={clinicPath(membership.organizationSlug)}
+      patientId={patientId}
+    />
+  );
+}

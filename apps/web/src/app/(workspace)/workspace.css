@@ -248,3 +248,99 @@
   gap: 8px;
   align-items: start;
 }
+
+.registry-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+.registry-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+}
+.registry-field-error {
+  color: #8d2d2d;
+}
+.registry-details {
+  display: grid;
+  grid-template-columns: minmax(95px, 1fr) minmax(0, 2fr);
+  gap: 8px 16px;
+}
+.registry-details dt {
+  color: var(--ink-soft);
+}
+.registry-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.registry-profile-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.registry-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ecf0ed;
+  color: #364a40;
+  font-size: 13px;
+  font-weight: 650;
+}
+.registry-badge[data-state='active'],
+.registry-badge[data-state='verified'],
+.registry-badge[data-state='primary'] {
+  background: #e3f2e7;
+  color: #26563b;
+}
+.registry-badge[data-state='pending'] {
+  background: #fff2d4;
+  color: #614700;
+}
+.registry-badge[data-state='inactive'] {
+  background: #f8e7e4;
+  color: #812f2f;
+}
+.registry-queue-item {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 20px;
+}
+.registry-queue-item h3 {
+  margin: 0;
+}
+.registry-matches {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.registry-matches > li {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.registry-matches p {
+  margin: 4px 0;
+}
+.registry-inline-form,
+.registry-policy-form {
+  margin-top: 12px;
+}
+.registry-policy-form {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.m1-workspace textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #a7b8ac;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
