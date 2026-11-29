@@ -79,7 +79,7 @@ Keep all seven roles, RLS, composite FKs, the double-booking EXCLUDE constraints
 - Tenant context only via transaction-local set_config(..., true); job code only through runInTenant.
 
 ## 5c. Milestone scope and status
-- Work only on the current milestone in docs/DEVELOPMENT_ROADMAP.md (currently M1b). Don't start later milestones.
+- Work only on the current milestone in docs/DEVELOPMENT_ROADMAP.md (the current slice is the one named in the task prompt, which must state the milestone and slice.). Don't start later milestones.
 - After a milestone slice, update the roadmap "Implementation status" using only:
   Verified (check executed and passed this session) / Implemented-unverified / Partial / Missing.
 - If code conflicts with v1.2, list it under Discrepancies; don't silently change docs or code to match.
