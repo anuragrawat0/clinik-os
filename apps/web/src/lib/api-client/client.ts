@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch';
+import { getQueryClient } from '../query-client';
 import { sessionEndedPath } from './problems';
 import type { paths } from './schema';
 
@@ -15,6 +16,7 @@ apiClient.use({
       /^\/api\/v1\/(orgs|admin)\//.test(schemaPath) &&
       typeof window !== 'undefined'
     ) {
+      getQueryClient().clear();
       window.location.replace(sessionEndedPath);
     }
   },

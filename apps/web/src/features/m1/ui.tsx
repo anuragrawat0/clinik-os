@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
-import { displayError } from '@/lib/api-client/problems';
+import { displayError, permissionDeniedMessage } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 
 export { useSingleFlightSubmit };
@@ -20,6 +20,10 @@ export function Notice({ children, alert = false }: { children: ReactNode; alert
 
 export function LoadError({ error }: { error: unknown }) {
   return <Notice alert>{displayError(error)}</Notice>;
+}
+
+export function PermissionDenied() {
+  return <Notice alert>{permissionDeniedMessage}</Notice>;
 }
 
 export function Heading({ title, actions }: { title: string; actions?: ReactNode }) {
@@ -86,28 +90,12 @@ export function FormDialog({
   action: (values: FormData) => Promise<void>;
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   const hydrated = useHydrated();
   const mutation = useMutation({ mutationFn: action, onSuccess: onClose });
   const runSubmit = useSingleFlightSubmit();
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
 
   return (
-    <dialog
-      ref={dialog}
-      className="m1-dialog"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!mutation.isPending) onClose();
-      }}
-    >
-      <h2 id={titleId}>{title}</h2>
+    <Dialog title={title} onClose={onClose} busy={mutation.isPending}>
       <form
         className="m1-form"
         method="post"
@@ -129,6 +117,43 @@ export function FormDialog({
           </Button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+export function Dialog({
+  title,
+  onClose,
+  busy = false,
+  wide = false,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  busy?: boolean;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      className={wide ? 'm1-dialog registry-dialog' : 'm1-dialog'}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <h2 id={titleId}>{title}</h2>
+      {children}
     </dialog>
   );
 }

@@ -222,8 +222,8 @@ describe('role editor hints', () => {
 describe('problem details display', () => {
   it.each([
     ['FORBIDDEN', 'permission'],
-    ['NOT_FOUND', 'could not be found'],
-    ['BRANCH_INACTIVE', 'Reactivate'],
+    ['NOT_FOUND', 'Record not found.'],
+    ['BRANCH_INACTIVE', 'This branch is inactive. Choose an active branch.'],
     ['INVITATION_PENDING', 'already pending'],
     ['ALREADY_HAS_ROLE', 'already has'],
     ['OWNER_EXISTS', 'already has an owner'],

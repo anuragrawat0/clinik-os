@@ -1,13 +1,13 @@
 'use client';
 
 import { isStaffRole } from '@clinik/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, responseData } from '@/lib/api-client/problems';
-import { clinicKey, clinicParams, useBranches, useMembers } from './clinic-data';
+import { clinicKey, clinicParams, useBranches, useMembers, useOrganization } from './clinic-data';
 import { hasPermission, organizationNavigation, roleLabel } from './permissions';
 import { meKey } from './session';
 import { clinicPath, useClinic } from './shell';
@@ -83,16 +83,7 @@ function Settings() {
   const runSubmit = useSingleFlightSubmit();
   const canTransfer = hasPermission(roles, 'org.ownership.transfer');
   const members = useMembers(orgId, canTransfer);
-  const org = useQuery({
-    queryKey: [...clinicKey(orgId), 'settings'],
-    queryFn: async ({ signal }) =>
-      responseData(
-        await apiClient.GET('/api/v1/orgs/{orgId}', {
-          params: clinicParams(orgId),
-          signal,
-        }),
-      ),
-  });
+  const org = useOrganization(orgId);
   const save = useMutation({
     mutationFn: async (data: FormData) =>
       responseData(

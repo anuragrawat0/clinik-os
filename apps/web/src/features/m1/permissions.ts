@@ -17,6 +17,20 @@ const navigation = [
   { path: '/settings', label: 'Settings', any: ['org.update'] },
 ] as const satisfies ReadonlyArray<{ path: string; label: string; any: readonly Permission[] }>;
 
+const registryNavigation = [
+  { path: '/patients', label: 'Patients', permission: 'patient.demographics' },
+  {
+    path: '/patients/verification-queue',
+    label: 'Verification queue',
+    permission: 'patient.verify',
+  },
+  { path: '/doctors', label: 'Doctors', permission: 'schedule.read' },
+] as const satisfies ReadonlyArray<{
+  path: string;
+  label: string;
+  permission: Permission;
+}>;
+
 type MemberRole = { role: StaffRole; branchId?: string | null };
 
 export function hasPermission(roles: readonly RoleScope[], permission: Permission): boolean {
@@ -27,6 +41,15 @@ export function organizationNavigation(roles: readonly RoleScope[]) {
   return navigation.filter(
     ({ any }) => any.length === 0 || any.some((p) => hasPermission(roles, p)),
   );
+}
+
+export function clinicNavigation(roles: readonly RoleScope[], isPlatformAdmin = false) {
+  const links = organizationNavigation(roles);
+  if (isPlatformAdmin) return links;
+  const registryLinks = registryNavigation.filter(({ permission }) =>
+    hasPermission(roles, permission),
+  );
+  return [...links.slice(0, 1), ...registryLinks, ...links.slice(1)];
 }
 
 export function canManageBranch(
@@ -40,6 +63,23 @@ export function canManageBranch(
       hasScope(scope, 'O') || (branchId !== null && assigned === branchId && hasScope(scope, 'B'))
     );
   });
+}
+
+export function doctorProfileAccess(
+  roles: readonly RoleScope[],
+  viewerId: string,
+  doctor: { userId: string; isActive: boolean },
+  branches: readonly string[],
+): { canEdit: boolean; canEditRegistration: boolean } {
+  const permission = 'doctor.profile.manage';
+  const canEditRegistration =
+    canManageBranch(roles, permission, null) ||
+    branches.some((branchId) => canManageBranch(roles, permission, branchId));
+  const canEditOwn =
+    doctor.isActive &&
+    doctor.userId === viewerId &&
+    roles.some(({ role }) => hasScope(rolePermissions[role][permission], 'Own'));
+  return { canEdit: canEditRegistration || canEditOwn, canEditRegistration };
 }
 
 export function roleOptions(
