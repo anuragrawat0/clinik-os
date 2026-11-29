@@ -8,7 +8,7 @@ import { findRuntimeRoleViolations, readRuntimeRoleState } from '../../src/core/
 import { findMissingUpdatedAtTriggers, findTenantRlsViolations } from './schema-invariants';
 import {
   type DatabaseHarness,
-  migrationsDirectory,
+  createM1MigrationFixture,
   organizationA,
   organizationB,
   startDatabaseHarness,
@@ -31,6 +31,7 @@ const m1aTables = [
 ];
 
 let harness: DatabaseHarness;
+let m1Migrations: Awaited<ReturnType<typeof createM1MigrationFixture>>;
 let appDatabase: ReturnType<typeof drizzle>;
 let workerDatabase: ReturnType<typeof drizzle>;
 
@@ -94,13 +95,18 @@ async function seedM1aRows(): Promise<void> {
 
 describe('M1-A database and security foundation', () => {
   beforeAll(async () => {
-    harness = await startDatabaseHarness();
+    m1Migrations = await createM1MigrationFixture();
+    harness = await startDatabaseHarness(m1Migrations.directory);
     appDatabase = drizzle(harness.appPool);
     workerDatabase = drizzle(harness.workerPool);
   }, 180_000);
 
   afterAll(async () => {
-    await harness?.stop();
+    try {
+      await harness?.stop();
+    } finally {
+      await m1Migrations?.dispose();
+    }
   });
 
   beforeEach(async () => {
@@ -109,7 +115,7 @@ describe('M1-A database and security foundation', () => {
 
   it('restores the 0002 counter table, forced RLS, and worker grants on 0003 rollback', async () => {
     const connectionString = harness.connectionString('clinic_migrator');
-    await runMigrations(connectionString, 'down', migrationsDirectory);
+    await runMigrations(connectionString, 'down', m1Migrations.directory);
     try {
       const columns = await harness.adminPool.query(`
         SELECT column_name, data_type, is_nullable, column_default
@@ -172,7 +178,7 @@ describe('M1-A database and security foundation', () => {
         },
       ]);
     } finally {
-      await runMigrations(connectionString, 'up', migrationsDirectory);
+      await runMigrations(connectionString, 'up', m1Migrations.directory);
     }
 
     const afterReapply = await harness.adminPool.query(

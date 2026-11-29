@@ -15,6 +15,10 @@ const pgPoolTimeoutMessages = new Set([
   'timeout expired',
 ]);
 
+const registryPath = /^\/api\/v1\/orgs\/[^/]+\/(patients|insurance-policies)(?:\/|$)/i;
+const safeRegistryPath =
+  /^\/api\/v1\/orgs\/[\da-f-]{36}\/(?:patients(?:\/search|\/[\da-f-]{36}(?:\/(?:possible-duplicates|verify|mark-duplicate|deactivate|insurance-policies))?)?|insurance-policies\/[\da-f-]{36})\/?$/i;
+
 interface ProblemDetails {
   type: 'about:blank';
   title: string;
@@ -23,6 +27,8 @@ interface ProblemDetails {
   instance: string;
   code: string;
   requestId?: string;
+  matches?: unknown[];
+  truncated?: boolean;
 }
 
 @Catch()
@@ -33,6 +39,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const response = http.getResponse<Response>();
     const requestPath = (request.originalUrl ?? request.path).split(/[?#]/)[0];
     const invitationPath = /^\/api\/v1\/auth\/invitations(?:\/|$)/i.test(requestPath);
+    const registry = registryPath.exec(requestPath)?.[1];
     const cause = exception instanceof HttpException ? (exception.cause ?? exception) : exception;
     const error = cause instanceof DrizzleQueryError ? (cause.cause ?? cause) : cause;
     const poolTimedOut = error instanceof Error && pgPoolTimeoutMessages.has(error.message);
@@ -67,9 +74,25 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       status,
       detail,
       // Invitation URLs carry a credential, including when a path parameter fails to decode.
-      instance: invitationPath ? '/api/v1/auth/invitations' : requestPath,
+      instance: invitationPath
+        ? '/api/v1/auth/invitations'
+        : registry && !safeRegistryPath.test(requestPath)
+          ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
+          : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
+      ...(status === 409 &&
+      code === 'POSSIBLE_DUPLICATE' &&
+      body &&
+      'matches' in body &&
+      Array.isArray(body.matches)
+        ? {
+            matches: body.matches,
+            ...('truncated' in body && typeof body.truncated === 'boolean'
+              ? { truncated: body.truncated }
+              : {}),
+          }
+        : {}),
     };
 
     if (status >= 500) {

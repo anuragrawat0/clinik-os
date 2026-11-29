@@ -19,6 +19,88 @@ interface MatrixRow {
   scopes: Expected;
 }
 
+const staffO = {
+  org_owner: 'O',
+  org_admin: 'O',
+  branch_manager: 'O',
+  doctor: 'O',
+  receptionist: 'O',
+} as const;
+const verificationO = {
+  org_owner: 'O',
+  org_admin: 'O',
+  branch_manager: 'O',
+  receptionist: 'O',
+} as const;
+const doctorReads = {
+  org_owner: 'O',
+  org_admin: 'O',
+  branch_manager: 'B',
+  doctor: 'B',
+  receptionist: 'B',
+} as const;
+
+export const m2aRouteRows = [
+  { row: 'GET /doctors', permission: 'schedule.read', scopes: doctorReads },
+  { row: 'GET /doctors/:doctorId', permission: 'schedule.read', scopes: doctorReads },
+  {
+    row: 'PATCH /doctors/:doctorId',
+    permission: 'doctor.profile.manage',
+    scopes: { org_owner: 'O', org_admin: 'O', branch_manager: 'B', doctor: 'Own' },
+  },
+  {
+    row: 'POST /patients/search',
+    permission: 'patient.demographics',
+    scopes: { ...staffO, patient: 'Own' },
+  },
+  {
+    row: 'POST /patients',
+    permission: 'patient.demographics',
+    scopes: { ...staffO, patient: 'Own' },
+  },
+  {
+    row: 'GET /patients/:patientId',
+    permission: 'patient.demographics',
+    scopes: { ...staffO, patient: 'Own' },
+  },
+  {
+    row: 'PATCH /patients/:patientId',
+    permission: 'patient.demographics',
+    scopes: { ...staffO, patient: 'Own' },
+  },
+  {
+    row: 'GET /patients/:patientId/possible-duplicates',
+    permission: 'patient.verify',
+    scopes: verificationO,
+  },
+  { row: 'POST /patients/:patientId/verify', permission: 'patient.verify', scopes: verificationO },
+  {
+    row: 'POST /patients/:patientId/mark-duplicate',
+    permission: 'patient.verify',
+    scopes: verificationO,
+  },
+  {
+    row: 'POST /patients/:patientId/deactivate',
+    permission: 'patient.deactivate',
+    scopes: { org_owner: 'O', org_admin: 'O' },
+  },
+  {
+    row: 'GET /patients/:patientId/insurance-policies',
+    permission: 'patient.demographics',
+    scopes: { ...staffO, patient: 'Own' },
+  },
+  {
+    row: 'POST /patients/:patientId/insurance-policies',
+    permission: 'insurance.manage',
+    scopes: { ...verificationO, patient: 'Own' },
+  },
+  {
+    row: 'PATCH /insurance-policies/:policyId',
+    permission: 'insurance.manage',
+    scopes: { ...verificationO, patient: 'Own' },
+  },
+] satisfies readonly MatrixRow[];
+
 export const matrixRows: readonly MatrixRow[] = [
   // 3.1 Platform & organization
   {
@@ -400,6 +482,7 @@ export const matrixRows: readonly MatrixRow[] = [
     permission: 'telehealth.consult',
     scopes: { doctor: 'Own' },
   },
+  ...m2aRouteRows,
 ];
 
 export const matrixRoles: readonly Role[] = [

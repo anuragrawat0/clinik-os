@@ -17,6 +17,7 @@ import {
   staffRoleAssignments,
   users,
 } from '../../core/db/schema/m1a';
+import { DomainEventBus } from '../../core/events';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import { PasswordService, SessionService, type RequestMeta } from '../identity/core';
 import { OrganizationService, recordMutation } from './organization.service';
@@ -60,6 +61,7 @@ export class MemberService {
     @Inject(PasswordService) private readonly passwords: PasswordService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(DomainEventBus) private readonly events: DomainEventBus,
   ) {}
 
   async list(actor: TenantOperation): Promise<MemberDto[]> {
@@ -192,6 +194,13 @@ export class MemberService {
       },
       tx,
     );
+    if (added.length || removed.length) {
+      await this.events.emit(
+        'staff.role_changed',
+        { orgId, userId, before: oldRoles, after: roles },
+        { ...meta, tx, actorUserId: locked.userId },
+      );
+    }
   }
 
   async remove(actor: TenantOperation, userId: string, meta: RequestMeta): Promise<void> {
@@ -245,6 +254,11 @@ export class MemberService {
       resourceId: userId,
       changedFields: ['status', 'roles', 'sessions'],
     });
+    await this.events.emit(
+      'staff.role_changed',
+      { orgId, userId, before: target, after: [] },
+      { ...meta, tx, actorUserId: actor.userId },
+    );
   }
 
   async transferOwnership(
@@ -285,7 +299,7 @@ export class MemberService {
     }
 
     const locked = await this.organization.lockForMember(actor, 'org.ownership.transfer');
-    await this.organization.activeMemberRoles(locked, newOwnerUserId);
+    const previousTargetRoles = await this.organization.activeMemberRoles(locked, newOwnerUserId);
     const [currentUser] = await userQuery.for('no key update');
     if (currentUser?.passwordHash !== user.passwordHash)
       throw new HttpException({ code: 'UNAUTHENTICATED' }, 401);
@@ -320,6 +334,26 @@ export class MemberService {
       resourceId: orgId,
       changedFields: ['roles'],
     });
+    await this.events.emit(
+      'staff.role_changed',
+      {
+        orgId,
+        userId,
+        before: locked.roles,
+        after: await this.organization.activeMemberRoles(locked, userId),
+      },
+      { ...meta, tx, actorUserId: userId },
+    );
+    await this.events.emit(
+      'staff.role_changed',
+      {
+        orgId,
+        userId: newOwnerUserId,
+        before: previousTargetRoles,
+        after: await this.organization.activeMemberRoles(locked, newOwnerUserId),
+      },
+      { ...meta, tx, actorUserId: userId },
+    );
   }
 
   private async reauthSessionTimeLeft(

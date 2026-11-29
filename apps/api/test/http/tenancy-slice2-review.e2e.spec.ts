@@ -1376,6 +1376,12 @@ interface RouteFixture {
   ownershipId: string;
   actorId: string;
   patientId: string;
+  doctorId: string;
+  registryPatientId: string;
+  pendingVerificationId: string;
+  pendingDuplicateId: string;
+  deactivatePatientId: string;
+  policyId: string;
 }
 
 type ResourceKey = Exclude<keyof RouteFixture, 'orgId' | 'memberRole'>;
@@ -1386,10 +1392,89 @@ interface RouteCase {
   rankedTarget?: boolean;
   resourceKeys?: readonly ResourceKey[];
   body?: (fixture: RouteFixture) => Record<string, unknown>;
+  query?: (fixture: RouteFixture) => Record<string, unknown>;
 }
 
 const platform = 'platform.org.manage';
 const routeCases: Record<string, RouteCase> = {
+  [`GET ${orgPrefix}/doctors`]: {
+    permission: 'schedule.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['branchId'],
+    query: ({ branchId }) => ({ branchId }),
+  },
+  [`GET ${orgPrefix}/doctors/:doctorId`]: {
+    permission: 'schedule.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['doctorId'],
+  },
+  [`PATCH ${orgPrefix}/doctors/:doctorId`]: {
+    permission: 'doctor.profile.manage',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['doctorId'],
+    body: () => ({ bio: 'Updated profile' }),
+  },
+  [`POST ${orgPrefix}/patients/search`]: { permission: 'patient.demographics', status: 200 },
+  [`POST ${orgPrefix}/patients`]: {
+    permission: 'patient.demographics',
+    status: 201,
+    body: () => ({ firstName: 'Quincy', lastName: 'Stratford', dateOfBirth: '1990-02-03' }),
+  },
+  [`GET ${orgPrefix}/patients/:patientId`]: {
+    permission: 'patient.demographics',
+    status: 200,
+    resourceKeys: ['registryPatientId'],
+  },
+  [`PATCH ${orgPrefix}/patients/:patientId`]: {
+    permission: 'patient.demographics',
+    status: 200,
+    resourceKeys: ['registryPatientId'],
+    body: () => ({ city: 'Test City' }),
+  },
+  [`GET ${orgPrefix}/patients/:patientId/possible-duplicates`]: {
+    permission: 'patient.verify',
+    status: 200,
+    resourceKeys: ['registryPatientId'],
+  },
+  [`POST ${orgPrefix}/patients/:patientId/verify`]: {
+    permission: 'patient.verify',
+    status: 200,
+    resourceKeys: ['pendingVerificationId'],
+  },
+  [`POST ${orgPrefix}/patients/:patientId/mark-duplicate`]: {
+    permission: 'patient.verify',
+    status: 200,
+    resourceKeys: ['pendingDuplicateId', 'registryPatientId'],
+    body: ({ registryPatientId }) => ({
+      existingPatientId: registryPatientId,
+    }),
+  },
+  [`POST ${orgPrefix}/patients/:patientId/deactivate`]: {
+    permission: 'patient.deactivate',
+    status: 200,
+    resourceKeys: ['deactivatePatientId'],
+    body: () => ({ reasonCode: 'registered_in_error' }),
+  },
+  [`GET ${orgPrefix}/patients/:patientId/insurance-policies`]: {
+    permission: 'patient.demographics',
+    status: 200,
+    resourceKeys: ['registryPatientId'],
+  },
+  [`POST ${orgPrefix}/patients/:patientId/insurance-policies`]: {
+    permission: 'insurance.manage',
+    status: 201,
+    resourceKeys: ['registryPatientId'],
+    body: () => ({ payerName: 'Test Payer', memberId: 'FIXTURE' }),
+  },
+  [`PATCH ${orgPrefix}/insurance-policies/:policyId`]: {
+    permission: 'insurance.manage',
+    status: 200,
+    resourceKeys: ['policyId'],
+    body: () => ({ planName: 'Test plan' }),
+  },
   [`GET ${orgPrefix}`]: { permission: 'org.read', status: 200 },
   [`PATCH ${orgPrefix}`]: {
     permission: 'org.update',
@@ -1499,6 +1584,34 @@ async function makeRouteFixture(
 ): Promise<RouteFixture> {
   const target = await member({ orgId, roles: [fixtureAssignment(memberRole, branchId)] });
   const candidate = await member({ orgId, roles: [{ role: 'doctor', branchId }] });
+  const doctorId = randomUUID();
+  const registryPatientId = randomUUID();
+  const pendingVerificationId = randomUUID();
+  const pendingDuplicateId = randomUUID();
+  const deactivatePatientId = randomUUID();
+  const policyId = randomUUID();
+  await harness.adminPool.query(
+    `INSERT INTO doctors (id, organization_id, user_id, display_name)
+     VALUES ($1, $2, $3, 'Fixture Doctor')`,
+    [doctorId, orgId, candidate.id],
+  );
+  for (const id of [
+    registryPatientId,
+    pendingVerificationId,
+    pendingDuplicateId,
+    deactivatePatientId,
+  ]) {
+    await harness.adminPool.query(
+      `INSERT INTO patients (id, organization_id, mrn, first_name, last_name, date_of_birth)
+       VALUES ($1, $2, 'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0'), 'Fixture', 'Patient', '1988-01-01')`,
+      [id, orgId],
+    );
+  }
+  await harness.adminPool.query(
+    `INSERT INTO insurance_policies (id, organization_id, patient_id, payer_name, member_id)
+     VALUES ($1, $2, $3, 'Fixture Payer', 'FIXTURE')`,
+    [policyId, orgId, registryPatientId],
+  );
   const invitation = await directInvitation({
     orgId,
     email: 'fixture-invitation@clinik.test',
@@ -1522,6 +1635,12 @@ async function makeRouteFixture(
     ownershipId: candidate.id,
     actorId: candidate.id,
     patientId,
+    doctorId,
+    registryPatientId,
+    pendingVerificationId,
+    pendingDuplicateId,
+    deactivatePatientId,
+    policyId,
   };
 }
 
@@ -1531,6 +1650,18 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
   const path = pattern
     .replace(':orgId', fixture.orgId)
     .replace(':userId', fixture.memberId)
+    .replace(':doctorId', fixture.doctorId)
+    .replace(':policyId', fixture.policyId)
+    .replace(
+      ':patientId',
+      pattern.endsWith('/verify')
+        ? fixture.pendingVerificationId
+        : pattern.endsWith('/mark-duplicate')
+          ? fixture.pendingDuplicateId
+          : pattern.endsWith('/deactivate')
+            ? fixture.deactivatePatientId
+            : fixture.registryPatientId,
+    )
     .replace(
       ':id',
       platformRoute
@@ -1542,6 +1673,8 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
   const test = call(verb.toLowerCase() as Method, path, cookie);
   if (pattern.endsWith('/audit-logs'))
     test.query({ actorId: fixture.actorId, patientId: fixture.patientId });
+  const query = routeCases[key].query?.(fixture);
+  if (query) test.query(query);
   const body = routeCases[key].body?.(fixture);
   return body ? test.send(body) : test;
 }

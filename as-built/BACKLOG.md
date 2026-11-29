@@ -2,6 +2,12 @@
 
 ## Backlog
 
+- Before adding 2c event handlers, add lint and test coverage that requires handlers to use `context.tx` for database work and pass it to `audit.record`. [Event bus](../apps/api/src/core/events/index.ts)
+- Synchronize `doctors.display_name` when the linked user is renamed. The profile currently retains the name stored at creation after a user rename. [Doctor service](../apps/api/src/modules/scheduling/doctor.service.ts)
+
+- Add a patient invitation acceptance path in M6 for invitations with `role='patient'`. The staff acceptance path handles staff assignments. [Invitation service](../apps/api/src/modules/tenancy/invitation.service.ts)
+- Use separate accounts for platform administration and clinic staff work. The existing dual-role account model remains in place. [RBAC_MATRIX §2](../docs/RBAC_MATRIX.md#2-scope-legend)
+
 - Recheck `lockedUntil` after acquiring the user row lock during login. The current login checks lockout before password verification and rechecks the password hash and account status inside the transaction. [auth.service.ts:141](../apps/api/src/modules/identity/core/auth.service.ts#L141), [auth.service.ts:157](../apps/api/src/modules/identity/core/auth.service.ts#L157)
 - Add an emoji and astral-character regression for password length at the policy bounds. The policy counts code points. [password.service.ts:54](../apps/api/src/modules/identity/core/password.service.ts#L54)
 - Require `ownsResource` or an equivalent resource-level check on Own-scoped routes from M2. The helper currently has no production caller. [access.ts:33](../apps/api/src/core/access/access.ts#L33)

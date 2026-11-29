@@ -1,11 +1,14 @@
 import { hasScope, rolePermissions, type Permission } from '@clinik/shared';
 import { HttpException, SetMetadata } from '@nestjs/common';
+import { z } from 'zod';
 import type { RequestTenant } from '../tenancy-context/request-transaction';
 
 export const REQUIRED_PERMISSION = Symbol('REQUIRED_PERMISSION');
 export const PLATFORM_ADMIN = Symbol('PLATFORM_ADMIN');
+export const HIDE_FROM_PLATFORM_ADMIN = Symbol('HIDE_FROM_PLATFORM_ADMIN');
 export const Require = (permission: Permission) => SetMetadata(REQUIRED_PERMISSION, permission);
 export const PlatformAdmin = () => SetMetadata(PLATFORM_ADMIN, true);
+export const HideFromPlatformAdmin = () => SetMetadata(HIDE_FROM_PLATFORM_ADMIN, true);
 
 export function forbidden(): never {
   throw new HttpException({ code: 'FORBIDDEN' }, 403);
@@ -13,6 +16,13 @@ export function forbidden(): never {
 
 export function notFound(): never {
   throw new HttpException({ code: 'NOT_FOUND' }, 404);
+}
+
+const uuid = z.guid().toLowerCase();
+
+export function tenantResourceId(value: string): string {
+  const result = uuid.safeParse(value);
+  return result.success ? result.data : notFound();
 }
 
 export function coversBranch(

@@ -8,7 +8,7 @@ import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
 import {
   type DatabaseHarness,
   migratorPassword,
-  migrationsDirectory,
+  createM1MigrationFixture,
   organizationA,
   organizationB,
   startDatabaseHarness,
@@ -217,6 +217,7 @@ const expectedNotNull: Record<(typeof m1aTables)[number], string[]> = {
 };
 
 let harness: DatabaseHarness;
+let m1Migrations: Awaited<ReturnType<typeof createM1MigrationFixture>>;
 let appDatabase: ReturnType<typeof drizzle>;
 
 async function expectSqlState(operation: Promise<unknown>, acceptedCodes: string[]): Promise<void> {
@@ -347,12 +348,17 @@ async function expectAppSequencePrivileges(
 
 describe('M1-A independent verification', () => {
   beforeAll(async () => {
-    harness = await startDatabaseHarness();
+    m1Migrations = await createM1MigrationFixture();
+    harness = await startDatabaseHarness(m1Migrations.directory);
     appDatabase = drizzle(harness.appPool);
   }, 180_000);
 
   afterAll(async () => {
-    await harness?.stop();
+    try {
+      await harness?.stop();
+    } finally {
+      await m1Migrations?.dispose();
+    }
   });
 
   beforeEach(async () => {
@@ -371,7 +377,7 @@ describe('M1-A independent verification', () => {
     const cleanupErrors: unknown[] = [];
 
     try {
-      await runMigrations(scratchUrl, 'up', migrationsDirectory);
+      await runMigrations(scratchUrl, 'up', m1Migrations.directory);
       pool = new Pool({ connectionString: scratchUrl, max: 1 });
       const applied = await pool.query<{ name: string }>(
         `SELECT name FROM clinik_meta.schema_migrations ORDER BY name`,
@@ -387,7 +393,7 @@ describe('M1-A independent verification', () => {
       `);
       expect(tables.rows.map((row) => row.tablename)).toEqual([...m1aTables].sort());
 
-      await runMigrations(scratchUrl, 'down', migrationsDirectory);
+      await runMigrations(scratchUrl, 'down', m1Migrations.directory);
       const afterOneDown = await pool.query<{ name: string }>(
         `SELECT name FROM clinik_meta.schema_migrations ORDER BY name`,
       );
@@ -401,13 +407,13 @@ describe('M1-A independent verification', () => {
       const sequences = ['audit_logs_id_seq', 'test_v12_alignment_seq'];
       await expectAppSequencePrivileges(pool, sequences, ['SELECT', 'UPDATE', 'USAGE']);
 
-      await runMigrations(scratchUrl, 'up', migrationsDirectory);
+      await runMigrations(scratchUrl, 'up', m1Migrations.directory);
       await expectAppSequencePrivileges(pool, sequences, ['USAGE']);
-      await runMigrations(scratchUrl, 'down', migrationsDirectory);
+      await runMigrations(scratchUrl, 'down', m1Migrations.directory);
       await expectAppSequencePrivileges(pool, sequences, ['SELECT', 'UPDATE', 'USAGE']);
       await pool.query('DROP SEQUENCE public.test_v12_alignment_seq');
 
-      await runMigrations(scratchUrl, 'down', migrationsDirectory);
+      await runMigrations(scratchUrl, 'down', m1Migrations.directory);
       const m1aAfterDown = await pool.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM pg_tables
               WHERE schemaname = 'public' AND tablename = ANY($1)`,
@@ -420,7 +426,7 @@ describe('M1-A independent verification', () => {
       );
       expect(helpers.rows[0]?.count).toBe(3);
 
-      await runMigrations(scratchUrl, 'up', migrationsDirectory);
+      await runMigrations(scratchUrl, 'up', m1Migrations.directory);
       const reapplied = await pool.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM pg_tables
               WHERE schemaname = 'public' AND tablename = ANY($1)`,
@@ -428,16 +434,16 @@ describe('M1-A independent verification', () => {
       );
       expect(reapplied.rows[0]?.count).toBe(m1aTables.length);
 
-      await runMigrations(scratchUrl, 'down', migrationsDirectory);
-      await runMigrations(scratchUrl, 'down', migrationsDirectory);
-      await runMigrations(scratchUrl, 'down', migrationsDirectory);
+      await runMigrations(scratchUrl, 'down', m1Migrations.directory);
+      await runMigrations(scratchUrl, 'down', m1Migrations.directory);
+      await runMigrations(scratchUrl, 'down', m1Migrations.directory);
       const empty = await pool.query<{ table: string | null; function: string | null }>(
         `SELECT to_regclass('public.users')::text AS table,
                     to_regproc('public.app_current_org')::text AS function`,
       );
       expect(empty.rows[0]).toEqual({ table: null, function: null });
 
-      await runMigrations(scratchUrl, 'up', migrationsDirectory);
+      await runMigrations(scratchUrl, 'up', m1Migrations.directory);
       const final = await pool.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM pg_tables
               WHERE schemaname = 'public' AND tablename = ANY($1)`,

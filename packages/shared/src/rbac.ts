@@ -22,7 +22,7 @@ export type Role = StaffRole | 'platform_admin' | 'patient';
  *     member.remove                                 | member.manage
  *     audit.read                                    | audit.read
  *     audit.patient_access.read                     | audit.read
- * 3.2 doctor.profile.manage                         | doctor.schedule.manage
+ * 3.2 doctor.profile.manage                         | doctor.profile.manage
  *     availability.read                             | schedule.read
  *     availability.manage                           | doctor.schedule.manage
  *     slots.read                                    | slots.read
@@ -90,6 +90,7 @@ export type Permission =
   | 'member.list'
   | 'member.manage'
   | 'audit.read'
+  | 'doctor.profile.manage'
   | 'doctor.schedule.manage'
   | 'schedule.read'
   | 'slots.read'
@@ -131,6 +132,7 @@ const organizationPermissions = {
   'member.list': 'O',
   'member.manage': 'O',
   'audit.read': 'O',
+  'doctor.profile.manage': 'O',
   'doctor.schedule.manage': 'O',
   'schedule.read': 'O',
   'slots.read': 'O',
@@ -158,6 +160,7 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
     'branch.update': 'B',
     'member.list': 'B',
     'member.manage': 'B',
+    'doctor.profile.manage': 'B',
     'doctor.schedule.manage': 'B',
     'schedule.read': 'B',
     'slots.read': 'B',
@@ -177,6 +180,7 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
   },
   doctor: {
     'org.read': 'O',
+    'doctor.profile.manage': 'Own',
     'doctor.schedule.manage': 'Own',
     'schedule.read': 'B',
     'slots.read': 'B',

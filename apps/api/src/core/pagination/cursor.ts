@@ -10,13 +10,13 @@ export const pageLimit = z
   .pipe(z.number().int().min(1).max(100))
   .default(50);
 
-export function CursorPageQueries() {
+export function CursorPageQueries(maximum = 100, defaultLimit = 50) {
   return applyDecorators(
     ApiQuery({ name: 'cursor', type: String, required: false, description: 'Opaque page cursor' }),
     ApiQuery({
       name: 'limit',
       required: false,
-      schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+      schema: { type: 'integer', minimum: 1, maximum, default: defaultLimit },
     }),
   );
 }
@@ -30,7 +30,7 @@ function invalidCursor(): never {
 }
 
 /** A cursor supplies only a position. Callers independently apply authorization and filters. */
-export function readCursor(value: unknown, idSchema: z.ZodType<string>) {
+export function readCursorPosition<T>(value: unknown, schema: z.ZodType<T>): T | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value.length > 256 || !/^[\w-]+$/.test(value)) invalidCursor();
   const payload = Buffer.from(value, 'base64url');
@@ -41,9 +41,15 @@ export function readCursor(value: unknown, idSchema: z.ZodType<string>) {
   } catch {
     invalidCursor();
   }
-  const position = z.tuple([timestamp, idSchema]).safeParse(decoded);
+  const position = schema.safeParse(decoded);
   if (!position.success) invalidCursor();
-  const [at, id] = position.data;
+  return position.data;
+}
+
+export function readCursor(value: unknown, idSchema: z.ZodType<string>) {
+  const position = readCursorPosition(value, z.tuple([timestamp, idSchema]));
+  if (!position) return undefined;
+  const [at, id] = position;
   return { at, id };
 }
 
@@ -56,11 +62,17 @@ export function cursorPage<T extends { cursorAt: string; id: string | bigint }>(
   rows: T[],
   limit: number,
 ) {
+  return cursorPageWithPosition(rows, limit, (row) => [row.cursorAt, String(row.id)]);
+}
+
+export function cursorPageWithPosition<T>(
+  rows: T[],
+  limit: number,
+  position: (row: T) => readonly (string | number)[],
+) {
   const items = rows.slice(0, limit);
   const last = items.at(-1);
   if (rows.length <= limit || !last) return { items, nextCursor: null };
-  const nextCursor = Buffer.from(JSON.stringify([last.cursorAt, String(last.id)])).toString(
-    'base64url',
-  );
+  const nextCursor = Buffer.from(JSON.stringify(position(last))).toString('base64url');
   return { items, nextCursor };
 }

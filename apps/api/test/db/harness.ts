@@ -1,4 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { copyFile, mkdtemp, rmdir, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { runMigrations } from '../../src/core/db/migrate';
@@ -12,6 +14,29 @@ export const organizationB = '10000000-0000-0000-0000-000000000002';
 export const tenantRows = 'public.test_tenant_rows';
 export const bootstrapScriptPath = resolve(process.cwd(), '../../database/bootstrap/001-roles.sh');
 export const migrationsDirectory = resolve(process.cwd(), 'migrations');
+
+export async function createM1MigrationFixture() {
+  const directory = await mkdtemp(resolve(tmpdir(), 'clinik-m1-'));
+  const copied: string[] = [];
+  const dispose = async () => {
+    for (const path of copied) await unlink(path);
+    await rmdir(directory);
+  };
+  try {
+    for (const name of ['0001_foundations', '0002_m1a_identity_tenancy', '0003_v12_alignment']) {
+      for (const direction of ['up', 'down']) {
+        const filename = `${name}.${direction}.sql`;
+        const target = resolve(directory, filename);
+        await copyFile(resolve(migrationsDirectory, filename), target);
+        copied.push(target);
+      }
+    }
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+  return { directory, dispose };
+}
 
 export interface DatabaseHarness {
   container: StartedPostgreSqlContainer;
@@ -51,7 +76,9 @@ function rolePassword(role: 'clinic_migrator' | 'clinic_app' | 'clinic_worker'):
   return workerPassword;
 }
 
-export async function startDatabaseHarness(): Promise<DatabaseHarness> {
+export async function startDatabaseHarness(
+  directory = migrationsDirectory,
+): Promise<DatabaseHarness> {
   const container = await new PostgreSqlContainer('postgres:16-alpine')
     .withDatabase(databaseName)
     .withUsername('postgres')
@@ -95,7 +122,7 @@ export async function startDatabaseHarness(): Promise<DatabaseHarness> {
   const pools: Pool[] = [adminPool, migratorPool];
 
   try {
-    await runMigrations(connectionString('clinic_migrator'), 'up', migrationsDirectory);
+    await runMigrations(connectionString('clinic_migrator'), 'up', directory);
 
     await migratorPool.query(`
       CREATE TABLE ${tenantRows} (

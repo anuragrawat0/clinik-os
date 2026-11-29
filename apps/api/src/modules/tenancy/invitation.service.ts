@@ -17,6 +17,7 @@ import {
 } from '../../core/db/schema/m1a';
 import { withTenantTransaction, type TenantTransaction } from '../../core/db/transaction-context';
 import { parseInput } from '../../core/errors/http-validation';
+import { DomainEventBus } from '../../core/events';
 import { cursorPage, cursorTimestamp, readCursor } from '../../core/pagination/cursor';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import {
@@ -79,6 +80,7 @@ export class InvitationService {
     @Inject(AuditWriter) private readonly audit: AuditWriter,
     @Inject(AuthMailer) private readonly mailer: AuthMailer,
     @Inject(OrganizationService) private readonly organization: OrganizationService,
+    @Inject(DomainEventBus) private readonly events: DomainEventBus,
   ) {}
 
   async list(
@@ -419,6 +421,8 @@ export class InvitationService {
       if (org.status !== 'active') unavailable();
       const { invitation } = await this.findInvitation(tx, orgId, rawToken, true);
       await this.verifyInviter(tx, invitation);
+      const { role, branchId } = invitation;
+      if (!isStaffRole(role)) unavailable();
       if (invitation.branchId !== null) {
         const branch = await this.organization.getBranch({ tx, orgId }, invitation.branchId, true);
         if (branch.status !== 'active') unavailable();
@@ -498,6 +502,8 @@ export class InvitationService {
         eq(organizationMembers.organizationId, orgId),
         eq(organizationMembers.userId, userId),
       );
+      const actor = { tx, orgId, userId };
+      const previousRoles = (await this.organization.findActiveMemberRoles(actor, userId)) ?? [];
       const [reactivated] = await tx
         .update(organizationMembers)
         .set({ status: 'active' })
@@ -567,6 +573,18 @@ export class InvitationService {
         },
         tx,
       );
+      if (assignment) {
+        await this.events.emit(
+          'staff.role_changed',
+          {
+            orgId,
+            userId,
+            before: previousRoles,
+            after: [...previousRoles, { role, branchId }],
+          },
+          { ...meta, tx, actorUserId: userId },
+        );
+      }
       return sessionToken;
     });
   }
