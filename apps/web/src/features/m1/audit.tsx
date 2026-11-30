@@ -2,14 +2,19 @@
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useMembers } from './clinic-data';
 import { hasPermission } from './permissions';
 import { useClinic } from './shell';
-import { Heading, LoadError, LoadMore, Notice, Unavailable, textField } from './ui';
+import { Heading, LoadError, LoadMore, Unavailable, textField } from './ui';
 
 type Filters = { actorId?: string; action?: string; from?: string; to?: string };
 const asInstant = (value: string) => (value ? new Date(value).toISOString() : undefined);
@@ -65,7 +70,7 @@ function Events() {
     <>
       <Heading title="Audit log" />
       <form
-        className="m1-inline-form"
+        className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -78,76 +83,78 @@ function Events() {
         }}
         onReset={() => setFilters({})}
       >
-        <label className="m1-field">
+        <Label className="grid min-w-0 gap-1.5">
           Actor ID
-          <input
+          <Input
             name="actor"
             list="audit-actors"
             pattern="[0-9a-fA-F]{8}\x2D[0-9a-fA-F]{4}\x2D[0-9a-fA-F]{4}\x2D[0-9a-fA-F]{4}\x2D[0-9a-fA-F]{12}"
           />
-        </label>
+        </Label>
         <datalist id="audit-actors">
           {members.data?.map(({ userId, fullName }) => (
             <option key={userId} value={userId} label={fullName} />
           ))}
         </datalist>
-        <label className="m1-field">
+        <Label className="grid min-w-0 gap-1.5">
           Action
-          <input name="action" maxLength={128} />
-        </label>
-        <label className="m1-field">
+          <Input name="action" maxLength={128} />
+        </Label>
+        <Label className="grid min-w-0 gap-1.5">
           From
-          <input type="datetime-local" name="from" />
-        </label>
-        <label className="m1-field">
+          <Input type="datetime-local" name="from" />
+        </Label>
+        <Label className="grid min-w-0 gap-1.5">
           To
-          <input type="datetime-local" name="to" />
-        </label>
+          <Input type="datetime-local" name="to" />
+        </Label>
         <Button type="submit">Apply filters</Button>
         <Button type="reset" tone="quiet">
           Clear
         </Button>
       </form>
-      {audit.isPending && <Notice>Loading audit events…</Notice>}
+      {audit.isPending && <LoadingSkeleton label="Loading audit events…" />}
       {audit.isError && !audit.data && <LoadError error={audit.error} />}
       {audit.isSuccess && !items.length && (
-        <p className="m1-empty">No audit events match these filters.</p>
+        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+          No audit events match these filters.
+        </p>
       )}
       {items.length > 0 && (
-        <div className="m1-table-region">
-          <table className="m1-table" aria-label="Audit events">
-            <thead>
-              <tr>
-                {['Time', 'Action', 'Actor', 'Resource', 'Outcome', 'Changed fields'].map(
-                  (name) => (
-                    <th key={name} scope="col">
-                      {name}
-                    </th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <time dateTime={item.occurredAt}>
-                      {eventTime.format(new Date(item.occurredAt))}
-                    </time>
-                  </td>
-                  <td>{item.action}</td>
-                  <td>{actorDisplay(item)}</td>
-                  <td>
-                    {item.resourceType}
-                    {item.resourceId && <div className="m1-muted">{item.resourceId}</div>}
-                  </td>
-                  <td>{item.outcome}</td>
-                  <td>{item.changedFields?.join(', ') || '—'}</td>
-                </tr>
+        <Table aria-label="Audit events">
+          <thead>
+            <TableRow>
+              {['Time', 'Action', 'Actor', 'Resource', 'Outcome', 'Changed fields'].map((name) => (
+                <TableHead key={name} scope="col">
+                  {name}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableRow>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell>
+                  <time dateTime={item.occurredAt}>
+                    {eventTime.format(new Date(item.occurredAt))}
+                  </time>
+                </TableCell>
+                <TableCell>{item.action}</TableCell>
+                <TableCell>{actorDisplay(item)}</TableCell>
+                <TableCell>
+                  {item.resourceType}
+                  {item.resourceId && (
+                    <div className="text-muted-foreground wrap-anywhere">{item.resourceId}</div>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Badge>{item.outcome}</Badge>
+                </TableCell>
+                <TableCell>{item.changedFields?.join(', ') || '—'}</TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       )}
       {audit.hasNextPage && (
         <LoadMore

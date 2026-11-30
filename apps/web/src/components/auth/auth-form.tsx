@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, displayError, problemMessage } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
@@ -64,12 +66,12 @@ export function AuthForm({
             : 'Your password was updated. You can now sign in.'}
         </p>
       ) : mode === 'reset' && !token ? (
-        <p role="alert" className="auth-error">
+        <p role="alert" className="text-destructive">
           This password reset link is unavailable.
         </p>
       ) : (
         <form
-          className="auth-form"
+          className="grid min-w-0 gap-4"
           method="post"
           aria-busy={task.isPending}
           onSubmit={(event) => {
@@ -79,29 +81,43 @@ export function AuthForm({
           }}
         >
           {mode !== 'reset' && (
-            <label className="auth-field">
-              Email
-              <input type="email" name="email" autoComplete="username" maxLength={254} required />
-            </label>
+            <FormField label="Email">
+              {(props) => (
+                <Input
+                  {...props}
+                  type="email"
+                  name="email"
+                  autoComplete="username"
+                  maxLength={254}
+                  required
+                />
+              )}
+            </FormField>
           )}
           {mode !== 'forgot' && (
-            <label className="auth-field">
-              {mode === 'reset' ? 'New password' : 'Password'}
-              <input
-                type="password"
-                name="password"
-                autoComplete={mode === 'reset' ? 'new-password' : 'current-password'}
-                required
-              />
-            </label>
+            <FormField
+              label={mode === 'reset' ? 'New password' : 'Password'}
+              hint={
+                mode === 'reset' ? 'Use a unique password with 12 to 128 characters.' : undefined
+              }
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  type="password"
+                  name="password"
+                  autoComplete={mode === 'reset' ? 'new-password' : 'current-password'}
+                  required
+                />
+              )}
+            </FormField>
           )}
-          {mode === 'reset' && <p>Use a unique password with 12 to 128 characters.</p>}
           {task.isError && (
-            <p role="alert" className="auth-error">
+            <p role="alert" className="text-destructive">
               {displayError(task.error)}
             </p>
           )}
-          <Button type="submit" disabled={!hydrated || task.isPending}>
+          <Button className="min-h-11" type="submit" disabled={!hydrated || task.isPending}>
             {actions[mode]}
           </Button>
         </form>

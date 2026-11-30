@@ -4,14 +4,17 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useMe, useLogout } from '@/features/m1/session';
 import { clinicPath } from '@/features/m1/shell';
 import { displayError, sessionEndedPath } from '@/lib/api-client/problems';
+import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 
 export function Account() {
   const router = useRouter();
   const account = useMe();
   const logout = useLogout();
+  const runSubmit = useSingleFlightSubmit();
   const data = account.data;
   const target =
     data === null
@@ -30,7 +33,7 @@ export function Account() {
     return (
       <>
         <h1 id="auth-title">Your account</h1>
-        <p role="status">Loading your workspace…</p>
+        <LoadingSkeleton label="Loading your workspace…" rows={2} />
       </>
     );
 
@@ -40,24 +43,27 @@ export function Account() {
         {data && data.memberships.length > 1 ? 'Choose a clinic' : 'Your account'}
       </h1>
       {account.isError && (
-        <p role="alert" className="auth-error">
+        <p role="alert" className="text-destructive">
           {displayError(account.error)}
         </p>
       )}
       {account.isError && <Link href="/login">Sign in</Link>}
       {data &&
         (data.memberships.length > 1 ? (
-          <ul className="auth-memberships" aria-label="Your clinics">
+          <ul className="m-0 grid list-none gap-2 p-0" aria-label="Your clinics">
             {data.memberships.map((membership) => (
               <li key={membership.organizationId}>
-                <Link href={clinicPath(membership.organizationSlug)}>
+                <Link
+                  className="block rounded-md border border-border px-3 py-2 hover:bg-muted"
+                  href={clinicPath(membership.organizationSlug)}
+                >
                   {membership.organizationName}
                 </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <dl className="auth-details">
+          <dl>
             <div>
               <dt>Name</dt>
               <dd>{data.user.fullName}</dd>
@@ -69,12 +75,17 @@ export function Account() {
           </dl>
         ))}
       {logout.isError && (
-        <p className="auth-error" role="alert">
+        <p className="text-destructive" role="alert">
           {displayError(logout.error)}
         </p>
       )}
       {data && (
-        <Button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
+        <Button
+          type="button"
+          tone="quiet"
+          disabled={logout.isPending}
+          onClick={() => void runSubmit(() => logout.mutateAsync())}
+        >
           Sign out
         </Button>
       )}

@@ -4,15 +4,37 @@ import { isValidTimeZone, timeZoneOptions } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog as RadixDialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { FormField } from '@/components/ui/form-field';
+import { Select } from '@/components/ui/select';
 import { displayError, permissionDeniedMessage } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
+import { cn } from '@/lib/utils';
 
 export { useSingleFlightSubmit };
 
 export function Notice({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
   return (
-    <p className={alert ? 'm1-notice m1-error' : 'm1-notice'} role={alert ? 'alert' : 'status'}>
+    <p
+      className={cn(
+        'my-2 rounded-md px-3 py-2.5 text-sm leading-5 wrap-anywhere',
+        alert ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-secondary-foreground',
+      )}
+      role={alert ? 'alert' : 'status'}
+    >
       {children}
     </p>
   );
@@ -28,8 +50,10 @@ export function PermissionDenied() {
 
 export function Heading({ title, actions }: { title: string; actions?: ReactNode }) {
   return (
-    <header className="m1-heading">
-      <h1>{title}</h1>
+    <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-border pb-4">
+      <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight wrap-anywhere sm:text-3xl">
+        {title}
+      </h1>
       {actions}
     </header>
   );
@@ -39,7 +63,7 @@ export function Unavailable() {
   return (
     <>
       <Heading title="Page not found" />
-      <p className="m1-muted">This page is unavailable for your account.</p>
+      <p className="text-sm text-muted-foreground">This page is unavailable for your account.</p>
     </>
   );
 }
@@ -53,25 +77,21 @@ const timezones = timeZoneOptions();
 export function Timezone({ initial = 'UTC' }: { initial?: string }) {
   const validInitial = isValidTimeZone(initial);
   return (
-    <label className="m1-field">
-      Time zone
-      <select
-        aria-label="Time zone"
-        name="timezone"
-        defaultValue={validInitial ? initial : ''}
-        required
-      >
-        {!validInitial && (
-          <option value="" disabled>
-            Select a supported time zone
-          </option>
-        )}
-        {validInitial && !timezones.includes(initial) && <option>{initial}</option>}
-        {timezones.map((zone) => (
-          <option key={zone}>{zone}</option>
-        ))}
-      </select>
-    </label>
+    <FormField label="Time zone">
+      {(props) => (
+        <Select {...props} name="timezone" defaultValue={validInitial ? initial : ''} required>
+          {!validInitial && (
+            <option value="" disabled>
+              Select a supported time zone
+            </option>
+          )}
+          {validInitial && !timezones.includes(initial) && <option>{initial}</option>}
+          {timezones.map((zone) => (
+            <option key={zone}>{zone}</option>
+          ))}
+        </Select>
+      )}
+    </FormField>
   );
 }
 
@@ -82,45 +102,96 @@ export function FormDialog({
   onClose,
   action,
   children,
+  message,
 }: {
   title: string;
   submit: string;
   submitDisabled?: boolean;
   onClose: () => void;
   action: (values: FormData) => Promise<void>;
-  children: ReactNode;
+  children?: ReactNode;
+  message?: string;
 }) {
   const hydrated = useHydrated();
   const mutation = useMutation({ mutationFn: action, onSuccess: onClose });
   const runSubmit = useSingleFlightSubmit();
+  const opener = useRef<HTMLElement>(null);
+  const isConfirmation = message !== undefined;
+  const Close = isConfirmation ? AlertDialogCancel : DialogClose;
+  function onOpenChange(open: boolean) {
+    if (!open && !mutation.isPending) onClose();
+  }
+  const focusHandlers = {
+    onOpenAutoFocus: () => {
+      if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      if (!opener.current?.isConnected) return;
+      event.preventDefault();
+      opener.current.focus();
+    },
+    onEscapeKeyDown: (event: KeyboardEvent) => {
+      if (mutation.isPending) event.preventDefault();
+    },
+  };
 
-  return (
-    <Dialog title={title} onClose={onClose} busy={mutation.isPending}>
-      <form
-        className="m1-form"
-        method="post"
-        aria-busy={mutation.isPending}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!hydrated || submitDisabled || mutation.isPending) return;
-          void runSubmit(() => mutation.mutateAsync(new FormData(event.currentTarget)));
-        }}
-      >
-        <fieldset disabled={mutation.isPending}>{children}</fieldset>
-        {mutation.isError && <LoadError error={mutation.error} />}
-        <div className="m1-actions">
-          <Button tone="quiet" type="button" disabled={mutation.isPending} onClick={onClose}>
+  const form = (
+    <form
+      className="grid min-w-0 gap-4"
+      method="post"
+      aria-busy={mutation.isPending}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!hydrated || submitDisabled || mutation.isPending) return;
+        void runSubmit(() => mutation.mutateAsync(new FormData(event.currentTarget)));
+      }}
+    >
+      {children && (
+        <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={mutation.isPending}>
+          {children}
+        </fieldset>
+      )}
+      {mutation.isError && <LoadError error={mutation.error} />}
+      <div className="flex flex-wrap justify-end gap-2 border-0 border-t border-solid border-border pt-4">
+        <Close asChild>
+          <Button tone="quiet" type="button" disabled={mutation.isPending}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!hydrated || submitDisabled || mutation.isPending}>
-            {submit}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+        </Close>
+        <Button
+          tone={isConfirmation ? 'destructive' : 'primary'}
+          type="submit"
+          disabled={!hydrated || submitDisabled || mutation.isPending}
+        >
+          {submit}
+        </Button>
+      </div>
+    </form>
+  );
+
+  return isConfirmation ? (
+    <AlertDialog open onOpenChange={onOpenChange}>
+      <AlertDialogContent {...focusHandlers}>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{message}</AlertDialogDescription>
+        {form}
+      </AlertDialogContent>
+    </AlertDialog>
+  ) : (
+    <RadixDialog open onOpenChange={onOpenChange}>
+      <DialogContent
+        {...focusHandlers}
+        aria-describedby={undefined}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogTitle>{title}</DialogTitle>
+        {form}
+      </DialogContent>
+    </RadixDialog>
   );
 }
 
+// M2a still uses its existing native dialogs until the registry screens migrate.
 export function Dialog({
   title,
   onClose,
@@ -172,9 +243,7 @@ export function Confirm({
   action: () => Promise<void>;
 }) {
   return (
-    <FormDialog title={title} submit={submit} onClose={onClose} action={action}>
-      <p>{message}</p>
-    </FormDialog>
+    <FormDialog title={title} submit={submit} onClose={onClose} action={action} message={message} />
   );
 }
 
@@ -188,7 +257,7 @@ export function LoadMore({
   error: unknown;
 }) {
   return (
-    <div className="m1-pagination">
+    <div className="mt-4">
       {error != null && <LoadError error={error} />}
       <Button tone="quiet" type="button" onClick={load} disabled={busy}>
         {busy ? 'Loading…' : 'Load more'}

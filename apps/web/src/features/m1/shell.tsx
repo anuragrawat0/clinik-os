@@ -1,15 +1,34 @@
 'use client';
 
 import { isStaffRole, type RoleScope } from '@clinik/shared';
+import {
+  BadgeCheck,
+  Building2,
+  ChevronDown,
+  CircleUserRound,
+  ClipboardList,
+  Cross,
+  GitBranch,
+  LayoutDashboard,
+  LogOut,
+  ScrollText,
+  Settings,
+  Stethoscope,
+  UsersRound,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
+import { Select } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { sessionEndedPath } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicNavigation } from './permissions';
 import { useLogout, useMe } from './session';
-import { LoadError, Notice, Unavailable, useSingleFlightSubmit } from './ui';
+import { LoadError, Unavailable, useSingleFlightSubmit } from './ui';
 
 type Account = components['schemas']['MeResponseDto'];
 type Membership = Account['memberships'][number];
@@ -18,6 +37,17 @@ const Clinic = createContext<{
   roles: RoleScope[];
   user: Account['user'];
 } | null>(null);
+const navIcons = {
+  '': LayoutDashboard,
+  '/patients': ClipboardList,
+  '/patients/verification-queue': BadgeCheck,
+  '/doctors': Stethoscope,
+  '/settings/branches': GitBranch,
+  '/settings/members': UsersRound,
+  '/audit': ScrollText,
+  '/settings': Settings,
+};
+const mainClass = 'min-w-0 px-4 py-6 sm:px-7 lg:px-9';
 
 export const clinicPath = (slug: string) => `/o/${encodeURIComponent(slug)}`;
 
@@ -32,47 +62,74 @@ function WorkspaceHeader({ account, selected }: { account: Account; selected?: s
   const logout = useLogout();
   const runSubmit = useSingleFlightSubmit();
   return (
-    <header className="m1-top">
-      <Link className="brand" href="/app">
-        <span className="brand__mark" aria-hidden="true">
-          C
+    <header className="relative z-10 flex min-h-16 flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-border bg-card px-4 py-3 sm:px-7">
+      <Link className="inline-flex items-center gap-2.5 rounded-sm text-base font-bold" href="/app">
+        <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <Cross className="size-4" aria-hidden="true" />
         </span>
         Clinik OS
       </Link>
-      <div className="m1-header-actions">
+      <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
         {(account.memberships.length > 0 || selected) && (
-          <label className="m1-switch">
-            Switch clinic
-            <select
-              aria-label="Switch clinic"
-              value={selected ?? ''}
-              onChange={(event) => {
-                if (event.target.value) router.push(clinicPath(event.target.value));
-              }}
-            >
-              {!selected && <option value="">Choose a clinic</option>}
-              {account.memberships.map((membership) => (
-                <option key={membership.organizationId} value={membership.organizationSlug}>
-                  {membership.organizationName}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FormField
+            label={<span className="sr-only">Switch clinic</span>}
+            className="block w-52 max-w-full"
+          >
+            {(props) => (
+              <Select
+                {...props}
+                value={selected ?? ''}
+                className="text-sm"
+                onChange={(event) => {
+                  if (event.target.value) router.push(clinicPath(event.target.value));
+                }}
+              >
+                {!selected && <option value="">Choose a clinic</option>}
+                {account.memberships.map((membership) => (
+                  <option key={membership.organizationId} value={membership.organizationSlug}>
+                    {membership.organizationName}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
         )}
-        <details className="m1-user">
-          <summary>{account.user.fullName}</summary>
-          <div>
-            <p>{account.user.email}</p>
+        <details
+          className="group relative min-w-0"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !event.currentTarget.open) return;
+            event.preventDefault();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }}
+        >
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-semibold hover:bg-muted group-open:bg-muted [&::-webkit-details-marker]:hidden">
+            <CircleUserRound aria-hidden="true" className="size-5 shrink-0 text-primary" />
+            <span className="max-w-40 truncate">{account.user.fullName}</span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          </summary>
+          <div className="absolute right-0 z-20 mt-2 grid w-64 max-w-[calc(100vw-2rem)] gap-2 rounded-lg border border-border bg-card p-2 text-sm shadow-lg">
+            <p className="m-0 px-2 py-1 wrap-anywhere text-muted-foreground">
+              {account.user.email}
+            </p>
+            <Separator />
             {account.user.isPlatformAdmin && (
-              <Link href="/admin/organizations">Platform administration</Link>
+              <Link
+                className="flex items-center gap-2 rounded-md px-2 py-2 font-semibold hover:bg-muted"
+                href="/admin/organizations"
+              >
+                <Building2 aria-hidden="true" className="size-4" />
+                Platform administration
+              </Link>
             )}
             <Button
               type="button"
-              tone="quiet"
+              tone="ghost"
+              className="justify-start px-2"
               disabled={logout.isPending}
               onClick={() => void runSubmit(() => logout.mutateAsync())}
             >
-              Sign out
+              <LogOut aria-hidden="true" /> Sign out
             </Button>
             {logout.isError && <LoadError error={logout.error} />}
           </div>
@@ -90,15 +147,15 @@ function SignedIn({ children }: { children: (account: Account) => ReactNode }) {
   }, [account.data, router]);
 
   return (
-    <div className="m1-workspace">
+    <div className="m1-workspace min-h-svh bg-background text-foreground">
       {account.data ? (
         children(account.data)
       ) : (
-        <main className="m1-main">
+        <main className={`${mainClass} mx-auto max-w-6xl`}>
           {account.isError ? (
             <LoadError error={account.error} />
           ) : (
-            <Notice>Loading your workspace…</Notice>
+            <LoadingSkeleton label="Loading your workspace…" />
           )}
         </main>
       )}
@@ -118,7 +175,7 @@ export function ClinicShell({ slug, children }: { slug: string; children: ReactN
           return (
             <>
               <WorkspaceHeader account={account} />
-              <main className="m1-main">
+              <main className={`${mainClass} mx-auto max-w-6xl`}>
                 <Unavailable />
               </main>
             </>
@@ -129,25 +186,32 @@ export function ClinicShell({ slug, children }: { slug: string; children: ReactN
         return (
           <Clinic.Provider value={{ membership, roles, user: account.user }}>
             <WorkspaceHeader account={account} selected={slug} />
-            <div className="m1-columns">
-              <aside className="m1-sidebar">
-                <strong>{membership.organizationName}</strong>
-                <nav aria-label="Clinic navigation">
+            <div className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-[100rem] md:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]">
+              <aside className="min-w-0 border-0 border-b border-solid border-border bg-card p-3 md:border-r md:border-b-0 md:p-4">
+                <div className="flex items-center gap-2.5 px-2 py-3 text-sm font-semibold wrap-anywhere">
+                  <Building2 aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                  {membership.organizationName}
+                </div>
+                <Separator className="my-2" />
+                <nav className="flex flex-wrap gap-1 md:grid" aria-label="Clinic navigation">
                   {clinicNavigation(roles, account.user.isPlatformAdmin).map(({ path, label }) => {
                     const href = clinicPath(slug) + path;
+                    const Icon = navIcons[path];
                     return (
                       <Link
+                        className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground"
                         key={path}
                         href={href}
                         aria-current={href === pathname ? 'page' : undefined}
                       >
+                        <Icon aria-hidden="true" className="size-4 shrink-0" />
                         {label}
                       </Link>
                     );
                   })}
                 </nav>
               </aside>
-              <main className="m1-main">{children}</main>
+              <main className={mainClass}>{children}</main>
             </div>
           </Clinic.Provider>
         );
@@ -162,7 +226,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
       {(account) => (
         <>
           <WorkspaceHeader account={account} />
-          <main className="m1-main m1-main--wide">
+          <main className={`${mainClass} mx-auto max-w-6xl`}>
             {account.user.isPlatformAdmin ? children : <Unavailable />}
           </main>
         </>
