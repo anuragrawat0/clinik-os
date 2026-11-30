@@ -4,13 +4,18 @@ import { hasScope, rolePermissions } from '@clinik/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useMembers } from '@/features/m1/clinic-data';
 import { canManageBranch, doctorProfileAccess, hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, Notice, PermissionDenied, textField } from '@/features/m1/ui';
+import { Heading, LoadError, Notice, ReadError, Unavailable, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
-import { resourceData } from '@/lib/api-client/problems';
+import { isProblem, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { doctorsKey } from './list';
@@ -48,7 +53,7 @@ export function DoctorEditor({
   });
   return (
     <form
-      className="m1-form"
+      className="grid gap-4"
       method="post"
       aria-label="Edit doctor profile"
       aria-busy={save.isPending}
@@ -66,42 +71,60 @@ export function DoctorEditor({
         void runSubmit(() => save.mutateAsync(body));
       }}
     >
-      <fieldset disabled={save.isPending}>
-        <div className="registry-fields">
-          <label className="m1-field">
-            Specialty
-            <input name="specialty" maxLength={200} defaultValue={doctor.specialty ?? ''} />
-          </label>
-          <label className="m1-field">
-            Registration number
-            <input
-              name="registrationNumber"
-              maxLength={200}
-              defaultValue={doctor.registrationNumber ?? ''}
-              readOnly={!canEditRegistration}
-            />
-          </label>
-          <label className="m1-field">
-            Default slot length (minutes)
-            <input
-              name="defaultSlotMinutes"
-              type="number"
-              min={5}
-              max={240}
-              step={1}
-              required
-              defaultValue={doctor.defaultSlotMinutes}
-            />
-          </label>
+      <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={save.isPending}>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <FormField label="Specialty">
+            {(props) => (
+              <Input
+                {...props}
+                name="specialty"
+                maxLength={200}
+                defaultValue={doctor.specialty ?? ''}
+              />
+            )}
+          </FormField>
+          <FormField label="Registration number">
+            {(props) => (
+              <Input
+                {...props}
+                name="registrationNumber"
+                maxLength={200}
+                defaultValue={doctor.registrationNumber ?? ''}
+                readOnly={!canEditRegistration}
+              />
+            )}
+          </FormField>
+          <FormField label="Default slot length (minutes)">
+            {(props) => (
+              <Input
+                {...props}
+                name="defaultSlotMinutes"
+                type="number"
+                min={5}
+                max={240}
+                step={1}
+                required
+                defaultValue={doctor.defaultSlotMinutes}
+              />
+            )}
+          </FormField>
         </div>
-        <label className="m1-field">
-          Bio
-          <textarea name="bio" rows={4} maxLength={2000} defaultValue={doctor.bio ?? ''} />
-        </label>
+        <FormField label="Bio">
+          {(props) => (
+            <textarea
+              {...props}
+              className="w-full resize-y rounded-md border border-input bg-card px-3 py-2 font-sans text-sm text-foreground focus-visible:outline-ring disabled:opacity-65"
+              name="bio"
+              rows={4}
+              maxLength={2000}
+              defaultValue={doctor.bio ?? ''}
+            />
+          )}
+        </FormField>
       </fieldset>
       {save.isError && <LoadError error={save.error} />}
       {save.isSuccess && <Notice>Doctor profile saved.</Notice>}
-      <div className="m1-actions">
+      <div>
         <Button type="submit" disabled={!hydrated || save.isPending}>
           Save profile
         </Button>
@@ -131,12 +154,17 @@ function DoctorDetails({ orgId, doctor }: { orgId: string; doctor: Doctor }) {
   return (
     <>
       <Heading title={doctor.displayName} />
-      <section className="m1-panel" aria-label="Doctor profile">
-        <h2>Profile</h2>
-        <p>{doctor.isActive ? 'Active' : 'Inactive'}</p>
-        {needsAssignments && members.isPending && <Notice>Checking branch assignments…</Notice>}
-        {needsAssignments && members.isError && <LoadError error={members.error} />}
-        {access.canEdit ? (
+      <Card className="grid gap-4" aria-label="Doctor profile">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Profile</CardTitle>
+          <Badge tone={doctor.isActive ? 'positive' : 'negative'}>
+            {doctor.isActive ? 'Active' : 'Inactive'}
+          </Badge>
+        </div>
+        {needsAssignments && members.isError && <ReadError error={members.error} />}
+        {needsAssignments && members.isPending ? (
+          <LoadingSkeleton label="Checking branch assignments." rows={2} />
+        ) : access.canEdit ? (
           <DoctorEditor
             key={String(access.canEditRegistration)}
             orgId={orgId}
@@ -144,7 +172,7 @@ function DoctorDetails({ orgId, doctor }: { orgId: string; doctor: Doctor }) {
             canEditRegistration={access.canEditRegistration}
           />
         ) : (
-          <dl className="registry-details">
+          <dl className="m-0 grid grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 text-sm [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dd]:whitespace-pre-wrap [&_dt]:text-muted-foreground">
             <dt>Specialty</dt>
             <dd>{doctor.specialty ?? '—'}</dd>
             <dt>Registration number</dt>
@@ -155,7 +183,7 @@ function DoctorDetails({ orgId, doctor }: { orgId: string; doctor: Doctor }) {
             <dd>{doctor.bio ?? '—'}</dd>
           </dl>
         )}
-      </section>
+      </Card>
     </>
   );
 }
@@ -168,12 +196,16 @@ function Profile({ orgId, clinic, doctorId }: { orgId: string; clinic: string; d
         await apiClient.GET(profilePath, { params: { path: { orgId, doctorId } }, signal }),
       ),
   });
+  if (isProblem(profile.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <Link className="m1-back" href={`${clinic}/doctors`}>
+      <Link
+        className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
+        href={`${clinic}/doctors`}
+      >
         Back to doctors
       </Link>
-      {profile.isPending && <Notice>Loading doctor…</Notice>}
+      {profile.isPending && <LoadingSkeleton label="Loading the doctor profile." />}
       {profile.isError && <LoadError error={profile.error} />}
       {profile.isSuccess && <DoctorDetails orgId={orgId} doctor={profile.data} />}
     </>
@@ -182,7 +214,7 @@ function Profile({ orgId, clinic, doctorId }: { orgId: string; clinic: string; d
 
 export function DoctorProfile({ doctorId }: { doctorId: string }) {
   const { membership, roles, user } = useClinic();
-  if (user.isPlatformAdmin || !hasPermission(roles, 'schedule.read')) return <PermissionDenied />;
+  if (user.isPlatformAdmin || !hasPermission(roles, 'schedule.read')) return <Unavailable />;
   return (
     <Profile
       key={membership.organizationId}

@@ -9,12 +9,12 @@ import { Label } from '@/components/ui/label';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
-import { responseData } from '@/lib/api-client/problems';
+import { isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useMembers } from './clinic-data';
 import { hasPermission } from './permissions';
 import { useClinic } from './shell';
-import { Heading, LoadError, LoadMore, Unavailable, textField } from './ui';
+import { Heading, LoadMore, ReadError, Unavailable, textField } from './ui';
 
 type Filters = { actorId?: string; action?: string; from?: string; to?: string };
 const asInstant = (value: string) => (value ? new Date(value).toISOString() : undefined);
@@ -66,6 +66,9 @@ function Events() {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
   const items = audit.data?.pages.flatMap(({ items }) => items) ?? [];
+  if (isForbiddenResponse(audit.error) || isForbiddenResponse(members.error)) {
+    return <Unavailable />;
+  }
   return (
     <>
       <Heading title="Audit log" />
@@ -114,7 +117,7 @@ function Events() {
         </Button>
       </form>
       {audit.isPending && <LoadingSkeleton label="Loading audit events…" />}
-      {audit.isError && !audit.data && <LoadError error={audit.error} />}
+      {audit.isError && !audit.data && <ReadError error={audit.error} />}
       {audit.isSuccess && !items.length && (
         <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
           No audit events match these filters.

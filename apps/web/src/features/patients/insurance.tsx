@@ -2,11 +2,17 @@
 
 import { displayName } from '@clinik/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clinicKey } from '@/features/m1/clinic-data';
-import { LoadError, LoadMore, Notice, textField } from '@/features/m1/ui';
+import { LoadError, LoadMore, Notice, ReadError, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { problemMessage, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -45,7 +51,6 @@ function PolicyForm({
   const runSubmit = useSingleFlightSubmit();
   const [validation, setValidation] = useState<string>();
   const [dateError, setDateError] = useState(false);
-  const formId = useId();
   const save = useMutation({
     gcTime: 0,
     mutationFn: async (body: PolicyInput) =>
@@ -65,7 +70,7 @@ function PolicyForm({
 
   return (
     <form
-      className="m1-form registry-policy-form"
+      className="mt-3 grid gap-4 rounded-lg border border-border p-4"
       method="post"
       aria-label={policy ? 'Edit insurance policy' : 'Add insurance policy'}
       aria-busy={save.isPending}
@@ -81,7 +86,7 @@ function PolicyForm({
         const invalidDates = validFrom !== null && validTo !== null && validTo < validFrom;
         setDateError(invalidDates);
         if (!payer.success || !memberId) {
-          setValidation('Enter a valid payer and member ID.');
+          setValidation(problemMessage({ code: 'INVALID_POLICY_MEMBER' }));
           return;
         }
         setValidation(undefined);
@@ -100,48 +105,46 @@ function PolicyForm({
         );
       }}
     >
-      <fieldset disabled={save.isPending}>
-        <div className="registry-fields">
-          {policyFields.map(({ key, label, required, type }) => {
-            const id = `${formId}-${key}`;
-            const errorId = dateError && key === 'validTo' ? `${id}-error` : undefined;
-            return (
-              <div className="m1-field" key={key}>
-                <label htmlFor={id}>{label}</label>
-                <input
-                  id={id}
+      <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={save.isPending}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {policyFields.map(({ key, label, required, type }) => (
+            <FormField
+              key={key}
+              label={label}
+              error={
+                dateError && key === 'validTo'
+                  ? problemMessage({ code: 'INVALID_POLICY_DATES' })
+                  : undefined
+              }
+            >
+              {(props) => (
+                <Input
+                  {...props}
                   name={key}
                   type={type}
                   required={required}
                   maxLength={200}
                   defaultValue={policy?.[key] ?? ''}
-                  aria-invalid={errorId ? true : undefined}
-                  aria-describedby={errorId}
                 />
-                {errorId && (
-                  <span id={errorId} className="registry-field-error" role="alert">
-                    {problemMessage({ code: 'INVALID_POLICY_DATES' })}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-          <label className="m1-field">
-            Status
-            <select name="status" defaultValue={policy?.status ?? 'active'}>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </label>
+              )}
+            </FormField>
+          ))}
+          <FormField label="Status">
+            {(props) => (
+              <Select {...props} name="status" defaultValue={policy?.status ?? 'active'}>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </Select>
+            )}
+          </FormField>
         </div>
-        <label>
-          <input name="isPrimary" type="checkbox" defaultChecked={policy?.isPrimary} /> Primary
-          policy
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <Checkbox name="isPrimary" defaultChecked={policy?.isPrimary} /> Primary policy
         </label>
       </fieldset>
       {validation && <Notice alert>{validation}</Notice>}
       {save.isError && <LoadError error={save.error} />}
-      <div className="m1-actions">
+      <div className="flex flex-wrap gap-2">
         <Button type="button" tone="quiet" onClick={onClose} disabled={save.isPending}>
           Cancel
         </Button>
@@ -179,18 +182,20 @@ export function Insurance({
   const items = policies.data?.pages.flatMap(({ items }) => items) ?? [];
 
   return (
-    <section className="m1-panel" aria-label="Insurance">
-      <h2>Insurance</h2>
-      {policies.isPending && <Notice>Loading insurance policies…</Notice>}
-      {policies.isError && !policies.isFetchNextPageError && <LoadError error={policies.error} />}
+    <Card aria-label="Insurance">
+      <CardTitle>Insurance</CardTitle>
+      {policies.isPending && <LoadingSkeleton label="Loading insurance policies." rows={2} />}
+      {policies.isError && !policies.isFetchNextPageError && <ReadError error={policies.error} />}
       {policies.data && (!policies.isError || policies.isFetchNextPageError) && (
         <>
           {items.length === 0 ? (
-            <p className="m1-empty">No insurance policies.</p>
+            policies.isSuccess && (
+              <p className="text-sm text-muted-foreground">No insurance policies.</p>
+            )
           ) : (
-            <ul className="registry-matches">
+            <ul className="m-0 list-none divide-y divide-border p-0 text-sm">
               {items.map((policy) => (
-                <li key={policy.id}>
+                <li className="py-3 wrap-anywhere [&>p]:my-1" key={policy.id}>
                   <div>
                     <strong>{policy.payerName}</strong> <RegistryBadge value={policy.status} />{' '}
                     {policy.isPrimary && <RegistryBadge value="primary" />}
@@ -250,6 +255,6 @@ export function Insurance({
             ))}
         </>
       )}
-    </section>
+    </Card>
   );
 }

@@ -9,12 +9,12 @@ import { Label } from '@/components/ui/label';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
-import { responseData } from '@/lib/api-client/problems';
+import { isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useBranches } from './clinic-data';
 import { canManageBranch, hasPermission } from './permissions';
 import { useClinic } from './shell';
-import { Confirm, FormDialog, Heading, LoadError, Timezone, Unavailable, textField } from './ui';
+import { Confirm, FormDialog, Heading, ReadError, Timezone, Unavailable, textField } from './ui';
 
 type Branch = components['schemas']['BranchDto'];
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'status'; branch: Branch };
@@ -42,6 +42,7 @@ function BranchList() {
   const statusAction =
     statusBranch?.status === 'active' ? 'Deactivate branch' : 'Reactivate branch';
 
+  if (isForbiddenResponse(branches.error)) return <Unavailable />;
   return (
     <>
       <Heading
@@ -55,7 +56,7 @@ function BranchList() {
         }
       />
       {branches.isPending && <LoadingSkeleton label="Loading branches…" />}
-      {branches.isError && <LoadError error={branches.error} />}
+      {branches.isError && <ReadError error={branches.error} />}
       {branches.data?.length === 0 && (
         <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
           This clinic has no branches.

@@ -3,12 +3,18 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Select } from '@/components/ui/select';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { clinicKey, clinicParams, useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, LoadMore, Notice, PermissionDenied } from '@/features/m1/ui';
+import { Heading, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
-import { resourceData } from '@/lib/api-client/problems';
+import { isProblem, resourceData } from '@/lib/api-client/problems';
 
 export const doctorsPath = '/api/v1/orgs/{orgId}/doctors';
 export const doctorsKey = (orgId: string) => [...clinicKey(orgId), 'doctors'] as const;
@@ -42,66 +48,76 @@ function DoctorList() {
   });
   const items = doctors.data?.pages.flatMap(({ items }) => items) ?? [];
 
+  if (isProblem(doctors.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
       <Heading title="Doctors" />
-      <div className="m1-inline-form" role="group" aria-label="Doctor filters">
-        <label className="m1-field">
-          Branch
-          <select value={branchId} onChange={(event) => setBranch(event.target.value)}>
-            <option value="">All accessible branches</option>
-            {branches.data
-              ?.filter(({ id }) => canManageBranch(roles, 'schedule.read', id))
-              .map(({ id, name }) => (
-                <option value={id} key={id}>
-                  {name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="m1-field">
-          Status
-          <select value={active} onChange={(event) => setActive(event.target.value)}>
-            <option value="">Any status</option>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
-          </select>
-        </label>
-      </div>
-      {branches.isError && <LoadError error={branches.error} />}
-      {doctors.isPending && <Notice>Loading doctors…</Notice>}
-      {doctors.isError && !doctors.isFetchNextPageError && <LoadError error={doctors.error} />}
+      <Card className="mb-4 grid gap-4 sm:grid-cols-2" aria-label="Doctor filters">
+        <FormField label="Branch">
+          {(props) => (
+            <Select {...props} value={branchId} onChange={(event) => setBranch(event.target.value)}>
+              <option value="">All accessible branches</option>
+              {branches.data
+                ?.filter(({ id }) => canManageBranch(roles, 'schedule.read', id))
+                .map(({ id, name }) => (
+                  <option value={id} key={id}>
+                    {name}
+                  </option>
+                ))}
+            </Select>
+          )}
+        </FormField>
+        <FormField label="Status">
+          {(props) => (
+            <Select {...props} value={active} onChange={(event) => setActive(event.target.value)}>
+              <option value="">Any status</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </Select>
+          )}
+        </FormField>
+      </Card>
+      {branches.isError && <ReadError error={branches.error} />}
+      {doctors.isPending && <LoadingSkeleton label="Loading doctors." />}
+      {doctors.isError && !doctors.isFetchNextPageError && <ReadError error={doctors.error} />}
       {doctors.data && (!doctors.isError || doctors.isFetchNextPageError) && (
         <>
           {items.length === 0 ? (
-            <p className="m1-empty">No matching doctors.</p>
+            doctors.isSuccess && (
+              <p className="text-sm text-muted-foreground">No matching doctors.</p>
+            )
           ) : (
-            <div className="m1-table-region">
-              <table className="m1-table" aria-label="Doctors">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Specialty</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Default slot length</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((doctor) => (
-                    <tr key={doctor.id}>
-                      <th scope="row">
-                        <Link href={`${clinic}/doctors/${encodeURIComponent(doctor.id)}`}>
-                          {doctor.displayName}
-                        </Link>
-                      </th>
-                      <td>{doctor.specialty ?? '—'}</td>
-                      <td>{doctor.isActive ? 'Active' : 'Inactive'}</td>
-                      <td>{doctor.defaultSlotMinutes} minutes</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table aria-label="Doctors">
+              <thead>
+                <TableRow>
+                  <TableHead scope="col">Name</TableHead>
+                  <TableHead scope="col">Specialty</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col">Default slot length</TableHead>
+                </TableRow>
+              </thead>
+              <tbody>
+                {items.map((doctor) => (
+                  <TableRow key={doctor.id}>
+                    <th scope="row" className="px-3 py-3 text-left align-top font-semibold">
+                      <Link
+                        className="text-primary underline underline-offset-4"
+                        href={`${clinic}/doctors/${encodeURIComponent(doctor.id)}`}
+                      >
+                        {doctor.displayName}
+                      </Link>
+                    </th>
+                    <TableCell>{doctor.specialty ?? '—'}</TableCell>
+                    <TableCell>
+                      <Badge tone={doctor.isActive ? 'positive' : 'negative'}>
+                        {doctor.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{doctor.defaultSlotMinutes} minutes</TableCell>
+                  </TableRow>
+                ))}
+              </tbody>
+            </Table>
           )}
           {doctors.hasNextPage && (
             <LoadMore
@@ -118,6 +134,6 @@ function DoctorList() {
 
 export function Doctors() {
   const { membership, roles, user } = useClinic();
-  if (user.isPlatformAdmin || !hasPermission(roles, 'schedule.read')) return <PermissionDenied />;
+  if (user.isPlatformAdmin || !hasPermission(roles, 'schedule.read')) return <Unavailable />;
   return <DoctorList key={membership.organizationId} />;
 }

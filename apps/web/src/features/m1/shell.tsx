@@ -1,6 +1,7 @@
 'use client';
 
 import { isStaffRole, type RoleScope } from '@clinik/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   BadgeCheck,
   Building2,
@@ -141,13 +142,17 @@ function WorkspaceHeader({ account, selected }: { account: Account; selected?: s
 
 function SignedIn({ children }: { children: (account: Account) => ReactNode }) {
   const router = useRouter();
+  const cache = useQueryClient();
   const account = useMe();
   useEffect(() => {
-    if (account.data === null) router.replace(sessionEndedPath);
-  }, [account.data, router]);
+    if (account.data === null) {
+      cache.clear();
+      router.replace(sessionEndedPath);
+    }
+  }, [account.data, cache, router]);
 
   return (
-    <div className="m1-workspace min-h-svh bg-background text-foreground">
+    <div className="min-h-svh bg-background text-foreground">
       {account.data ? (
         children(account.data)
       ) : (

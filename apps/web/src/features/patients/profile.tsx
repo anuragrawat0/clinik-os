@@ -4,16 +4,19 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, Notice, PermissionDenied } from '@/features/m1/ui';
+import { Heading, LoadError, Unavailable } from '@/features/m1/ui';
+import { isProblem } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
   clinicToday,
   DemographicsDetails,
   DemographicsFields,
   DemographicsOptionsStatus,
-  readDemographics,
+  readDemographicsForm,
   useDemographicsOptions,
   type DemographicsErrors,
 } from './demographics';
@@ -49,7 +52,7 @@ function DemographicsEditor({
       <DemographicsOptionsStatus error={options.error} loading={options.loading} />
       {timeZone && !options.error && !options.loading ? (
         <form
-          className="m1-form"
+          className="grid gap-4"
           method="post"
           aria-label="Edit demographics"
           aria-busy={save.isPending}
@@ -59,7 +62,7 @@ function DemographicsEditor({
             event.preventDefault();
             if (!hydrated || save.isPending) return;
             const data = new FormData(event.currentTarget);
-            const demographics = readDemographics(data, clinicToday(timeZone));
+            const demographics = readDemographicsForm(data, clinicToday(timeZone));
             if ('errors' in demographics) {
               setValidation(demographics.errors);
               return;
@@ -80,7 +83,7 @@ function DemographicsEditor({
             });
           }}
         >
-          <fieldset disabled={save.isPending}>
+          <fieldset className="m-0 min-w-0 border-0 p-0" disabled={save.isPending}>
             <DemographicsFields
               patient={patient}
               branches={options.branches}
@@ -89,7 +92,7 @@ function DemographicsEditor({
             />
           </fieldset>
           {save.isError && <LoadError error={save.error} />}
-          <div className="m1-actions">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" tone="quiet" onClick={onClose} disabled={save.isPending}>
               Cancel
             </Button>
@@ -118,10 +121,10 @@ function ProfileDuplicates({
 }) {
   const duplicates = usePossibleDuplicates(orgId, patientId);
   return (
-    <section className="m1-panel" aria-label="Possible duplicates">
-      <h2>Possible duplicates</h2>
+    <Card className="mb-4" aria-label="Possible duplicates">
+      <CardTitle>Possible duplicates</CardTitle>
       <DuplicatePanel clinic={clinic} query={duplicates} />
-    </section>
+    </Card>
   );
 }
 
@@ -160,7 +163,7 @@ export function PatientProfileContent({
   return (
     <>
       <Heading title={patient.mrn} />
-      <div className="registry-profile-status">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <strong>{patientName(patient)}</strong>
         <RegistryBadge value={patient.status} />
         <RegistryBadge value={patient.verificationStatus} />
@@ -180,21 +183,26 @@ export function PatientProfileContent({
         )}
       </div>
       {verify.isError && <LoadError error={verify.error} />}
-      <section className="m1-panel" aria-label="Demographics">
-        <h2>Demographics</h2>
+      <Card className="mb-4 grid gap-3" aria-label="Demographics">
+        <CardTitle>Demographics</CardTitle>
         {editing && canEdit ? (
           <DemographicsEditor orgId={orgId} patient={patient} onClose={() => setEditing(false)} />
         ) : (
           <>
             <DemographicsDetails patient={patient} orgId={orgId} />
             {canEdit && (
-              <Button type="button" tone="quiet" onClick={() => setEditing(true)}>
+              <Button
+                className="justify-self-start"
+                type="button"
+                tone="quiet"
+                onClick={() => setEditing(true)}
+              >
                 Edit demographics
               </Button>
             )}
           </>
         )}
-      </section>
+      </Card>
       {canVerify && <ProfileDuplicates orgId={orgId} patientId={patient.id} clinic={clinic} />}
       <Insurance
         orgId={orgId}
@@ -223,12 +231,16 @@ function Profile({
   patientId: string;
 }) {
   const patient = usePatient(orgId, patientId);
+  if (isProblem(patient.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <Link className="m1-back" href={`${clinic}/patients`}>
+      <Link
+        className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
+        href={`${clinic}/patients`}
+      >
         Back to patients
       </Link>
-      {patient.isPending && <Notice>Loading patient…</Notice>}
+      {patient.isPending && <LoadingSkeleton label="Loading the patient profile." />}
       {patient.isError && <LoadError error={patient.error} />}
       {patient.isSuccess && (
         <PatientProfileContent
@@ -244,8 +256,7 @@ function Profile({
 
 export function PatientProfile({ patientId }: { patientId: string }) {
   const { membership, roles, user } = useClinic();
-  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics'))
-    return <PermissionDenied />;
+  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics')) return <Unavailable />;
   return (
     <Profile
       orgId={membership.organizationId}

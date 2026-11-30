@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
-import { checkResponse, responseData } from '@/lib/api-client/problems';
+import { checkResponse, isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useBranches, useMembers } from './clinic-data';
 import {
@@ -29,9 +29,9 @@ import {
   Confirm,
   FormDialog,
   Heading,
-  LoadError,
   LoadMore,
   Notice,
+  ReadError,
   Unavailable,
   textField,
 } from './ui';
@@ -41,6 +41,7 @@ type Assignment = components['schemas']['StaffAssignmentDto'];
 type Invitation = components['schemas']['InvitationListItemDto'];
 type Option = ReturnType<typeof roleOptions>[number];
 type Dialog = { kind: 'invite' } | { kind: 'roles' | 'remove'; member: Member };
+type InvitationStatus = 'pending' | 'all';
 const assignmentKey = ({ role, branchId }: Assignment) => `${role}:${branchId ?? ''}`;
 
 function scopeName(branchNames: ReadonlyMap<string, string>, id?: string | null) {
@@ -56,11 +57,13 @@ function MemberWorkspace() {
   const { membership, roles, user } = useClinic();
   const orgId = membership.organizationId;
   const [tab, setTab] = useState<'members' | 'invitations'>('members');
+  const [invitationStatus, setInvitationStatus] = useState<InvitationStatus>('pending');
   const [dialog, setDialog] = useState<Dialog>();
   const [delivery, setDelivery] = useState<'sent' | 'failed'>();
   const cache = useQueryClient();
   const members = useMembers(orgId, tab === 'members');
   const branches = useBranches(orgId);
+  const invitations = useInvitations(orgId, invitationStatus, tab === 'invitations');
   const branchNames = new Map(branches.data?.map(({ id, name }) => [id, name]));
   const options = roleOptions(roles, branches.data ?? []);
   const ownAssignments = roles.flatMap(({ role, branchId }) =>
@@ -69,6 +72,10 @@ function MemberWorkspace() {
   const refresh = () => cache.invalidateQueries({ queryKey: clinicKey(orgId) });
   const close = () => setDialog(undefined);
 
+  const activeRead = tab === 'members' ? members : invitations;
+  if (isForbiddenResponse(branches.error) || isForbiddenResponse(activeRead.error)) {
+    return <Unavailable />;
+  }
   return (
     <>
       <Heading
@@ -93,7 +100,10 @@ function MemberWorkspace() {
           tone="quiet"
           className="aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
           aria-pressed={tab === 'members'}
-          onClick={() => setTab('members')}
+          onClick={() => {
+            setTab('members');
+            setInvitationStatus('pending');
+          }}
         >
           Staff members
         </Button>
@@ -113,13 +123,18 @@ function MemberWorkspace() {
             : 'Invitation sent.'}
         </Notice>
       )}
-      {branches.isError && <LoadError error={branches.error} />}
+      {branches.isError && <ReadError error={branches.error} />}
       {tab === 'invitations' ? (
-        <InvitationList branchNames={branchNames} />
+        <InvitationList
+          branchNames={branchNames}
+          invitations={invitations}
+          status={invitationStatus}
+          onStatusChange={setInvitationStatus}
+        />
       ) : (
         <>
           {members.isPending && <LoadingSkeleton label="Loading staff members…" />}
-          {members.isError && <LoadError error={members.error} />}
+          {members.isError && <ReadError error={members.error} />}
           {members.data?.length === 0 && (
             <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
               There are no staff members in your view.
@@ -412,14 +427,10 @@ function RoleEditor({
   );
 }
 
-function InvitationList({ branchNames }: { branchNames: ReadonlyMap<string, string> }) {
-  const { membership, roles } = useClinic();
-  const orgId = membership.organizationId;
-  const cache = useQueryClient();
-  const [status, setStatus] = useState<'pending' | 'all'>('pending');
-  const [revoking, setRevoking] = useState<Invitation>();
-  const invitations = useInfiniteQuery({
+function useInvitations(orgId: string, status: InvitationStatus, enabled: boolean) {
+  return useInfiniteQuery({
     queryKey: [...clinicKey(orgId), 'invitations', status],
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
       responseData(
@@ -430,6 +441,23 @@ function InvitationList({ branchNames }: { branchNames: ReadonlyMap<string, stri
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
+}
+
+function InvitationList({
+  branchNames,
+  invitations,
+  status,
+  onStatusChange,
+}: {
+  branchNames: ReadonlyMap<string, string>;
+  invitations: ReturnType<typeof useInvitations>;
+  status: InvitationStatus;
+  onStatusChange: (status: InvitationStatus) => void;
+}) {
+  const { membership, roles } = useClinic();
+  const orgId = membership.organizationId;
+  const cache = useQueryClient();
+  const [revoking, setRevoking] = useState<Invitation>();
   const items = invitations.data?.pages.flatMap(({ items }) => items) ?? [];
   return (
     <>
@@ -439,7 +467,7 @@ function InvitationList({ branchNames }: { branchNames: ReadonlyMap<string, stri
           <Select
             aria-label="Invitation status"
             value={status}
-            onChange={(event) => setStatus(event.target.value === 'all' ? 'all' : 'pending')}
+            onChange={(event) => onStatusChange(event.target.value === 'all' ? 'all' : 'pending')}
           >
             <option value="pending">Pending</option>
             <option value="all">All statuses</option>
@@ -447,7 +475,7 @@ function InvitationList({ branchNames }: { branchNames: ReadonlyMap<string, stri
         </Label>
       </div>
       {invitations.isPending && <LoadingSkeleton label="Loading invitations…" />}
-      {invitations.isError && !invitations.data && <LoadError error={invitations.error} />}
+      {invitations.isError && !invitations.data && <ReadError error={invitations.error} />}
       {invitations.isSuccess && items.length === 0 && (
         <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
           No invitations match this status.

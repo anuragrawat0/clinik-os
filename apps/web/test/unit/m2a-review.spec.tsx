@@ -10,6 +10,7 @@ import {
   organizationNavigation,
 } from '@/features/m1/permissions';
 import { useLogout } from '@/features/m1/session';
+import { FormDialog } from '@/features/m1/ui';
 import { DeactivatePatientDialog } from '@/features/patients/disposition';
 import { clinicToday, readDemographics } from '@/features/patients/demographics';
 import type { DuplicateMatch, Patient } from '@/features/patients/patient-data';
@@ -29,7 +30,6 @@ type HostProps = {
   onClick?: () => void;
   onChange?: (event: { target: { value: string } }) => void;
   onSubmit?: (event: { preventDefault: () => void; currentTarget: FormData }) => void;
-  onCancel?: (event: { preventDefault: () => void }) => void;
 };
 type Page = { nextCursor: string | null };
 type InfiniteOptions = {
@@ -96,6 +96,10 @@ vi.mock('react/jsx-dev-runtime', async (importOriginal) => {
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: ui.push, replace: ui.replace }) }));
 vi.mock('@/components/auth/use-hydrated', () => ({ useHydrated: () => true }));
+vi.mock('@/features/m1/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/m1/ui')>()),
+  Dialog: (await import('./m2a-static-dialog')).StaticDialog,
+}));
 vi.mock('@/features/m1/shell', () => ({
   clinicPath: (slug: string) => `/o/${slug}`,
   useClinic: () => ({
@@ -238,7 +242,8 @@ function demographicsValues(overrides: Record<string, string> = {}) {
     sexAtBirth: '',
     gender: '',
     email: patient.email!,
-    phone: patient.phone!,
+    dialCode: '+1',
+    phone: '2025550101',
     addressLine1: '',
     addressLine2: '',
     city: '',
@@ -425,7 +430,8 @@ describe('browser data hygiene', () => {
         lastName: malicious.lastName,
         dateOfBirth: malicious.dateOfBirth,
         email: malicious.email!,
-        phone: malicious.phone!,
+        dialCode: '+1',
+        phone: '2025550101',
       }),
     );
     await lastMutation();
@@ -645,6 +651,24 @@ describe('insurance', () => {
 });
 
 describe('mutation guards and error messages', () => {
+  it('runs a FormDialog action once for two submits before the request settles', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const action = vi.fn(() => pending);
+    render(<FormDialog title="Edit branch" submit="Save" onClose={vi.fn()} action={action} />);
+    const submit = handler('form', 'onSubmit', 'Edit branch');
+    try {
+      submit(form({ name: 'Synthetic branch' }));
+      submit(form({ name: 'Synthetic branch' }));
+      expect(action).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
+    await lastMutation();
+  });
+
   it('creates a patient once for a double submit', async () => {
     ui.fetch.mockResolvedValueOnce(Response.json(patient, { status: 201 }));
     render(<RegistrationForm orgId={orgId} clinic={clinic} />);
@@ -776,24 +800,6 @@ describe('mutation guards and error messages', () => {
 });
 
 describe('dialog accessibility', () => {
-  it('wires the cancel event to close the dialog', () => {
-    const onClose = vi.fn();
-    render(
-      <DeactivatePatientDialog
-        orgId={orgId}
-        clinic={clinic}
-        patientId={patient.id}
-        onClose={onClose}
-      />,
-    );
-    const dialog = ui.hosts.find(({ tag }) => tag === 'dialog');
-    if (!dialog?.props.onCancel) throw new Error('Expected a cancel handler');
-    const preventDefault = vi.fn();
-    dialog.props.onCancel({ preventDefault });
-    expect(preventDefault).toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalled();
-  });
-
   it('labels every control in the insurance editor', () => {
     ui.records.set('patients', patient);
     ui.pages.set('policies', [{ items: [], nextCursor: null } as Page]);

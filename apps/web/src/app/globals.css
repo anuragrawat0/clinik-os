@@ -1,6 +1,5 @@
 @layer theme, legacy, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
-@import './(workspace)/workspace.css' layer(legacy);
 @import 'tailwindcss/utilities.css' layer(utilities) source('../');
 @import 'tw-animate-css';
 
@@ -54,7 +53,6 @@
   --ink-soft: var(--muted-foreground);
   --paper: var(--background);
   --surface: var(--card);
-  --mint: var(--secondary);
   --green: var(--primary);
   --line: var(--border);
 }
@@ -194,11 +192,6 @@ body {
 .button--primary {
   background: var(--green);
   color: #fff;
-}
-
-.button--quiet {
-  background: var(--mint);
-  color: var(--green);
 }
 
 .home-sign-in {

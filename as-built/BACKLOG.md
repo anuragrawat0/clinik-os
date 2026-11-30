@@ -2,7 +2,7 @@
 
 ## Backlog
 
-- Part B must use Combobox, Command and Popover for the country field or remove them. [Combobox](../apps/web/src/components/ui/combobox.tsx)
+- Stabilize the role-order test in M2b.
 - Before adding 2c event handlers, add lint and test coverage that requires handlers to use `context.tx` for database work and pass it to `audit.record`. [Event bus](../apps/api/src/core/events/index.ts)
 - Synchronize `doctors.display_name` when the linked user is renamed. The profile currently retains the name stored at creation after a user rename. [Doctor service](../apps/api/src/modules/scheduling/doctor.service.ts)
 

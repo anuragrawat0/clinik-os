@@ -2,7 +2,7 @@
 
 import { isValidTimeZone, timeZoneOptions } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import {
   AlertDialog,
@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
-import { displayError, permissionDeniedMessage } from '@/lib/api-client/problems';
+import { displayError, displayReadError } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { cn } from '@/lib/utils';
 
@@ -44,8 +44,8 @@ export function LoadError({ error }: { error: unknown }) {
   return <Notice alert>{displayError(error)}</Notice>;
 }
 
-export function PermissionDenied() {
-  return <Notice alert>{permissionDeniedMessage}</Notice>;
+export function ReadError({ error }: { error: unknown }) {
+  return <Notice alert>{displayReadError(error)}</Notice>;
 }
 
 export function Heading({ title, actions }: { title: string; actions?: ReactNode }) {
@@ -139,6 +139,7 @@ export function FormDialog({
     <form
       className="grid min-w-0 gap-4"
       method="post"
+      aria-label={title}
       aria-busy={mutation.isPending}
       onSubmit={(event) => {
         event.preventDefault();
@@ -191,41 +192,71 @@ export function FormDialog({
   );
 }
 
-// M2a still uses its existing native dialogs until the registry screens migrate.
 export function Dialog({
   title,
   onClose,
   busy = false,
   wide = false,
+  returnFocus,
+  confirmation,
   children,
 }: {
   title: string;
   onClose: () => void;
   busy?: boolean;
   wide?: boolean;
+  returnFocus?: RefObject<HTMLElement | null>;
+  confirmation?: { message: string; cancel: string; action: ReactNode };
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+  const opener = useRef<HTMLElement>(null);
+  const focusHandlers = {
+    onOpenAutoFocus: () => {
+      if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      const target = returnFocus?.current ?? opener.current;
+      if (!target?.isConnected) return;
+      event.preventDefault();
+      target.focus();
+    },
+    onEscapeKeyDown: (event: KeyboardEvent) => {
+      if (busy) event.preventDefault();
+    },
+  };
+  const onOpenChange = (open: boolean) => {
+    if (!open && !busy) onClose();
+  };
+  const className = wide ? 'max-w-3xl' : undefined;
 
-  return (
-    <dialog
-      ref={dialog}
-      className={wide ? 'm1-dialog registry-dialog' : 'm1-dialog'}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
-      <h2 id={titleId}>{title}</h2>
-      {children}
-    </dialog>
+  return confirmation ? (
+    <AlertDialog open onOpenChange={onOpenChange}>
+      <AlertDialogContent className={className} {...focusHandlers}>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{confirmation.message}</AlertDialogDescription>
+        {children}
+        <div className="flex flex-wrap justify-end gap-2">
+          <AlertDialogCancel asChild>
+            <Button type="button" tone="quiet" disabled={busy}>
+              {confirmation.cancel}
+            </Button>
+          </AlertDialogCancel>
+          {confirmation.action}
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  ) : (
+    <RadixDialog open onOpenChange={onOpenChange}>
+      <DialogContent
+        className={className}
+        {...focusHandlers}
+        aria-describedby={undefined}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogTitle>{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </RadixDialog>
   );
 }
 
@@ -258,7 +289,7 @@ export function LoadMore({
 }) {
   return (
     <div className="mt-4">
-      {error != null && <LoadError error={error} />}
+      {error != null && <ReadError error={error} />}
       <Button tone="quiet" type="button" onClick={load} disabled={busy}>
         {busy ? 'Loading…' : 'Load more'}
       </Button>

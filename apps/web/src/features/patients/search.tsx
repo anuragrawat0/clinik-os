@@ -4,18 +4,19 @@ import { displayName, patientDateOfBirth } from '@clinik/shared';
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useOrganization } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import {
-  Heading,
-  LoadError,
-  LoadMore,
-  Notice,
-  PermissionDenied,
-  textField,
-} from '@/features/m1/ui';
+import { Heading, LoadMore, Notice, ReadError, Unavailable, textField } from '@/features/m1/ui';
+import { isProblem, problemMessage } from '@/lib/api-client/problems';
 import { clinicToday } from './demographics';
 import { usePatientSearch, type Patient, type SearchFilters } from './patient-data';
 
@@ -31,10 +32,16 @@ export function patientName({ firstName, lastName }: Pick<Patient, 'firstName' |
 }
 
 export function RegistryBadge({ value }: { value: string }) {
+  const tone =
+    value === 'active' || value === 'verified' || value === 'primary'
+      ? 'positive'
+      : value === 'inactive' || value === 'deceased'
+        ? 'negative'
+        : 'neutral';
   return (
-    <span className="registry-badge" data-state={value}>
+    <Badge tone={tone} data-state={value}>
       {value}
-    </span>
+    </Badge>
   );
 }
 
@@ -48,8 +55,8 @@ function readFilters(data: FormData, today: string, activeOnly: boolean): Search
   const date = patientDateOfBirth(today)
     .optional()
     .safeParse(dob || undefined);
-  if (!query.success) return 'Enter a valid name or medical record number.';
-  if (!date.success) return 'Enter a valid date of birth between 1900 and today.';
+  if (!query.success) return problemMessage({ code: 'INVALID_PATIENT_SEARCH' });
+  if (!date.success) return problemMessage({ code: 'INVALID_PATIENT_BIRTH_DATE' });
   return {
     q: query.data,
     dob: date.data,
@@ -83,137 +90,159 @@ export function PatientSearch({
   const search = usePatientSearch(
     orgId,
     `${searchId}:${submission?.revision ?? 0}`,
-    submission?.filters ?? null,
+    submission?.filters ?? (picker ? null : {}),
   );
   const patients =
     search.data?.pages.flatMap(({ items }) =>
       items.filter(({ id }) => id !== picker?.excludedId),
     ) ?? [];
 
+  if (!picker && isProblem(search.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <form
-        className="m1-inline-form"
-        method="post"
-        autoComplete="off"
-        aria-label={picker ? 'Find an existing patient' : 'Patient search'}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!hydrated || !timeZone || disabled) return;
-          const filters = readFilters(
-            new FormData(event.currentTarget),
-            clinicToday(timeZone),
-            Boolean(picker),
-          );
-          if (typeof filters === 'string') {
-            setValidation(filters);
-            return;
+      {!picker && (
+        <Heading
+          title="Patients"
+          actions={
+            <Button asChild>
+              <Link href={`${clinic}/patients/new`}>Register patient</Link>
+            </Button>
           }
-          setValidation(undefined);
-          setSubmission((previous) => ({ filters, revision: (previous?.revision ?? 0) + 1 }));
-        }}
-      >
-        <label className="m1-field">
-          Name or MRN
-          <input name="q" maxLength={200} autoComplete="off" disabled={disabled} />
-        </label>
-        <label className="m1-field">
-          Date of birth
-          <input
-            name="dob"
-            type="date"
-            min="1900-01-01"
-            max={timeZone && clinicToday(timeZone)}
-            disabled={disabled}
-          />
-        </label>
-        {!picker && (
-          <>
-            <label className="m1-field">
-              Verification
-              <select name="verification" disabled={disabled}>
-                <option value="">Any verification</option>
-                {verifications.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-            <label className="m1-field">
-              Status
-              <select name="status" disabled={disabled}>
-                <option value="">Any status</option>
-                {statuses.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
-        <Button type="submit" disabled={!hydrated || !timeZone || disabled}>
-          Search
-        </Button>
-      </form>
-      {validation && <Notice alert>{validation}</Notice>}
-      {org.isError && <LoadError error={org.error} />}
-      {submission && search.isPending && <Notice>Searching patients…</Notice>}
-      {search.isError && !search.isFetchNextPageError && <LoadError error={search.error} />}
+        />
+      )}
+      <Card className="mb-4">
+        <form
+          className="flex flex-wrap items-end gap-3 [&>div]:min-w-36 [&>div]:flex-1"
+          method="post"
+          autoComplete="off"
+          aria-label={picker ? 'Find an existing patient' : 'Patient search'}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!hydrated || !timeZone || disabled) return;
+            const filters = readFilters(
+              new FormData(event.currentTarget),
+              clinicToday(timeZone),
+              Boolean(picker),
+            );
+            if (typeof filters === 'string') {
+              setValidation(filters);
+              return;
+            }
+            setValidation(undefined);
+            setSubmission((previous) => ({ filters, revision: (previous?.revision ?? 0) + 1 }));
+          }}
+        >
+          <FormField label="Name or MRN">
+            {(props) => (
+              <Input {...props} name="q" maxLength={200} autoComplete="off" disabled={disabled} />
+            )}
+          </FormField>
+          <FormField label="Date of birth">
+            {(props) => (
+              <Input
+                {...props}
+                name="dob"
+                type="date"
+                min="1900-01-01"
+                max={timeZone && clinicToday(timeZone)}
+                disabled={disabled}
+              />
+            )}
+          </FormField>
+          {!picker && (
+            <>
+              <FormField label="Verification">
+                {(props) => (
+                  <Select {...props} name="verification" disabled={disabled}>
+                    <option value="">Any verification</option>
+                    {verifications.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </Select>
+                )}
+              </FormField>
+              <FormField label="Status">
+                {(props) => (
+                  <Select {...props} name="status" disabled={disabled}>
+                    <option value="">Any status</option>
+                    {statuses.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </Select>
+                )}
+              </FormField>
+            </>
+          )}
+          <Button type="submit" disabled={!hydrated || !timeZone || disabled}>
+            Search
+          </Button>
+        </form>
+        {validation && <Notice alert>{validation}</Notice>}
+        {org.isError && <ReadError error={org.error} />}
+      </Card>
+      {(!picker || submission) && search.isPending && (
+        <LoadingSkeleton label="Searching patients." />
+      )}
+      {search.isError && !search.isFetchNextPageError && <ReadError error={search.error} />}
       {search.data && (!search.isError || search.isFetchNextPageError) && (
         <>
           {patients.length > 0 ? (
-            <div className="m1-table-region">
-              <table className="m1-table" aria-label="Patient search results">
-                <thead>
-                  <tr>
-                    <th scope="col">MRN</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Date of birth</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Verification</th>
-                    {picker && <th scope="col">Selection</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {patients.map((patient) => (
-                    <tr key={patient.id}>
-                      <th scope="row">
-                        {picker ? (
-                          patient.mrn
-                        ) : (
-                          <Link prefetch={false} href={patientHref(clinic, patient.id)}>
-                            {patient.mrn}
-                          </Link>
-                        )}
-                      </th>
-                      <td>{patientName(patient)}</td>
-                      <td>{patient.dateOfBirth}</td>
-                      <td>
-                        <RegistryBadge value={patient.status} />
-                      </td>
-                      <td>
-                        <RegistryBadge value={patient.verificationStatus} />
-                      </td>
-                      {picker && (
-                        <td>
-                          <Button
-                            type="button"
-                            tone="quiet"
-                            aria-label={`Select ${patient.mrn}`}
-                            aria-pressed={picker.selectedId === patient.id}
-                            disabled={disabled}
-                            onClick={() => picker.onSelect(patient)}
-                          >
-                            {picker.selectedId === patient.id ? 'Selected' : 'Select'}
-                          </Button>
-                        </td>
+            <Table aria-label="Patient search results">
+              <thead>
+                <TableRow>
+                  <TableHead scope="col">MRN</TableHead>
+                  <TableHead scope="col">Name</TableHead>
+                  <TableHead scope="col">Date of birth</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col">Verification</TableHead>
+                  {picker && <TableHead scope="col">Selection</TableHead>}
+                </TableRow>
+              </thead>
+              <tbody>
+                {patients.map((patient) => (
+                  <TableRow key={patient.id}>
+                    <th className="px-3 py-3 text-left align-top font-semibold" scope="row">
+                      {picker ? (
+                        patient.mrn
+                      ) : (
+                        <Link
+                          className="text-primary underline underline-offset-4"
+                          prefetch={false}
+                          href={patientHref(clinic, patient.id)}
+                        >
+                          {patient.mrn}
+                        </Link>
                       )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="m1-empty">No matching patients.</p>
-          )}
+                    </th>
+                    <TableCell>{patientName(patient)}</TableCell>
+                    <TableCell>{patient.dateOfBirth}</TableCell>
+                    <TableCell>
+                      <RegistryBadge value={patient.status} />
+                    </TableCell>
+                    <TableCell>
+                      <RegistryBadge value={patient.verificationStatus} />
+                    </TableCell>
+                    {picker && (
+                      <TableCell>
+                        <Button
+                          type="button"
+                          tone="quiet"
+                          aria-label={`Select ${patient.mrn}`}
+                          aria-pressed={picker.selectedId === patient.id}
+                          disabled={disabled}
+                          onClick={() => picker.onSelect(patient)}
+                        >
+                          {picker.selectedId === patient.id ? 'Selected' : 'Select'}
+                        </Button>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </tbody>
+            </Table>
+          ) : search.isSuccess ? (
+            <p className="text-sm text-muted-foreground">No matching patients.</p>
+          ) : null}
           {search.hasNextPage && (
             <LoadMore
               load={() => void search.fetchNextPage()}
@@ -229,24 +258,13 @@ export function PatientSearch({
 
 export function Patients() {
   const { membership, roles, user } = useClinic();
-  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics'))
-    return <PermissionDenied />;
+  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics')) return <Unavailable />;
   const clinic = clinicPath(membership.organizationSlug);
   return (
-    <>
-      <Heading
-        title="Patients"
-        actions={
-          <Link className="button button--primary" href={`${clinic}/patients/new`}>
-            Register patient
-          </Link>
-        }
-      />
-      <PatientSearch
-        key={membership.organizationId}
-        orgId={membership.organizationId}
-        clinic={clinic}
-      />
-    </>
+    <PatientSearch
+      key={membership.organizationId}
+      orgId={membership.organizationId}
+      clinic={clinic}
+    />
   );
 }

@@ -80,6 +80,10 @@ vi.mock('react/jsx-dev-runtime', async (importOriginal) => {
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: ui.push, replace: ui.replace }) }));
 vi.mock('@/components/auth/use-hydrated', () => ({ useHydrated: () => true }));
+vi.mock('@/features/m1/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/m1/ui')>()),
+  Dialog: (await import('./m2a-static-dialog')).StaticDialog,
+}));
 vi.mock('@/features/m1/shell', () => ({
   clinicPath: (slug: string) => `/o/${slug}`,
   useClinic: () => ({
@@ -215,9 +219,10 @@ function expectFieldError(markup: string, name: string, message: string) {
   expect(field).toContain('aria-invalid="true"');
   const description = field?.match(/aria-describedby="([^"]+)"/)?.[1];
   expect(description).toBeDefined();
-  expect(markup).toContain(
-    `<span id="${description}" class="registry-field-error" role="alert">${message}</span>`,
-  );
+  const alert = markup.match(
+    new RegExp(`<span id="${description}" role="alert"[^>]*>([^<]*)</span>`),
+  )?.[1];
+  expect(alert).toBe(message);
 }
 
 beforeEach(() => {
@@ -268,7 +273,8 @@ describe('M2a patient workflows', () => {
     expectFieldError(markup, 'firstName', 'Enter a valid first name.');
     expectFieldError(markup, 'dateOfBirth', 'Enter a valid date of birth between 1900 and today.');
     expectFieldError(markup, 'email', 'Enter a valid email address.');
-    expect(markup.match(/<input[^>]*name="lastName"[^>]*>/)?.[0]).not.toContain('aria-invalid');
+    const lastName = markup.match(/<input[^>]*name="lastName"[^>]*>/)?.[0];
+    expect(lastName?.replace(/ class="[^"]*"/, '')).not.toContain('aria-invalid');
   });
 
   it('links a reversed policy period error to the end date without sending', () => {
@@ -318,7 +324,8 @@ describe('M2a patient workflows', () => {
         lastName: patient.lastName,
         dateOfBirth: patient.dateOfBirth,
         email: patient.email!,
-        phone: patient.phone!,
+        dialCode: '+1',
+        phone: '2025550101',
       }),
     );
     await lastMutation();
@@ -483,7 +490,8 @@ describe('M2a patient workflows', () => {
         lastName: patient.lastName,
         dateOfBirth: patient.dateOfBirth,
         email: patient.email!,
-        phone: patient.phone!,
+        dialCode: '+1',
+        phone: '2025550101',
       }),
     );
     await lastMutation();
