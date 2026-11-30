@@ -1,18 +1,29 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { Doctors } from '@/features/doctors/list';
+import { DoctorProfile } from '@/features/doctors/profile';
+import { Branches } from '@/features/m1/branches';
+import { ClinicShell } from '@/features/m1/shell';
 import { Confirm, FormDialog } from '@/features/m1/ui';
+import { PatientProfile } from '@/features/patients/profile';
+import { RegisterPatient } from '@/features/patients/registration';
+import { Patients } from '@/features/patients/search';
+import { VerificationQueue } from '@/features/patients/verification-queue';
+import { getQueryClient } from '@/lib/query-client';
 
 const options = [
   { value: 'A', label: 'Branch A' },
   { value: 'B', label: 'Branch B' },
   { value: 'C', label: 'Branch C' },
 ];
-const action = async () => {};
+const action = async () => {
+  await fetch('/fixture/form-dialog', { method: 'POST' });
+};
 
 function Fixture() {
   const [dialog, setDialog] = useState('');
@@ -60,11 +71,31 @@ function Fixture() {
   );
 }
 
+function RegistryFixture() {
+  const path = window.location.pathname.split('/').slice(3);
+  const [section, detail] = path;
+  let screen;
+  if (section === 'doctors') screen = detail ? <DoctorProfile doctorId={detail} /> : <Doctors />;
+  else if (section === 'settings' && detail === 'branches') screen = <Branches />;
+  else if (detail === 'new') screen = <RegisterPatient />;
+  else if (detail === 'verification-queue') screen = <VerificationQueue />;
+  else screen = detail ? <PatientProfile patientId={detail} /> : <Patients />;
+  return <ClinicShell slug="test-clinic">{screen}</ClinicShell>;
+}
+
 const root = document.getElementById('root');
 if (!root) throw new Error('The browser fixture requires a root element.');
 
+const queryClient = getQueryClient();
+queryClient.setQueryData(['fixture', 'patient'], 'synthetic');
+queryClient.getQueryCache().subscribe(() => {
+  root.dataset.hasPatientCache = String(
+    queryClient.getQueryData(['fixture', 'patient']) !== undefined,
+  );
+});
+
 createRoot(root).render(
-  <QueryClientProvider client={new QueryClient()}>
-    <Fixture />
+  <QueryClientProvider client={queryClient}>
+    {window.location.pathname === '/' ? <Fixture /> : <RegistryFixture />}
   </QueryClientProvider>,
 );

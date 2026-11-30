@@ -465,32 +465,23 @@ describe('M1-A independent verification', () => {
       }
       if (scratchPoolClosed) {
         try {
-          const activeConnections = await harness.adminPool.query<{
-            pid: number;
-            usename: string;
-            application_name: string;
-            state: string | null;
-          }>(
-            `SELECT pid, usename, application_name, state
-               FROM pg_stat_activity
-              WHERE datname = $1 AND pid <> pg_backend_pid()`,
-            [scratchDatabase],
-          );
-          if (activeConnections.rows.length > 0) {
-            const connections = activeConnections.rows
-              .map(
-                ({ pid, usename, application_name, state }) =>
-                  `${pid}:${usename}/${application_name}/${state ?? 'unknown'}`,
-              )
-              .join(', ');
-            cleanupErrors.push(
-              new Error(
-                `Scratch database still has ${activeConnections.rows.length} open connection(s): ${connections}`,
-              ),
-            );
-          } else {
-            await harness.adminPool.query(`DROP DATABASE IF EXISTS ${scratchDatabase}`);
-          }
+          // Pool.end() can resolve before pg finishes closing the idle sockets.
+          // Wait for PostgreSQL to remove the backends without terminating a leaked connection.
+          await expect
+            .poll(
+              async () =>
+                (
+                  await harness.adminPool.query(
+                    `SELECT pid, usename, application_name, state
+                       FROM pg_stat_activity
+                      WHERE datname = $1 AND pid <> pg_backend_pid()`,
+                    [scratchDatabase],
+                  )
+                ).rows,
+              { message: 'Scratch database still has open connections.', timeout: 5_000 },
+            )
+            .toEqual([]);
+          await harness.adminPool.query(`DROP DATABASE IF EXISTS ${scratchDatabase}`);
         } catch (error) {
           cleanupErrors.push(error);
         }

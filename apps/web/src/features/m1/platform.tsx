@@ -11,16 +11,17 @@ import { Label } from '@/components/ui/label';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
-import { responseData } from '@/lib/api-client/problems';
+import { isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import {
   Confirm,
   FormDialog,
   Heading,
-  LoadError,
   LoadMore,
   Notice,
+  ReadError,
   Timezone,
+  Unavailable,
   textField,
 } from './ui';
 
@@ -69,6 +70,7 @@ export function PlatformOrganizations() {
   });
   const organizations = list.data?.pages.flatMap(({ items }) => items) ?? [];
 
+  if (isForbiddenResponse(list.error)) return <Unavailable />;
   return (
     <>
       <Heading
@@ -93,7 +95,7 @@ export function PlatformOrganizations() {
         </Notice>
       )}
       {list.isPending && <LoadingSkeleton label="Loading organizations…" />}
-      {list.isError && !list.data && <LoadError error={list.error} />}
+      {list.isError && !list.data && <ReadError error={list.error} />}
       {list.isSuccess && organizations.length === 0 && (
         <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
           No organizations have been created.
@@ -192,7 +194,8 @@ export function PlatformOrganization({ id }: { id: string }) {
   });
   const close = () => setDialog(undefined);
   if (query.isPending) return <LoadingSkeleton label="Loading organization…" />;
-  if (query.isError) return <LoadError error={query.error} />;
+  if (isForbiddenResponse(query.error)) return <Unavailable />;
+  if (query.isError) return <ReadError error={query.error} />;
   const org = query.data;
   const suspended = org.status === 'suspended';
   const statusLabel = suspended ? 'Reactivate organization' : 'Suspend organization';

@@ -7,7 +7,6 @@ import { Button } from './button';
 import { Command, type CommandOption } from './command';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 
-// Part B uses Combobox, Command and Popover for the country field.
 export function Combobox({
   options,
   value,
@@ -30,7 +29,7 @@ export function Combobox({
   placeholder: string;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = options.find((option) => option.value === value);
+  const selected = value ? options.find((option) => option.value === value) : undefined;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

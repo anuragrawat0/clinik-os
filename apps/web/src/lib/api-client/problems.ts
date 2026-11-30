@@ -1,6 +1,7 @@
 const messages: Readonly<Record<string, string>> = {
-  FORBIDDEN: "You don't have permission for this action",
+  FORBIDDEN: "You don't have permission for this action.",
   NOT_FOUND: 'Record not found.',
+  READ_UNAVAILABLE: 'This information is unavailable for your account.',
   BRANCH_INACTIVE: 'This branch is inactive. Choose an active branch.',
   INVITATION_PENDING: 'An invitation for this email and role is already pending.',
   ALREADY_HAS_ROLE: 'This person already has that role.',
@@ -23,11 +24,25 @@ const messages: Readonly<Record<string, string>> = {
   PASSWORD_TOO_COMMON: 'Choose a less common password.',
   PASSWORD_CONTAINS_EMAIL: 'Choose a password that does not contain your email.',
   POSSIBLE_DUPLICATE: 'Possible duplicate patients were found.',
-  PATIENT_STATE_CHANGED: 'This record was already resolved',
+  PATIENT_STATE_CHANGED: 'This record was already resolved.',
   PRIMARY_POLICY_EXISTS: 'This patient already has an active primary policy.',
   INVALID_POLICY_DATES: 'The end date must be on or after the start date.',
   SAME_PATIENT: 'Choose a different patient as the existing record.',
   EXISTING_PATIENT_INACTIVE: 'Choose an active patient as the existing record.',
+  EMAIL_VERIFICATION_FAILED: 'Unable to verify your email. Check the link and try again.',
+  EMAIL_VERIFICATION_UNAVAILABLE: 'This verification link is unavailable.',
+  INVALID_PATIENT_SEARCH: 'Enter a valid name or medical record number.',
+  INVALID_PATIENT_FIRST_NAME: 'Enter a valid first name.',
+  INVALID_PATIENT_LAST_NAME: 'Enter a valid last name.',
+  INVALID_PATIENT_BIRTH_DATE: 'Enter a valid date of birth between 1900 and today.',
+  INVALID_PATIENT_EMAIL: 'Enter a valid email address.',
+  INVALID_PATIENT_PHONE: 'Enter a phone number with its country code, such as +12025550101.',
+  UNRECOGNIZED_STORED_PHONE: 'Re-enter the phone number using a listed dial code.',
+  INVALID_PATIENT_COUNTRY: 'Choose a country from the list.',
+  INVALID_SEX_AT_BIRTH: 'Choose a valid sex at birth.',
+  PATIENT_TEXT_TOO_LONG: 'Use 200 characters or fewer.',
+  PATIENT_GENDER_REQUIRED: 'Enter a gender.',
+  INVALID_POLICY_MEMBER: 'Enter a valid payer and member ID.',
 };
 
 export const sessionEndedPath = '/login?reason=session-ended';
@@ -43,6 +58,7 @@ class ApiProblem extends Error {
   constructor(
     message: string,
     readonly code?: string,
+    readonly status?: number,
   ) {
     super(message);
   }
@@ -57,8 +73,16 @@ export function isProblem(error: unknown, code: string): boolean {
   return error instanceof ApiProblem && error.code === code;
 }
 
+export function isForbiddenResponse(error: unknown): boolean {
+  return error instanceof ApiProblem && error.status === 403;
+}
+
 export function displayError(error: unknown): string {
   return error instanceof ApiProblem ? error.message : problemMessage(undefined);
+}
+
+export function displayReadError(error: unknown): string {
+  return isForbiddenResponse(error) ? messages.READ_UNAVAILABLE : displayError(error);
 }
 
 export function problemMessage(
@@ -73,7 +97,8 @@ export function checkResponse(response: Response, error: unknown): void {
   if (!response.ok) {
     throw new ApiProblem(
       problemMessage(error, fallbackMessages[response.status]),
-      problemCode(error),
+      problemCode(error) ?? (response.status === 403 ? 'FORBIDDEN' : undefined),
+      response.status,
     );
   }
 }
@@ -91,7 +116,7 @@ export function responseData<T>({ data, response, error }: ApiResult<T>): T {
 }
 
 export function resourceData<T>(result: ApiResult<T>): T {
-  if (result.response.status === 403) throw new ApiProblem(messages.FORBIDDEN, 'FORBIDDEN');
+  if (result.response.status === 403) throw new ApiProblem(messages.FORBIDDEN, 'FORBIDDEN', 403);
   if (result.response.status === 404) throw new ApiProblem(messages.NOT_FOUND, 'NOT_FOUND');
   return responseData(result);
 }

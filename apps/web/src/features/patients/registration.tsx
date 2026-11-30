@@ -3,19 +3,20 @@
 import { useMutation } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Dialog, Heading, LoadError, Notice, PermissionDenied } from '@/features/m1/ui';
-import { problemMessage } from '@/lib/api-client/problems';
+import { Dialog, Heading, LoadError, Notice, Unavailable } from '@/features/m1/ui';
+import { isProblem, problemMessage } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
   clinicToday,
   DemographicsFields,
   DemographicsOptionsStatus,
-  readDemographics,
+  readDemographicsForm,
   useDemographicsOptions,
   type DemographicsErrors,
 } from './demographics';
@@ -32,6 +33,7 @@ export function DuplicateWarning({
   error,
   onClose,
   onCreate,
+  returnFocus,
 }: {
   result: DuplicateResult;
   clinic: string;
@@ -39,35 +41,41 @@ export function DuplicateWarning({
   error: unknown;
   onClose: () => void;
   onCreate: (body: PatientCreate) => void;
+  returnFocus?: RefObject<HTMLButtonElement | null>;
 }) {
   return (
-    <Dialog title="Possible duplicate patients" onClose={onClose} busy={busy} wide>
-      <p>{problemMessage(result.duplicate)}</p>
+    <Dialog
+      title="Possible duplicate patients"
+      confirmation={{
+        message: problemMessage(result.duplicate),
+        cancel: 'Back to details',
+        action: (
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() => onCreate({ ...result.body, acknowledgeDuplicates: true })}
+          >
+            Create anyway
+          </Button>
+        ),
+      }}
+      onClose={onClose}
+      busy={busy}
+      wide
+      returnFocus={returnFocus}
+    >
       <DuplicateMatches matches={result.duplicate.matches} clinic={clinic} registration />
       {result.duplicate.truncated && (
-        <Notice>More possible matches exist — refine the details</Notice>
+        <Notice>More possible matches exist — refine the details.</Notice>
       )}
       {error != null && <LoadError error={error} />}
-      <div className="m1-actions">
-        <Button type="button" tone="quiet" disabled={busy} onClick={onClose}>
-          Back to details
-        </Button>
-        <Button
-          type="button"
-          disabled={busy}
-          onClick={() => onCreate({ ...result.body, acknowledgeDuplicates: true })}
-        >
-          Create anyway
-        </Button>
-      </div>
     </Dialog>
   );
 }
 
 export function RegisterPatient() {
   const { membership, roles, user } = useClinic();
-  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics'))
-    return <PermissionDenied />;
+  if (user.isPlatformAdmin || !hasPermission(roles, 'patient.demographics')) return <Unavailable />;
   return (
     <RegistrationForm
       key={membership.organizationId}
@@ -82,6 +90,7 @@ export function RegistrationForm({ orgId, clinic }: { orgId: string; clinic: str
   const hydrated = useHydrated();
   const runSubmit = useSingleFlightSubmit();
   const options = useDemographicsOptions(orgId);
+  const submit = useRef<HTMLButtonElement>(null);
   const [warning, setWarning] = useState<DuplicateResult>();
   const [validation, setValidation] = useState<DemographicsErrors>();
   const registration = useMutation({
@@ -99,52 +108,58 @@ export function RegistrationForm({ orgId, clinic }: { orgId: string; clinic: str
   const timeZone = options.timeZone;
   const busy = registration.isPending || Boolean(registration.data?.patient);
 
+  if (isProblem(options.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <Link className="m1-back" href={`${clinic}/patients`}>
+      <Link
+        className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
+        href={`${clinic}/patients`}
+      >
         Back to patients
       </Link>
       <Heading title="Register patient" />
       <DemographicsOptionsStatus error={options.error} loading={options.loading} />
       {timeZone && !options.error && !options.loading && (
-        <form
-          className="m1-form m1-panel"
-          method="post"
-          aria-label="Register patient"
-          aria-busy={busy}
-          autoComplete="off"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!hydrated || busy || warning) return;
-            const demographics = readDemographics(
-              new FormData(event.currentTarget),
-              clinicToday(timeZone),
-            );
-            if ('errors' in demographics) {
-              setValidation(demographics.errors);
-              return;
-            }
-            setValidation(undefined);
-            void runSubmit(() =>
-              registration.mutateAsync({ ...demographics, acknowledgeDuplicates: false }),
-            );
-          }}
-        >
-          <fieldset disabled={busy}>
-            <DemographicsFields
-              branches={options.branches}
-              today={clinicToday(timeZone)}
-              errors={validation}
-            />
-          </fieldset>
-          {!warning && registration.isError && <LoadError error={registration.error} />}
-          <div className="m1-actions">
-            <Button type="submit" disabled={!hydrated || busy || Boolean(warning)}>
-              Register patient
-            </Button>
-          </div>
-        </form>
+        <Card>
+          <form
+            className="grid gap-4"
+            method="post"
+            aria-label="Register patient"
+            aria-busy={busy}
+            autoComplete="off"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!hydrated || busy || warning) return;
+              const demographics = readDemographicsForm(
+                new FormData(event.currentTarget),
+                clinicToday(timeZone),
+              );
+              if ('errors' in demographics) {
+                setValidation(demographics.errors);
+                return;
+              }
+              setValidation(undefined);
+              void runSubmit(() =>
+                registration.mutateAsync({ ...demographics, acknowledgeDuplicates: false }),
+              );
+            }}
+          >
+            <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
+              <DemographicsFields
+                branches={options.branches}
+                today={clinicToday(timeZone)}
+                errors={validation}
+              />
+            </fieldset>
+            {!warning && registration.isError && <LoadError error={registration.error} />}
+            <div>
+              <Button ref={submit} type="submit" disabled={!hydrated || busy || Boolean(warning)}>
+                Register patient
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
       {warning && (
         <DuplicateWarning
@@ -152,6 +167,7 @@ export function RegistrationForm({ orgId, clinic }: { orgId: string; clinic: str
           clinic={clinic}
           busy={busy}
           error={registration.error}
+          returnFocus={submit}
           onClose={() => {
             registration.reset();
             setWarning(undefined);

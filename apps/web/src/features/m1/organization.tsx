@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { apiClient } from '@/lib/api-client/client';
-import { checkResponse, responseData } from '@/lib/api-client/problems';
+import { checkResponse, isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import { clinicKey, clinicParams, useBranches, useMembers, useOrganization } from './clinic-data';
 import { hasPermission, organizationNavigation, roleLabel } from './permissions';
 import { meKey } from './session';
@@ -22,6 +22,7 @@ import {
   Heading,
   LoadError,
   Notice,
+  ReadError,
   Timezone,
   Unavailable,
   textField,
@@ -34,12 +35,13 @@ export function Dashboard() {
   const branches = useBranches(membership.organizationId, hasBranchAssignments);
   const labels = new Map(branches.data?.map(({ id, name }) => [id, name]));
   const links = organizationNavigation(roles).filter(({ path }) => path);
+  if (hasBranchAssignments && isForbiddenResponse(branches.error)) return <Unavailable />;
   return (
     <>
       <Heading title={membership.organizationName} />
       <Card className="mb-4 grid gap-4">
         <CardTitle>Your roles</CardTitle>
-        {hasBranchAssignments && branches.isError && <LoadError error={branches.error} />}
+        {hasBranchAssignments && branches.isError && <ReadError error={branches.error} />}
         {hasBranchAssignments && branches.isPending ? (
           <LoadingSkeleton label="Loading assigned branches…" rows={1} />
         ) : roles.length ? (
@@ -111,11 +113,14 @@ function Settings() {
   });
   const candidates = members.data?.filter(({ userId }) => userId !== user.id) ?? [];
 
+  if (isForbiddenResponse(org.error) || (canTransfer && isForbiddenResponse(members.error))) {
+    return <Unavailable />;
+  }
   return (
     <>
       <Heading title="Settings" />
       {org.isPending && <LoadingSkeleton label="Loading settings…" />}
-      {org.isError && <LoadError error={org.error} />}
+      {org.isError && <ReadError error={org.error} />}
       {org.data && (
         <Card className="mb-4 grid gap-4">
           <CardTitle>Clinic details</CardTitle>
@@ -149,7 +154,7 @@ function Settings() {
         <Card className="mb-4 grid gap-4">
           <CardTitle>Ownership</CardTitle>
           {members.isPending && <LoadingSkeleton label="Loading active members…" rows={1} />}
-          {members.isError && <LoadError error={members.error} />}
+          {members.isError && <ReadError error={members.error} />}
           {members.isSuccess && !candidates.length && (
             <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
               Invite another active member before transferring ownership.

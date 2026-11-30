@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { LoadError, LoadMore, Notice } from '@/features/m1/ui';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { LoadMore, ReadError } from '@/features/m1/ui';
 import { usePossibleDuplicates, type DuplicateMatch } from './patient-data';
 import { patientHref, patientName, RegistryBadge } from './search';
 
@@ -14,20 +15,21 @@ export function DuplicateMatches({
   clinic: string;
   registration?: boolean;
 }) {
-  if (matches.length === 0) return <p className="m1-empty">No possible duplicates.</p>;
+  if (matches.length === 0)
+    return <p className="text-sm text-muted-foreground">No possible duplicates.</p>;
   return (
-    <ul className="registry-matches">
+    <ul className="m-0 list-none divide-y divide-border p-0 text-sm">
       {matches.map((match) => (
-        <li key={match.id}>
+        <li className="grid gap-1 py-3 wrap-anywhere" key={match.id}>
           <div>
             <strong>{patientName(match)}</strong> <RegistryBadge value={match.status} />
           </div>
-          <p>
+          <p className="m-0 text-muted-foreground">
             {match.mrn} · <time dateTime={match.dateOfBirth}>{match.dateOfBirth}</time>
           </p>
-          <p>Matches on {match.reasons.join(', ')}</p>
+          <p className="m-0">Matches on {match.reasons.join(', ')}.</p>
           <Link
-            className="m1-back"
+            className="justify-self-start font-semibold text-primary underline underline-offset-4"
             href={patientHref(clinic, match.id)}
             prefetch={false}
             aria-label={`${registration ? 'Open existing' : 'Open profile'} ${match.mrn}`}
@@ -47,14 +49,14 @@ export function DuplicatePanel({
   clinic: string;
   query: ReturnType<typeof usePossibleDuplicates>;
 }) {
-  if (query.isPending) return <Notice>Loading possible duplicates…</Notice>;
-  if (query.isError && !query.isFetchNextPageError) return <LoadError error={query.error} />;
+  if (query.isPending) return <LoadingSkeleton label="Loading possible duplicates." rows={2} />;
+  if (query.isError && !query.isFetchNextPageError) return <ReadError error={query.error} />;
+  const matches = query.data?.pages.flatMap(({ items }) => items) ?? [];
   return (
     <>
-      <DuplicateMatches
-        matches={query.data?.pages.flatMap(({ items }) => items) ?? []}
-        clinic={clinic}
-      />
+      {(query.isSuccess || matches.length > 0) && (
+        <DuplicateMatches matches={matches} clinic={clinic} />
+      )}
       {query.hasNextPage && (
         <LoadMore
           load={() => void query.fetchNextPage()}

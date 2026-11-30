@@ -27,13 +27,13 @@ export function VerifyEmailForm({ token }: { token?: string }) {
       <h1 id="auth-title">Verify email</h1>
       {!token && (
         <p className="text-destructive" role="alert">
-          This verification link is unavailable.
+          {problemMessage({ code: 'EMAIL_VERIFICATION_UNAVAILABLE' })}
         </p>
       )}
       {status === 'complete' && <p role="status">Your email is verified.</p>}
       {status === 'failed' && (
         <p className="text-destructive" role="alert">
-          {problemMessage(undefined, 'Unable to verify your email. Check the link and try again.')}
+          {problemMessage({ code: 'EMAIL_VERIFICATION_FAILED' })}
         </p>
       )}
       {token && status !== 'complete' && (

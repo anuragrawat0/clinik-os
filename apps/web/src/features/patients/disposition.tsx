@@ -4,6 +4,8 @@ import { deactivatePatientInput, markDuplicateInput, patientReasonCode } from '@
 import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
+import { Select } from '@/components/ui/select';
 import { Dialog, LoadError, Notice } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { usePatientAction, type Patient } from './patient-data';
@@ -38,7 +40,7 @@ export function MarkDuplicateForm({
   const existingPatientId = eligible.some(({ id }) => id === selected) ? selected : '';
   return (
     <form
-      className="m1-inline-form registry-inline-form"
+      className="mt-3 flex flex-wrap items-end gap-2"
       method="post"
       onSubmit={(event) => {
         event.preventDefault();
@@ -47,22 +49,24 @@ export function MarkDuplicateForm({
         if (body.success) onMark(body.data);
       }}
     >
-      <label className="m1-field">
-        Existing patient
-        <select
-          required
-          value={existingPatientId}
-          disabled={disabled}
-          onChange={(event) => setSelected(event.target.value)}
-        >
-          <option value="">Choose a match</option>
-          {eligible.map((match) => (
-            <option key={match.id} value={match.id}>
-              {match.mrn} · {patientName(match)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <FormField label="Existing patient" className="min-w-40 flex-1">
+        {(props) => (
+          <Select
+            {...props}
+            required
+            value={existingPatientId}
+            disabled={disabled}
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            <option value="">Choose a match</option>
+            {eligible.map((match) => (
+              <option key={match.id} value={match.id}>
+                {match.mrn} · {patientName(match)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </FormField>
       <Button type="submit" tone="quiet" disabled={!hydrated || disabled || !existingPatientId}>
         Mark duplicate
       </Button>
@@ -94,31 +98,33 @@ export function DeactivatePatientDialog({
 
   return (
     <Dialog title="Deactivate patient" onClose={onClose} busy={action.isPending} wide={duplicate}>
-      <div className="m1-form">
-        <label className="m1-field">
-          Reason
-          <select
-            value={reason}
-            disabled={action.isPending}
-            onChange={(event) => {
-              setReason(event.target.value);
-              setExisting(undefined);
-              action.reset();
-            }}
-          >
-            <option value="">Choose a reason</option>
-            {patientReasonCode.options.map((code) => (
-              <option key={code} value={code}>
-                {reasonLabels[code]}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="grid gap-4">
+        <FormField label="Reason">
+          {(props) => (
+            <Select
+              {...props}
+              value={reason}
+              disabled={action.isPending}
+              onChange={(event) => {
+                setReason(event.target.value);
+                setExisting(undefined);
+                action.reset();
+              }}
+            >
+              <option value="">Choose a reason</option>
+              {patientReasonCode.options.map((code) => (
+                <option key={code} value={code}>
+                  {reasonLabels[code]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
         {duplicate && (
           <div>
             {existing && (
               <Notice>
-                Selected {existing.mrn} · {patientName(existing)}
+                You selected {patientName(existing)} ({existing.mrn}).
               </Notice>
             )}
             <PatientSearch
@@ -130,12 +136,13 @@ export function DeactivatePatientDialog({
           </div>
         )}
         {action.isError && <LoadError error={action.error} />}
-        <div className="m1-actions">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" tone="quiet" disabled={action.isPending} onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="button"
+            tone="destructive"
             disabled={!hydrated || action.isPending || !canSubmit}
             onClick={() => {
               if (!hydrated || action.isPending || !body.success || !canSubmit) return;
