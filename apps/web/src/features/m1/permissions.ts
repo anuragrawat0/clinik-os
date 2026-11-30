@@ -69,17 +69,14 @@ export function doctorProfileAccess(
   roles: readonly RoleScope[],
   viewerId: string,
   doctor: { userId: string; isActive: boolean },
-  branches: readonly string[],
-): { canEdit: boolean; canEditRegistration: boolean } {
-  const permission = 'doctor.profile.manage';
-  const canEditRegistration =
-    canManageBranch(roles, permission, null) ||
-    branches.some((branchId) => canManageBranch(roles, permission, branchId));
-  const canEditOwn =
-    doctor.isActive &&
-    doctor.userId === viewerId &&
-    roles.some(({ role }) => hasScope(rolePermissions[role][permission], 'Own'));
-  return { canEdit: canEditRegistration || canEditOwn, canEditRegistration };
+) {
+  return {
+    canEditProfile:
+      doctor.isActive &&
+      doctor.userId === viewerId &&
+      roles.some(({ role }) => hasScope(rolePermissions[role]['doctor.profile.manage'], 'Own')),
+    canEditRegistration: canManageBranch(roles, 'doctor.registration.manage', null),
+  };
 }
 
 export function roleOptions(

@@ -1,7 +1,7 @@
 import type { Permission, Role, StaffRole } from '@clinik/shared';
 
 /**
- * Independent conformance table transcribed by hand from docs/RBAC_MATRIX.md (v1.2).
+ * Independent conformance table transcribed from docs/RBAC_MATRIX.md and the D39 override.
  *
  * This file intentionally does NOT import any expected value from rbac.ts. Every cell below is
  * read from the matrix, then compared with the machine-readable catalogue. If the catalogue and
@@ -17,6 +17,7 @@ interface MatrixRow {
   row: string;
   permission: Permission;
   scopes: Expected;
+  routePermissions?: readonly Permission[];
 }
 
 const staffO = {
@@ -45,8 +46,9 @@ export const m2aRouteRows = [
   { row: 'GET /doctors/:doctorId', permission: 'schedule.read', scopes: doctorReads },
   {
     row: 'PATCH /doctors/:doctorId',
-    permission: 'doctor.profile.manage',
-    scopes: { org_owner: 'O', org_admin: 'O', branch_manager: 'B', doctor: 'Own' },
+    permission: 'doctor.registration.manage',
+    scopes: { org_owner: 'O' },
+    routePermissions: ['doctor.profile.manage', 'doctor.registration.manage'],
   },
   {
     row: 'POST /patients/search',
@@ -98,6 +100,43 @@ export const m2aRouteRows = [
     row: 'PATCH /insurance-policies/:policyId',
     permission: 'insurance.manage',
     scopes: { ...verificationO, patient: 'Own' },
+  },
+] satisfies readonly MatrixRow[];
+
+const availabilityManagers = {
+  doctor: 'Own',
+  receptionist: 'B',
+} as const;
+export const m2bRouteRows = [
+  {
+    row: 'GET /doctors/:doctorId/availability-rules',
+    permission: 'schedule.read',
+    scopes: doctorReads,
+  },
+  {
+    row: 'PUT /doctors/:doctorId/availability-rules',
+    permission: 'doctor.schedule.manage',
+    scopes: availabilityManagers,
+  },
+  {
+    row: 'GET /doctors/:doctorId/availability-exceptions',
+    permission: 'schedule.read',
+    scopes: doctorReads,
+  },
+  {
+    row: 'POST /doctors/:doctorId/availability-exceptions',
+    permission: 'doctor.schedule.manage',
+    scopes: availabilityManagers,
+  },
+  {
+    row: 'DELETE /doctors/:doctorId/availability-exceptions/:id',
+    permission: 'doctor.schedule.manage',
+    scopes: availabilityManagers,
+  },
+  {
+    row: 'GET /branches/:branchId/slots',
+    permission: 'slots.read',
+    scopes: { ...doctorReads, patient: 'O' },
   },
 ] satisfies readonly MatrixRow[];
 
@@ -157,8 +196,13 @@ export const matrixRows: readonly MatrixRow[] = [
   // 3.2 Doctors & scheduling
   {
     row: 'doctor.profile.manage',
-    permission: 'doctor.schedule.manage',
-    scopes: { org_owner: 'O', org_admin: 'O', branch_manager: 'B', doctor: 'Own' },
+    permission: 'doctor.profile.manage',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'doctor.registration.manage',
+    permission: 'doctor.registration.manage',
+    scopes: { org_owner: 'O' },
   },
   {
     row: 'availability.read',
@@ -174,7 +218,7 @@ export const matrixRows: readonly MatrixRow[] = [
   {
     row: 'availability.manage',
     permission: 'doctor.schedule.manage',
-    scopes: { org_owner: 'O', org_admin: 'O', branch_manager: 'B', doctor: 'Own' },
+    scopes: availabilityManagers,
   },
   {
     row: 'slots.read',
@@ -214,7 +258,7 @@ export const matrixRows: readonly MatrixRow[] = [
   },
   {
     row: 'appointment.override_availability',
-    permission: 'doctor.schedule.manage',
+    permission: 'appointment.override_availability',
     scopes: { org_owner: 'O', org_admin: 'O', branch_manager: 'B', doctor: 'Own' },
   },
   {
@@ -483,6 +527,7 @@ export const matrixRows: readonly MatrixRow[] = [
     scopes: { doctor: 'Own' },
   },
   ...m2aRouteRows,
+  ...m2bRouteRows,
 ];
 
 export const matrixRoles: readonly Role[] = [

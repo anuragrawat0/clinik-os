@@ -18,6 +18,7 @@ import {
 } from '../../core/tenancy-context/request-transaction';
 import { ClientIpResolver, requestMetaFrom } from '../identity/core';
 import {
+  DoctorDetailDto,
   DoctorDto,
   DoctorPageDto,
   DoctorPatchDto,
@@ -52,13 +53,13 @@ export class DoctorController {
   @Get(':doctorId')
   @Require('schedule.read')
   @ApiParam({ name: 'doctorId', type: String, format: 'uuid' })
-  @ApiOkResponse({ type: DoctorDto })
+  @ApiOkResponse({ type: DoctorDetailDto })
   get(@CurrentTenant() actor: TenantOperation, @Param('doctorId') id: string) {
     return this.doctors.get(actor, tenantResourceId(id));
   }
 
   @Patch(':doctorId')
-  @Require('doctor.profile.manage')
+  @Require('doctor.profile.manage', 'doctor.registration.manage')
   @ApiParam({ name: 'doctorId', type: String, format: 'uuid' })
   @ApiBody({ type: DoctorPatchDto })
   @ApiOkResponse({ type: DoctorDto })

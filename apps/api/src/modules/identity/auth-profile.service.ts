@@ -1,7 +1,10 @@
+import { isStaffRole } from '@clinik/shared';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { orderStaffRoles } from '../../core/access/staff-role-order';
 import { DATABASE, DatabaseConnection } from '../../core/db/database.module';
 import {
+  branches,
   organizationMembers,
   organizations,
   staffRoleAssignments,
@@ -62,12 +65,7 @@ export class AuthProfileService {
             eq(organizations.status, 'active'),
           ),
         )
-        .orderBy(
-          organizations.name,
-          organizations.id,
-          staffRoleAssignments.role,
-          staffRoleAssignments.branchId,
-        );
+        .orderBy(organizations.name, organizations.id);
 
       const memberships = new Map<string, MeResponseDto['memberships'][number]>();
       for (const { role, branchId, ...membershipFields } of rows) {
@@ -75,8 +73,27 @@ export class AuthProfileService {
           ...membershipFields,
           roles: [],
         };
-        if (role !== null) membership.roles.push({ role, branchId });
+        if (role !== null && isStaffRole(role)) membership.roles.push({ role, branchId });
         memberships.set(membership.organizationId, membership);
+      }
+      for (const membership of memberships.values()) {
+        const branchIds = membership.roles.flatMap(({ branchId }) => (branchId ? [branchId] : []));
+        if (!branchIds.length) {
+          membership.roles = orderStaffRoles(membership.roles, new Map());
+          continue;
+        }
+        // Membership was established by the user-scoped lookup above. Read its branch names
+        // under ordinary tenant RLS, using the same connection and returning only assigned roles.
+        const { organizationId } = membership;
+        await tx.execute(sql`select set_config('app.current_org_id', ${organizationId}, true)`);
+        const scopedBranches = await tx
+          .select({ id: branches.id, name: branches.name })
+          .from(branches)
+          .where(and(eq(branches.organizationId, organizationId), inArray(branches.id, branchIds)));
+        membership.roles = orderStaffRoles(
+          membership.roles,
+          new Map(scopedBranches.map(({ id, name }) => [id, name])),
+        );
       }
       return { user, memberships: [...memberships.values()], patientProfiles: [] };
     });

@@ -1,5 +1,7 @@
 'use client';
 
+import { canonicalTimeZone } from '@clinik/shared';
+
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -214,7 +216,7 @@ export function PlatformOrganization({ id }: { id: string }) {
           </div>
           <div>
             <dt>Time zone</dt>
-            <dd>{org.defaultTimezone}</dd>
+            <dd>{canonicalTimeZone(org.defaultTimezone)}</dd>
           </div>
           <div>
             <dt>Status</dt>

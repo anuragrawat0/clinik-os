@@ -6,7 +6,11 @@ import type { RequestTenant } from '../tenancy-context/request-transaction';
 export const REQUIRED_PERMISSION = Symbol('REQUIRED_PERMISSION');
 export const PLATFORM_ADMIN = Symbol('PLATFORM_ADMIN');
 export const HIDE_FROM_PLATFORM_ADMIN = Symbol('HIDE_FROM_PLATFORM_ADMIN');
-export const Require = (permission: Permission) => SetMetadata(REQUIRED_PERMISSION, permission);
+export const Require = (permission: Permission, ...alternatives: Permission[]) =>
+  SetMetadata(
+    REQUIRED_PERMISSION,
+    alternatives.length ? [permission, ...alternatives] : permission,
+  );
 export const PlatformAdmin = () => SetMetadata(PLATFORM_ADMIN, true);
 export const HideFromPlatformAdmin = () => SetMetadata(HIDE_FROM_PLATFORM_ADMIN, true);
 

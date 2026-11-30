@@ -1,3 +1,4 @@
+import type { StaffRole } from '@clinik/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { AuthUser, SessionRecord } from './core';
@@ -63,7 +64,7 @@ export class ForgotResponseDto {
 
 class RoleDto {
   @ApiProperty({ type: String })
-  role!: string;
+  role!: StaffRole;
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   branchId!: string | null;

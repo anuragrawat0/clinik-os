@@ -1,5 +1,7 @@
 'use client';
 
+import { canonicalTimeZone } from '@clinik/shared';
+
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -78,7 +80,7 @@ function BranchList() {
               <TableRow key={branch.id}>
                 <TableCell>{branch.code}</TableCell>
                 <TableCell>{branch.name}</TableCell>
-                <TableCell>{branch.timezone}</TableCell>
+                <TableCell>{canonicalTimeZone(branch.timezone)}</TableCell>
                 <TableCell>
                   <Badge tone={branch.status === 'active' ? 'positive' : 'neutral'}>
                     {branch.status}

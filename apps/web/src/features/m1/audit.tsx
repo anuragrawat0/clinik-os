@@ -1,5 +1,6 @@
 'use client';
 
+import { canonicalTimeZone } from '@clinik/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +29,7 @@ export const auditTimestampOptions: Intl.DateTimeFormatOptions = {
   timeZoneName: 'short',
 };
 const eventTime = new Intl.DateTimeFormat(undefined, auditTimestampOptions);
+const eventTimeZone = canonicalTimeZone(eventTime.resolvedOptions().timeZone);
 
 function actorDisplay({ actorType, actorLabel, actorName }: components['schemas']['AuditLogDto']) {
   if (actorType === 'system') return 'System';
@@ -139,7 +141,10 @@ function Events() {
               <TableRow key={item.id}>
                 <TableCell>
                   <time dateTime={item.occurredAt}>
-                    {eventTime.format(new Date(item.occurredAt))}
+                    {eventTime
+                      .formatToParts(new Date(item.occurredAt))
+                      .map(({ type, value }) => (type === 'timeZoneName' ? eventTimeZone : value))
+                      .join('')}
                   </time>
                 </TableCell>
                 <TableCell>{item.action}</TableCell>

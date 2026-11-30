@@ -244,6 +244,7 @@ export class OrganizationController {
   @ApiParam({ name: 'userId', type: String, format: 'uuid' })
   @ApiBody({ type: ReplaceRolesDto })
   @ApiNoContentResponse()
+  @ApiResponse({ status: 409, description: 'DOCTOR_HAS_SCHEDULE' })
   @ApiResponse({
     status: 422,
     description: 'Branch is inactive or the resulting role set is empty (LAST_ROLE or EMPTY_ROLES)',
@@ -268,6 +269,7 @@ export class OrganizationController {
   @HttpCode(204)
   @ApiParam({ name: 'userId', type: String, format: 'uuid' })
   @ApiNoContentResponse()
+  @ApiResponse({ status: 409, description: 'DOCTOR_HAS_SCHEDULE' })
   removeMember(
     @CurrentTenant() tenant: TenantOperation,
     @Param('userId') userId: string,

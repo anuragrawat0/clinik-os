@@ -1029,6 +1029,9 @@
           "404": {
             "description": "Resource unavailable"
           },
+          "409": {
+            "description": "DOCTOR_HAS_SCHEDULE"
+          },
           "422": {
             "description": "Branch is inactive or the resulting role set is empty (LAST_ROLE or EMPTY_ROLES)"
           }
@@ -1075,6 +1078,9 @@
           },
           "404": {
             "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "DOCTOR_HAS_SCHEDULE"
           }
         },
         "security": [
@@ -1555,7 +1561,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DoctorDto"
+                  "$ref": "#/components/schemas/DoctorDetailDto"
                 }
               }
             }
@@ -1633,6 +1639,443 @@
         ],
         "tags": [
           "doctors"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-rules": {
+      "get": {
+        "operationId": "AvailabilityController_rules",
+        "parameters": [
+          {
+            "name": "on",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailabilityRuleDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "422": {
+            "description": "Doctor inactive, branch inactive, or doctor not assigned at the branch"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "availability"
+        ]
+      },
+      "put": {
+        "operationId": "AvailabilityController_replaceRules",
+        "parameters": [
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceRulesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "AVAILABILITY_OVERLAP"
+          },
+          "422": {
+            "description": "EFFECTIVE_DATE_IN_PAST, BRANCH_INACTIVE, DOCTOR_INACTIVE, or DOCTOR_NOT_AT_BRANCH"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "availability"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-exceptions": {
+      "get": {
+        "operationId": "AvailabilityController_exceptions",
+        "parameters": [
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailabilityExceptionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "422": {
+            "description": "Doctor inactive, branch inactive, or doctor not assigned at the branch"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "availability"
+        ]
+      },
+      "post": {
+        "operationId": "AvailabilityController_createException",
+        "parameters": [
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewExceptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityExceptionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "422": {
+            "description": "Doctor inactive, branch inactive, or doctor not assigned at the branch"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "availability"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-exceptions/{id}": {
+      "delete": {
+        "operationId": "AvailabilityController_deleteException",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "422": {
+            "description": "Doctor inactive, branch inactive, or doctor not assigned at the branch"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "availability"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/branches/{branchId}/slots": {
+      "get": {
+        "operationId": "SlotsController_slots",
+        "parameters": [
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "in_person",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range (maximum 31 days)"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "422": {
+            "description": "Doctor inactive, branch inactive, or doctor not assigned at the branch"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "slots"
         ]
       }
     },
@@ -3433,13 +3876,76 @@
           "nextCursor"
         ]
       },
+      "DoctorDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": "string",
+            "nullable": true
+          },
+          "registrationNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultSlotMinutes": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branchIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "userId",
+          "displayName",
+          "specialty",
+          "registrationNumber",
+          "bio",
+          "defaultSlotMinutes",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "branchIds"
+        ]
+      },
       "DoctorPatchDto": {
         "type": "object",
         "properties": {
-          "displayName": {
-            "type": "string",
-            "maxLength": 200
-          },
           "specialty": {
             "type": "string",
             "nullable": true,
@@ -3461,6 +3967,250 @@
             "maximum": 240
           }
         }
+      },
+      "AvailabilityRuleDto": {
+        "type": "object",
+        "properties": {
+          "isoWeekday": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "startMinute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1439
+          },
+          "endMinute": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "slotMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240
+          },
+          "visitMode": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video",
+              "both"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": [
+          "isoWeekday",
+          "startMinute",
+          "endMinute",
+          "slotMinutes",
+          "visitMode",
+          "id",
+          "branchId",
+          "effectiveFrom",
+          "effectiveTo"
+        ]
+      },
+      "RuleBlockDto": {
+        "type": "object",
+        "properties": {
+          "isoWeekday": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "startMinute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1439
+          },
+          "endMinute": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "slotMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240
+          },
+          "visitMode": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video",
+              "both"
+            ]
+          }
+        },
+        "required": [
+          "isoWeekday",
+          "startMinute",
+          "endMinute",
+          "slotMinutes",
+          "visitMode"
+        ]
+      },
+      "ReplaceRulesDto": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleBlockDto"
+            }
+          }
+        },
+        "required": [
+          "branchId",
+          "effectiveFrom",
+          "rules"
+        ]
+      },
+      "AvailabilityExceptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unavailable",
+              "extra"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "branchId",
+          "kind",
+          "startsAt",
+          "endsAt",
+          "reason"
+        ]
+      },
+      "NewExceptionDto": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Required for extra hours."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unavailable",
+              "extra"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "kind",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "SlotDto": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "visitModes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "in_person",
+                "video"
+              ]
+            }
+          }
+        },
+        "required": [
+          "startsAt",
+          "endsAt",
+          "visitModes"
+        ]
+      },
+      "SlotsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
       },
       "PatientSearchDto": {
         "type": "object",

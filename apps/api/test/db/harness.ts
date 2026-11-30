@@ -15,15 +15,30 @@ export const tenantRows = 'public.test_tenant_rows';
 export const bootstrapScriptPath = resolve(process.cwd(), '../../database/bootstrap/001-roles.sh');
 export const migrationsDirectory = resolve(process.cwd(), 'migrations');
 
-export async function createM1MigrationFixture() {
-  const directory = await mkdtemp(resolve(tmpdir(), 'clinik-m1-'));
+const m1Migrations = ['0001_foundations', '0002_m1a_identity_tenancy', '0003_v12_alignment'];
+const m2aMigrations = [...m1Migrations, '0004_m2a_doctors_patients'];
+
+export function createM1MigrationFixture() {
+  return createMigrationFixture(m1Migrations);
+}
+
+export function createM2aMigrationFixture() {
+  return createMigrationFixture(m2aMigrations);
+}
+
+export function createM2bMigrationFixture() {
+  return createMigrationFixture([...m2aMigrations, '0005_m2b_availability']);
+}
+
+async function createMigrationFixture(migrations: readonly string[]) {
+  const directory = await mkdtemp(resolve(tmpdir(), 'clinik-migrations-'));
   const copied: string[] = [];
   const dispose = async () => {
     for (const path of copied) await unlink(path);
     await rmdir(directory);
   };
   try {
-    for (const name of ['0001_foundations', '0002_m1a_identity_tenancy', '0003_v12_alignment']) {
+    for (const name of migrations) {
       for (const direction of ['up', 'down']) {
         const filename = `${name}.${direction}.sql`;
         const target = resolve(directory, filename);

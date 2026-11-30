@@ -22,13 +22,14 @@ export type Role = StaffRole | 'platform_admin' | 'patient';
  *     member.remove                                 | member.manage
  *     audit.read                                    | audit.read
  *     audit.patient_access.read                     | audit.read
- * 3.2 doctor.profile.manage                         | doctor.profile.manage
+ * 3.2 doctor.profile.manage (D39)                   | doctor.profile.manage
+ *     doctor.registration.manage (D39)             | doctor.registration.manage
  *     availability.read                             | schedule.read
  *     availability.manage                           | doctor.schedule.manage
  *     slots.read                                    | slots.read
  *     appointment.read                              | appointment.read
  *     appointment.create                            | appointment.manage
- *     appointment.override_availability             | doctor.schedule.manage
+ *     appointment.override_availability             | appointment.override_availability
  *     appointment.reschedule / cancel               | appointment.manage
  *     appointment.check_in / no_show                 | appointment.check_in
  *     appointment.complete                          | appointment.complete
@@ -91,11 +92,13 @@ export type Permission =
   | 'member.manage'
   | 'audit.read'
   | 'doctor.profile.manage'
+  | 'doctor.registration.manage'
   | 'doctor.schedule.manage'
   | 'schedule.read'
   | 'slots.read'
   | 'appointment.read'
   | 'appointment.manage'
+  | 'appointment.override_availability'
   | 'appointment.series.manage'
   | 'appointment.check_in'
   | 'appointment.complete'
@@ -132,12 +135,11 @@ const organizationPermissions = {
   'member.list': 'O',
   'member.manage': 'O',
   'audit.read': 'O',
-  'doctor.profile.manage': 'O',
-  'doctor.schedule.manage': 'O',
   'schedule.read': 'O',
   'slots.read': 'O',
   'appointment.read': 'O',
   'appointment.manage': 'O',
+  'appointment.override_availability': 'O',
   'appointment.series.manage': 'O',
   'patient.demographics': 'O',
   'patient.deactivate': 'O',
@@ -153,19 +155,22 @@ const organizationPermissions = {
 
 export const rolePermissions: Record<Role, Partial<Record<Permission, PermissionScope>>> = {
   platform_admin: { 'platform.org.manage': 'P' },
-  org_owner: { ...organizationPermissions, 'org.ownership.transfer': 'O' },
+  org_owner: {
+    ...organizationPermissions,
+    'org.ownership.transfer': 'O',
+    'doctor.registration.manage': 'O',
+  },
   org_admin: organizationPermissions,
   branch_manager: {
     'org.read': 'O',
     'branch.update': 'B',
     'member.list': 'B',
     'member.manage': 'B',
-    'doctor.profile.manage': 'B',
-    'doctor.schedule.manage': 'B',
     'schedule.read': 'B',
     'slots.read': 'B',
     'appointment.read': 'B',
     'appointment.manage': 'B',
+    'appointment.override_availability': 'B',
     'appointment.series.manage': 'B',
     'appointment.check_in': 'B',
     'patient.demographics': 'O',
@@ -186,6 +191,7 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
     'slots.read': 'B',
     'appointment.read': ['B', 'Own'],
     'appointment.manage': 'Own',
+    'appointment.override_availability': 'Own',
     'appointment.series.manage': 'Own',
     'appointment.check_in': 'Own',
     'appointment.complete': 'Own',
@@ -203,6 +209,7 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
   },
   receptionist: {
     'org.read': 'O',
+    'doctor.schedule.manage': 'B',
     'schedule.read': 'B',
     'slots.read': 'B',
     'appointment.read': 'B',

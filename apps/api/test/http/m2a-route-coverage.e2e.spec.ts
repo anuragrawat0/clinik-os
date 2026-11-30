@@ -3,7 +3,8 @@ import type { INestApplication } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { m2aRouteRows } from '../fixtures/rbac-matrix';
+import { HIDE_FROM_PLATFORM_ADMIN } from '../../src/core/access/access';
+import { m2aRouteRows, m2bRouteRows } from '../fixtures/rbac-matrix';
 import {
   collectControllerRoutes,
   collectMountedRoutes,
@@ -31,9 +32,11 @@ afterAll(async () => {
 
 it('exposes exactly the M2a routes with the oracle permissions in Express and OpenAPI', () => {
   const prefix = '/api/v1/orgs/:orgId';
-  const m2aPath = /\/orgs\/:orgId\/(?:doctors|patients|insurance-policies)(?:\/|$)/;
-  const expected = m2aRouteRows.map(({ row, permission }) => {
-    const [method, path] = row.split(' ');
+  const m2aPath =
+    /\/orgs\/:orgId\/(?:doctors(?:\/:doctorId)?$|patients(?:\/|$)|insurance-policies(?:\/|$))/;
+  const expected = m2aRouteRows.map((row) => {
+    const [method, path] = row.row.split(' ');
+    const permission = 'routePermissions' in row ? row.routePermissions : row.permission;
     return { method, path: prefix + path, permission };
   });
   const controllers = collectControllerRoutes(app).filter(({ path }) => m2aPath.test(path));
@@ -61,5 +64,47 @@ it('exposes exactly the M2a routes with the oracle permissions in Express and Op
     content: {
       'application/problem+json': { schema: { $ref: '#/components/schemas/DuplicateProblemDto' } },
     },
+  });
+});
+
+it('exposes exactly the M2b routes with the oracle permissions in Express and OpenAPI', () => {
+  const prefix = '/api/v1/orgs/:orgId';
+  const m2bPath = /\/(?:availability-rules|availability-exceptions|slots)(?:\/|$)/;
+  const expected = m2bRouteRows
+    .map(({ row, permission }) => {
+      const [method, path] = row.split(' ');
+      return { key: `${method} ${prefix}${path}`, permission };
+    })
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const controllers = collectControllerRoutes(app).filter(({ path }) => m2bPath.test(path));
+  for (const { controller } of controllers)
+    expect(Reflect.getMetadata(HIDE_FROM_PLATFORM_ADMIN, controller)).toBe(true);
+  expect(
+    controllers
+      .map(({ method, path, permission }) => ({ key: `${method} ${path}`, permission }))
+      .sort((a, b) => a.key.localeCompare(b.key)),
+  ).toEqual(expected);
+  const { router } = app.getHttpAdapter().getInstance() as { router: { stack: ExpressLayer[] } };
+  expect(
+    collectMountedRoutes(router.stack)
+      .map(({ key }) => key)
+      .filter((key) => m2bPath.test(key))
+      .sort(),
+  ).toEqual(expected.map(({ key }) => key).sort());
+  for (const { key } of expected) {
+    const [method, path] = key.split(' ');
+    expect(
+      openapi.paths[path.replace(/:(\w+)/g, '{$1}')]?.[
+        method.toLowerCase() as 'get' | 'post' | 'put' | 'delete'
+      ],
+    ).toBeDefined();
+  }
+});
+
+it('documents the successful replacement and the branch-local effective date error', () => {
+  const route = openapi.paths['/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-rules'];
+  expect(route?.put?.responses['204']).toBeDefined();
+  expect(route?.put?.responses['422']).toMatchObject({
+    description: expect.stringContaining('EFFECTIVE_DATE_IN_PAST'),
   });
 });

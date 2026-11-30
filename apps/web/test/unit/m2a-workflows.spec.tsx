@@ -527,49 +527,43 @@ describe('M2a doctor editor', () => {
       registrationNumber: 'REG-01',
       defaultSlotMinutes: 15,
     });
-    ui.records.set('members', [{ userId: doctorUser, roles: roles('doctor') }]);
   });
 
-  it.each([
-    { label: 'self-edit', viewer: doctorUser, assignments: roles('doctor'), readOnly: true },
-    {
-      label: 'branch manager',
-      viewer: 'manager-user',
-      assignments: roles('branch_manager'),
-      readOnly: false,
-    },
-  ])(
-    'enforces registration number access for $label',
-    async ({ viewer, assignments, readOnly }) => {
-      ui.roles = assignments;
-      ui.userId = viewer;
-      const markup = render(<DoctorProfile doctorId={doctorId} />);
-      const field = markup.match(/<input[^>]*name="registrationNumber"[^>]*>/)?.[0];
-      expect(field).toBeDefined();
-      expect(field?.includes('readOnly=""')).toBe(readOnly);
-      ui.fetch.mockResolvedValueOnce(Response.json({ id: doctorId }));
-      handler(
-        'form',
-        'onSubmit',
-        'Edit doctor profile',
-      )(
-        form({
-          specialty: 'Family medicine',
-          bio: 'Synthetic bio',
-          defaultSlotMinutes: '20',
-          registrationNumber: 'REG-02',
-        }),
-      );
-      await lastMutation();
-      const body = await lastRequest().json();
-      expect(body).toEqual({
+  it('shows the registration number as text and excludes it from a doctor self-edit', async () => {
+    ui.roles = roles('doctor');
+    ui.userId = doctorUser;
+    const markup = render(<DoctorProfile doctorId={doctorId} />);
+    expect(markup).toContain('<dd>REG-01</dd>');
+    expect(markup).not.toContain('name="registrationNumber"');
+    ui.fetch.mockResolvedValueOnce(Response.json({ id: doctorId }));
+    handler(
+      'form',
+      'onSubmit',
+      'Edit doctor profile',
+    )(
+      form({
         specialty: 'Family medicine',
         bio: 'Synthetic bio',
-        defaultSlotMinutes: 20,
-        ...(!readOnly && { registrationNumber: 'REG-02' }),
-      });
-    },
-  );
+        defaultSlotMinutes: '20',
+        registrationNumber: 'REG-02',
+      }),
+    );
+    await lastMutation();
+    expect(await lastRequest().json()).toEqual({
+      specialty: 'Family medicine',
+      bio: 'Synthetic bio',
+      defaultSlotMinutes: 20,
+    });
+  });
+
+  it('shows the profile as read-only to a manager in the same branch', () => {
+    ui.roles = roles('branch_manager');
+    ui.userId = 'manager-user';
+    const markup = render(<DoctorProfile doctorId={doctorId} />);
+    expect(markup).toContain('<dd>REG-01</dd>');
+    expect(markup).not.toContain('name="registrationNumber"');
+    expect(markup).not.toContain('Save profile');
+  });
 
   it('hides the editor from a branch manager outside the doctor assignments', () => {
     ui.roles = [{ role: 'branch_manager', branchId: 'different-branch' }];

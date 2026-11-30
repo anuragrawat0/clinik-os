@@ -452,6 +452,70 @@ export interface paths {
         patch: operations["DoctorController_patch"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AvailabilityController_rules"];
+        put: operations["AvailabilityController_replaceRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AvailabilityController_exceptions"];
+        put?: never;
+        post: operations["AvailabilityController_createException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/doctors/{doctorId}/availability-exceptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AvailabilityController_deleteException"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/branches/{branchId}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SlotsController_slots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/patients/search": {
         parameters: {
             query?: never;
@@ -911,12 +975,98 @@ export interface components {
             items: components["schemas"]["DoctorDto"][];
             nextCursor: string | null;
         };
+        DoctorDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            userId: string;
+            displayName: string;
+            specialty: string | null;
+            registrationNumber: string | null;
+            bio: string | null;
+            defaultSlotMinutes: number;
+            isActive: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            branchIds: string[];
+        };
         DoctorPatchDto: {
-            displayName?: string;
             specialty?: string | null;
             registrationNumber?: string | null;
             bio?: string | null;
             defaultSlotMinutes?: number;
+        };
+        AvailabilityRuleDto: {
+            isoWeekday: number;
+            startMinute: number;
+            endMinute: number;
+            slotMinutes: number;
+            /** @enum {string} */
+            visitMode: "in_person" | "video" | "both";
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            branchId: string;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            effectiveTo: string | null;
+        };
+        RuleBlockDto: {
+            isoWeekday: number;
+            startMinute: number;
+            endMinute: number;
+            slotMinutes: number;
+            /** @enum {string} */
+            visitMode: "in_person" | "video" | "both";
+        };
+        ReplaceRulesDto: {
+            /** Format: uuid */
+            branchId: string;
+            /** Format: date */
+            effectiveFrom: string;
+            rules: components["schemas"]["RuleBlockDto"][];
+        };
+        AvailabilityExceptionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            branchId: string | null;
+            /** @enum {string} */
+            kind: "unavailable" | "extra";
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            reason: string | null;
+        };
+        NewExceptionDto: {
+            /**
+             * Format: uuid
+             * @description Required for extra hours.
+             */
+            branchId?: string | null;
+            /** @enum {string} */
+            kind: "unavailable" | "extra";
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            reason?: string;
+        };
+        SlotDto: {
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            visitModes: ("in_person" | "video")[];
+        };
+        SlotsDto: {
+            items: components["schemas"]["SlotDto"][];
         };
         PatientSearchDto: {
             q?: string;
@@ -1961,6 +2111,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description DOCTOR_HAS_SCHEDULE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Branch is inactive or the resulting role set is empty (LAST_ROLE or EMPTY_ROLES) */
             422: {
                 headers: {
@@ -1997,6 +2154,13 @@ export interface operations {
             };
             /** @description Resource unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DOCTOR_HAS_SCHEDULE */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2348,7 +2512,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DoctorDto"];
+                    "application/json": components["schemas"]["DoctorDetailDto"];
                 };
             };
             /** @description Permission denied */
@@ -2400,6 +2564,329 @@ export interface operations {
             };
             /** @description Resource unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvailabilityController_rules: {
+        parameters: {
+            query: {
+                on: string;
+                branchId: string;
+            };
+            header?: never;
+            path: {
+                doctorId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityRuleDto"][];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Doctor inactive, branch inactive, or doctor not assigned at the branch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvailabilityController_replaceRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doctorId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceRulesDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description AVAILABILITY_OVERLAP */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description EFFECTIVE_DATE_IN_PAST, BRANCH_INACTIVE, DOCTOR_INACTIVE, or DOCTOR_NOT_AT_BRANCH */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvailabilityController_exceptions: {
+        parameters: {
+            query?: {
+                to?: string;
+                from?: string;
+            };
+            header?: never;
+            path: {
+                doctorId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityExceptionDto"][];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Doctor inactive, branch inactive, or doctor not assigned at the branch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvailabilityController_createException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doctorId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewExceptionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityExceptionDto"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Doctor inactive, branch inactive, or doctor not assigned at the branch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvailabilityController_deleteException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                doctorId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Doctor inactive, branch inactive, or doctor not assigned at the branch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SlotsController_slots: {
+        parameters: {
+            query: {
+                mode?: "in_person" | "video";
+                to: string;
+                from: string;
+                doctorId: string;
+            };
+            header?: never;
+            path: {
+                branchId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotsDto"];
+                };
+            };
+            /** @description Invalid range (maximum 31 days) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Doctor inactive, branch inactive, or doctor not assigned at the branch */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

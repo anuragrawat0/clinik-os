@@ -4,13 +4,16 @@ The six baseline docs are frozen at v1.2. ADRs in this folder and docs/AS_BUILT.
 
 The baseline documents are [ARCHITECTURE](../ARCHITECTURE.md), [DATABASE_DESIGN](../DATABASE_DESIGN.md), [RBAC_MATRIX](../RBAC_MATRIX.md), [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md), [LOCAL_DEVELOPMENT](../LOCAL_DEVELOPMENT.md), and [PROJECT_CONTEXT](../PROJECT_CONTEXT.md). See [AS_BUILT.md](../AS_BUILT.md) for the M1 implementation and [STATUS.md](../STATUS.md) for verification.
 
-| ID                                           | Title                                   | Status                | Baseline sections superseded or clarified                |
-| -------------------------------------------- | --------------------------------------- | --------------------- | -------------------------------------------------------- |
-| [D29a](D29a-removal-and-invitations.md)      | Member removal and invitations          | Accepted, implemented | ARCHITECTURE §6.2, §7 and §11.1 D26/D29                  |
-| [D30](D30-platform-admin-cli.md)             | Platform administrator CLI              | Accepted, implemented | ARCHITECTURE §6.2 and LOCAL_DEVELOPMENT §Start the stack |
-| [D31](D31-single-connection-and-timeouts.md) | Single connection and database timeouts | Accepted, implemented | ARCHITECTURE §3.3–3.4 and DATABASE_DESIGN §11.1          |
-| [D32](D32-time-zones.md)                     | Time zone input and storage             | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §4.1               |
-| [D33](D33-patient-search-post.md)            | Patient search with POST                | Accepted, implemented | ARCHITECTURE §6.2 and RBAC_MATRIX §3.3                   |
-| [D34](D34-doctor-profile-from-role.md)       | Doctor profiles follow staff roles      | Accepted, implemented | ARCHITECTURE §3.3 and §6.2 and RBAC_MATRIX §3.2          |
-| [D35](D35-reason-codes.md)                   | Reason codes for patient disposition    | Accepted, implemented | DATABASE_DESIGN §5 and ARCHITECTURE §6.2                 |
-| [D36](D36-ui-stack.md)                       | Staff UI foundation                     | Accepted, implemented | ARCHITECTURE §3 and §8                                   |
+| ID                                           | Title                                           | Status                | Baseline sections superseded or clarified                |
+| -------------------------------------------- | ----------------------------------------------- | --------------------- | -------------------------------------------------------- |
+| [D29a](D29a-removal-and-invitations.md)      | Member removal and invitations                  | Accepted, implemented | ARCHITECTURE §6.2, §7 and §11.1 D26/D29                  |
+| [D30](D30-platform-admin-cli.md)             | Platform administrator CLI                      | Accepted, implemented | ARCHITECTURE §6.2 and LOCAL_DEVELOPMENT §Start the stack |
+| [D31](D31-single-connection-and-timeouts.md) | Single connection and database timeouts         | Accepted, implemented | ARCHITECTURE §3.3–3.4 and DATABASE_DESIGN §11.1          |
+| [D32](D32-time-zones.md)                     | Time zone input and storage                     | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §4.1               |
+| [D33](D33-patient-search-post.md)            | Patient search with POST                        | Accepted, implemented | ARCHITECTURE §6.2 and RBAC_MATRIX §3.3                   |
+| [D34](D34-doctor-profile-from-role.md)       | Doctor profiles follow staff roles              | Accepted, implemented | ARCHITECTURE §3.3 and §6.2 and RBAC_MATRIX §3.2          |
+| [D35](D35-reason-codes.md)                   | Reason codes for patient disposition            | Accepted, implemented | DATABASE_DESIGN §5 and ARCHITECTURE §6.2                 |
+| [D36](D36-ui-stack.md)                       | Staff UI foundation                             | Accepted, implemented | ARCHITECTURE §3 and §8                                   |
+| [D37](D37-slot-expansion.md)                 | Availability and slot expansion                 | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §6                 |
+| [D38](D38-schedule-role-removal-veto.md)     | Availability can veto doctor role removal       | Accepted, implemented | ARCHITECTURE §3.3 and DATABASE_DESIGN §6                 |
+| [D39](D39-doctor-self-service.md)            | Doctor self-service and availability management | Accepted, implemented | RBAC_MATRIX §3.2                                         |

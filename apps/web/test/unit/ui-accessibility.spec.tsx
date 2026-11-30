@@ -552,9 +552,310 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
         match.status,
       );
     }
-    await expect(dialog.getByRole('status')).toHaveText(
-      'More possible matches exist — refine the details.',
+    const note = 'More possible matches exist — refine the details.';
+    await expect(dialog.getByRole('status')).toHaveText(note, { timeout: 1_500 });
+  });
+
+  const doctorPath = `${clinic}/doctors/schedule-doctor`;
+  const doctorApi = `${api}/doctors/schedule-doctor`;
+  const london = { id: 'branch-1', name: 'London', status: 'active', timezone: 'Europe/London' };
+  async function doctorSchedule(userId = 'user-1', branch = london) {
+    await page.route(`**${doctorApi}`, (route) =>
+      route.fulfill({
+        json: {
+          id: 'schedule-doctor',
+          userId,
+          displayName: 'Synthetic Doctor',
+          isActive: true,
+          branchIds: [branch.id],
+          defaultSlotMinutes: 15,
+          specialty: null,
+          bio: null,
+          registrationNumber: null,
+        },
+      }),
     );
+    await page.route(`**${api}/branches`, (route) => route.fulfill({ json: [branch] }));
+    await page.route(/\/availability-rules\?/, (route) => route.fulfill({ json: [] }));
+    await page.route(/\/availability-exceptions\?/, (route) => route.fulfill({ json: [] }));
+    await page.route(/\/slots\?/, (route) => route.fulfill({ json: { items: [] } }));
+    await page.clock.setFixedTime(new Date('2026-10-24T23:30:00Z'));
+  }
+
+  it('sends one weekly hours PUT with the branch-local date and shows overlap inline in Chromium', async () => {
+    await account('receptionist');
+    await doctorSchedule();
+    const bodies: unknown[] = [];
+    await page.route(`**${doctorApi}/availability-rules`, async (route) => {
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({ status: 409, json: { code: 'AVAILABILITY_OVERLAP' } });
+    });
+    await mount(doctorPath);
+    await expect(page.getByLabel('Effective from')).toHaveValue('2026-10-25');
+    await page.getByLabel('Effective from').fill('2026-10-30');
+    const form = page.getByRole('form', { name: 'Edit weekly hours' });
+    const monday = form.getByRole('group', { name: 'Monday' });
+    await monday.getByRole('button', { name: 'Add time block' }).click();
+    await monday.getByLabel('Start time').selectOption({ label: '9:30 AM' });
+    await monday.getByLabel('End time').selectOption({ label: '12:00 PM' });
+    await monday.getByLabel('Slot length (minutes)').selectOption('60');
+    await expect(monday.getByRole('status')).toHaveText(
+      "The last 30 minutes can't hold a full slot.",
+    );
+    await monday.getByLabel('End time').selectOption({ label: '12:00 AM (next day)' });
+    await monday.getByLabel('Slot length (minutes)').selectOption('30');
+    await expect(monday.getByRole('status')).toHaveCount(0);
+    await monday.getByLabel('Visit mode').selectOption('video');
+    await expect(form.getByRole('button', { name: 'Save weekly hours' })).toBeEnabled();
+    await form.evaluate((node: HTMLFormElement) => {
+      node.requestSubmit();
+      node.requestSubmit();
+    });
+    await expect(form.getByRole('alert')).toContainText('These hours overlap');
+    expect(bodies).toEqual([
+      {
+        branchId: london.id,
+        effectiveFrom: '2026-10-30',
+        rules: [
+          { isoWeekday: 1, startMinute: 570, endMinute: 1440, slotMinutes: 30, visitMode: 'video' },
+        ],
+      },
+    ]);
+  });
+
+  it('shows the past effective-date error inline in the weekly hours editor', async () => {
+    await account('doctor');
+    await doctorSchedule();
+    await page.route(`**${doctorApi}/availability-rules`, (route) =>
+      route.fulfill({ status: 422, json: { code: 'EFFECTIVE_DATE_IN_PAST' } }),
+    );
+    await mount(doctorPath);
+    await page.getByLabel('Effective from').fill('2026-10-24');
+    const editor = page.getByRole('form', { name: 'Edit weekly hours' });
+    await editor.getByRole('button', { name: 'Save weekly hours' }).click();
+    await expect(editor.getByRole('alert')).toHaveText(
+      'Choose an effective date from today onward in the branch’s time zone.',
+    );
+  });
+
+  it('shows unavailable for a forbidden slot preview and keeps the doctor page visible', async () => {
+    await doctorSchedule();
+    await page.route(/\/slots\?/, (route) =>
+      route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } }),
+    );
+    await mount(doctorPath);
+    const preview = page.getByLabel('Free slots', { exact: true });
+    await expect(preview.getByRole('alert')).toHaveText(
+      'This information is unavailable for your account.',
+    );
+    await expect(page.getByRole('heading', { name: 'Synthetic Doctor' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
+  });
+
+  it('requires keyboard-accessible confirmation before deleting an exception in Chromium', async () => {
+    await account('doctor');
+    await doctorSchedule();
+    let deletes = 0;
+    await page.route(/\/availability-exceptions\?/, (route) =>
+      route.fulfill({
+        json: deletes
+          ? []
+          : [
+              {
+                id: 'leave-1',
+                kind: 'unavailable',
+                branchId: null,
+                startsAt: '2026-10-25T10:00:00Z',
+                endsAt: '2026-10-25T11:00:00Z',
+                reason: 'Synthetic leave',
+              },
+            ],
+      }),
+    );
+    await page.route(`**${doctorApi}/availability-exceptions/leave-1`, (route) => {
+      if (route.request().method() === 'DELETE') deletes++;
+      return route.fulfill({ status: 204 });
+    });
+    await mount(doctorPath);
+    const trigger = page.getByRole('button', { name: 'Delete exception' });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('alertdialog', { name: 'Delete availability exception' });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(deletes).toBe(0);
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Delete exception' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('No upcoming exceptions.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add exception' })).toBeFocused();
+    expect(deletes).toBe(1);
+  });
+
+  it('adds leave and extra hours as branch-local instants in Chromium', async () => {
+    await account('doctor');
+    await doctorSchedule();
+    const bodies: unknown[] = [];
+    await page.route(`**${doctorApi}/availability-exceptions`, (route) => {
+      bodies.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: {} });
+    });
+    await mount(doctorPath);
+    const add = page.getByRole('button', { name: 'Add exception' });
+    await add.click();
+    const dialog = page.getByRole('dialog', { name: 'Add availability exception' });
+    const start = dialog.getByRole('group', { name: 'Starts at' });
+    const end = dialog.getByRole('group', { name: 'Ends at' });
+    await expect(dialog.getByLabel('Exception type')).toHaveValue('unavailable');
+    await expect(dialog.getByLabel('Exception type').locator('option:checked')).toHaveText(
+      'Unavailable (leave)',
+    );
+    await start.getByLabel('Date').fill('2026-10-25');
+    await start.getByLabel('Hour').selectOption('1');
+    await start.getByLabel('Minute').selectOption('15');
+    await end.getByLabel('Date').fill('2026-10-25');
+    await end.getByLabel('Hour').selectOption('2');
+    await end.getByLabel('Minute').selectOption('15');
+    await dialog.getByLabel('Reason (optional)').fill('Synthetic leave');
+    await dialog.getByRole('button', { name: 'Add exception' }).click();
+    await expect(dialog).toBeHidden();
+    await add.click();
+    await dialog.getByLabel('Exception type').selectOption('extra');
+    await expect(dialog.getByLabel('Branch')).toHaveValue(london.id);
+    await start.getByLabel('Date').fill('2026-10-25');
+    await start.getByLabel('Hour').selectOption('10');
+    await end.getByLabel('Date').fill('2026-10-25');
+    await end.getByLabel('Hour').selectOption('11');
+    await dialog.getByRole('button', { name: 'Add exception' }).click();
+    await expect(dialog).toBeHidden();
+    expect(bodies).toEqual([
+      {
+        kind: 'unavailable',
+        branchId: null,
+        startsAt: '2026-10-25T00:15:00.000Z',
+        endsAt: '2026-10-25T02:15:00.000Z',
+        reason: 'Synthetic leave',
+      },
+      {
+        kind: 'extra',
+        branchId: london.id,
+        startsAt: '2026-10-25T10:00:00.000Z',
+        endsAt: '2026-10-25T11:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('groups London free slots under branch-local dates across the October fold in Chromium', async () => {
+    await doctorSchedule();
+    const urls: URL[] = [];
+    await page.route(/\/slots\?/, (route) => {
+      urls.push(new URL(route.request().url()));
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              startsAt: '2026-10-24T23:45:00Z',
+              endsAt: '2026-10-25T00:00:00Z',
+              visitModes: ['video'],
+            },
+            {
+              startsAt: '2026-10-25T23:45:00Z',
+              endsAt: '2026-10-26T00:00:00Z',
+              visitModes: ['video'],
+            },
+            {
+              startsAt: '2026-10-26T00:00:00Z',
+              endsAt: '2026-10-26T00:15:00Z',
+              visitModes: ['video'],
+            },
+          ],
+        },
+      });
+    });
+    await mount(doctorPath);
+    const preview = page.getByLabel('Free slots', { exact: true });
+    await expect(preview.getByText('Europe/London', { exact: true })).toBeVisible();
+    const sunday = preview.getByRole('heading', { name: 'Sunday, October 25' }).locator('..');
+    await expect(sunday.getByRole('listitem')).toHaveCount(2);
+    await expect(sunday.getByRole('listitem').first()).toContainText('12:45 AM');
+    await expect(preview.getByRole('heading', { name: 'Monday, October 26' })).toBeVisible();
+    expect(urls[0].searchParams.get('to')).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it('lets a doctor edit their own hours and only view a colleague’s hours in Chromium', async () => {
+    await account('doctor');
+    await doctorSchedule();
+    await mount(doctorPath);
+    const save = page.getByRole('button', { name: 'Save weekly hours' });
+    await expect(save).toBeVisible();
+    await expect(page.getByLabel('Bio')).toBeVisible();
+    await expect(page.getByLabel('Default slot length (minutes)').locator('option')).toHaveText([
+      '5',
+      '10',
+      '15',
+      '20',
+      '30',
+      '45',
+      '60',
+      '90',
+      '120',
+    ]);
+    await expect(page.getByLabel('Registration number')).toHaveCount(0);
+    await doctorSchedule('user-2');
+    await mount(doctorPath);
+    await expect(page.getByText('No weekly hours on this date.')).toBeVisible();
+    await expect(save).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add exception' })).toHaveCount(0);
+  });
+
+  it('shows registration controls only for owners and keeps availability read-only for administrators', async () => {
+    await doctorSchedule();
+    for (const role of ['org_owner', 'org_admin', 'branch_manager']) {
+      await account(role);
+      await mount(doctorPath);
+      await expect(page.getByText('No weekly hours on this date.')).toBeVisible();
+      await expect(page.getByLabel('Registration number')).toHaveCount(
+        role === 'org_owner' ? 1 : 0,
+      );
+      await expect(page.getByLabel('Bio')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add exception' })).toHaveCount(0);
+    }
+  });
+
+  it('merges consecutive free slots, splits gaps and shows compact times on demand', async () => {
+    await doctorSchedule('user-1', { ...london, timezone: 'Asia/Calcutta' });
+    const slot = (start: string, end: string, visitModes = ['video']) => ({
+      startsAt: `2026-10-25T${start}:00Z`,
+      endsAt: `2026-10-25T${end}:00Z`,
+      visitModes,
+    });
+    await page.route(/\/slots\?/, (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            slot('03:30', '03:45'),
+            slot('03:45', '04:00'),
+            slot('04:15', '04:30'),
+            slot('04:30', '05:00', ['in_person', 'video']),
+          ],
+        },
+      }),
+    );
+    await mount(doctorPath);
+    const preview = page.getByLabel('Free slots', { exact: true });
+    await expect(preview.getByText('Asia/Kolkata', { exact: true })).toHaveCount(1);
+    await expect(preview.getByText('Asia/Calcutta')).toHaveCount(0);
+    const summaries = preview.locator('summary');
+    await expect(summaries).toHaveText([
+      '9:00 AM – 9:30 AM · 15-min slots · 2 free · Video Show slots',
+      '9:45 AM – 10:00 AM · 15-min slots · 1 free · Video Show slots',
+      '10:00 AM – 10:30 AM · 30-min slots · 1 free Show slots',
+    ]);
+    const times = preview.getByText('9:00 AM · 9:15 AM', { exact: true });
+    await expect(times).toBeHidden();
+    await summaries.first().click();
+    await expect(times).toBeVisible();
   });
 
   it('searches the duplicate picker, excludes the target, and deactivates only after selection', async () => {
