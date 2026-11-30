@@ -1,6 +1,6 @@
 'use client';
 
-import { isValidTimeZone, timeZoneOptions } from '@clinik/shared';
+import { canonicalTimeZone, isValidTimeZone, timeZoneOptions } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
@@ -76,16 +76,17 @@ const timezones = timeZoneOptions();
 
 export function Timezone({ initial = 'UTC' }: { initial?: string }) {
   const validInitial = isValidTimeZone(initial);
+  const zone = canonicalTimeZone(initial);
   return (
     <FormField label="Time zone">
       {(props) => (
-        <Select {...props} name="timezone" defaultValue={validInitial ? initial : ''} required>
+        <Select {...props} name="timezone" defaultValue={validInitial ? zone : ''} required>
           {!validInitial && (
             <option value="" disabled>
               Select a supported time zone
             </option>
           )}
-          {validInitial && !timezones.includes(initial) && <option>{initial}</option>}
+          {validInitial && !timezones.includes(zone) && <option>{zone}</option>}
           {timezones.map((zone) => (
             <option key={zone}>{zone}</option>
           ))}
@@ -103,6 +104,7 @@ export function FormDialog({
   action,
   children,
   message,
+  returnFocus,
 }: {
   title: string;
   submit: string;
@@ -111,6 +113,7 @@ export function FormDialog({
   action: (values: FormData) => Promise<void>;
   children?: ReactNode;
   message?: string;
+  returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const hydrated = useHydrated();
   const mutation = useMutation({ mutationFn: action, onSuccess: onClose });
@@ -126,9 +129,10 @@ export function FormDialog({
       if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
     },
     onCloseAutoFocus: (event: Event) => {
-      if (!opener.current?.isConnected) return;
+      const target = opener.current?.isConnected ? opener.current : returnFocus?.current;
+      if (!target?.isConnected) return;
       event.preventDefault();
-      opener.current.focus();
+      target.focus();
     },
     onEscapeKeyDown: (event: KeyboardEvent) => {
       if (mutation.isPending) event.preventDefault();

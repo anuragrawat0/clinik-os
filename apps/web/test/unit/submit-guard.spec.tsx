@@ -77,10 +77,12 @@ describe('useSingleFlightSubmit', () => {
 });
 
 describe('time zone dropdown for a stored legacy alias', () => {
-  it('keeps Asia/Calcutta selectable when it is the stored value', () => {
-    const values = optionValues(renderToStaticMarkup(<Timezone initial="Asia/Calcutta" />));
-    expect(values.filter((value) => value === 'Asia/Calcutta')).toHaveLength(1);
-    expect(values).toContain('Asia/Kolkata');
+  it('selects the canonical option when the stored value is Asia/Calcutta', () => {
+    const markup = renderToStaticMarkup(<Timezone initial="Asia/Calcutta" />);
+    const values = optionValues(markup);
+    expect(markup).toMatch(/<option[^>]*selected=""[^>]*>Asia\/Kolkata<\/option>/);
+    expect(values).not.toContain('Asia/Calcutta');
+    expect(values.filter((value) => value === 'Asia/Kolkata')).toHaveLength(1);
     expect(values).not.toContain('Etc/UTC');
   });
 

@@ -60,8 +60,8 @@ export const indianRegions: readonly string[] = [
   'West Bengal',
 ];
 
-// Geographic calling codes. Shared codes such as +1 and +7 need one option each.
-export const defaultDialCode = '+91';
+// Calling codes (incl. non-geographic)
+const defaultDialCode = '+91';
 export const dialCodes = [
   defaultDialCode,
   ...`

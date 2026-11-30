@@ -3,6 +3,16 @@ const messages: Readonly<Record<string, string>> = {
   NOT_FOUND: 'Record not found.',
   READ_UNAVAILABLE: 'This information is unavailable for your account.',
   BRANCH_INACTIVE: 'This branch is inactive. Choose an active branch.',
+  EFFECTIVE_DATE_IN_PAST: 'Choose an effective date from today onward in the branch’s time zone.',
+  DOCTOR_INACTIVE: 'This doctor is inactive.',
+  DOCTOR_NOT_AT_BRANCH: 'This doctor is not assigned to the selected branch.',
+  AVAILABILITY_OVERLAP:
+    'These hours overlap existing hours for this doctor. Check the time blocks at each branch.',
+  DOCTOR_HAS_SCHEDULE:
+    'End the doctor’s open weekly hours and remove future exceptions before removing this role.',
+  INVALID_AVAILABILITY_HOURS: 'Enter an end time after the start time for each block.',
+  INVALID_EXCEPTION_LOCAL_TIME:
+    'Both times must exist in the selected time zone and the end must be after the start.',
   INVITATION_PENDING: 'An invitation for this email and role is already pending.',
   ALREADY_HAS_ROLE: 'This person already has that role.',
   OWNER_EXISTS: 'This clinic already has an owner.',
@@ -46,7 +56,6 @@ const messages: Readonly<Record<string, string>> = {
 };
 
 export const sessionEndedPath = '/login?reason=session-ended';
-export const permissionDeniedMessage = messages.FORBIDDEN;
 
 const fallbackMessages: Readonly<Partial<Record<number, string>>> = {
   401: messages.UNAUTHENTICATED,
@@ -91,6 +100,10 @@ export function problemMessage(
 ): string {
   const code = problemCode(error);
   return code && Object.hasOwn(messages, code) ? messages[code] : fallback;
+}
+
+export function inputProblem(code: string): Error {
+  return new ApiProblem(problemMessage({ code }), code, 400);
 }
 
 export function checkResponse(response: Response, error: unknown): void {

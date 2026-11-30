@@ -222,7 +222,13 @@ describe('M2a doctor profile lifecycle and authorization', () => {
       specialty: 'Test Specialty',
       defaultSlotMinutes: 20,
     }).expect(200);
-    await patch(one.id, branchManager.cookie, { registrationNumber: 'REG-456' }).expect(200);
+    await patch(one.id, branchManager.cookie, { registrationNumber: 'REG-456' }).expect(403);
+    await patch(one.id, staff.cookie, { registrationNumber: 'REG-456' }).expect(200);
+    await patch(one.id, staff.cookie, { bio: 'Owner bio' }).expect(403);
+    await patch(one.id, staff.cookie, {
+      registrationNumber: 'REG-999',
+      bio: 'Mixed edit',
+    }).expect(403);
     expect(await profile(clinician.id)).toMatchObject({
       bio: 'Updated bio',
       default_slot_minutes: 20,
@@ -289,8 +295,9 @@ describe('M2a doctor profile lifecycle and authorization', () => {
     ]);
   });
 
-  it('lets a manager in either covered branch edit a doctor assigned to both', async () => {
+  it('denies profile and registration edits by admins and managers in a covered branch', async () => {
     const staff = await http.member([owner]);
+    const admin = await http.member([{ role: 'org_admin', branchId: null }]);
     const managerA = await http.member([manager]);
     const managerB = await http.member([{ role: 'branch_manager', branchId: secondaryBranch }]);
     const target = await http.member([desk]);
@@ -299,14 +306,23 @@ describe('M2a doctor profile lifecycle and authorization', () => {
     await http
       .call('patch', `${org}/doctors/${one.id}`, managerA.cookie)
       .send({ bio: 'Branch A bio' })
-      .expect(200);
+      .expect(403);
     await http
       .call('patch', `${org}/doctors/${one.id}`, managerB.cookie)
       .send({ specialty: 'Branch B specialty' })
-      .expect(200);
+      .expect(403);
+    await http
+      .call('patch', `${org}/doctors/${one.id}`, admin.cookie)
+      .send({ bio: 'Admin bio' })
+      .expect(403);
+    await http
+      .call('patch', `${org}/doctors/${one.id}`, admin.cookie)
+      .send({ registrationNumber: 'REG-789' })
+      .expect(403);
     expect(await profile(target.id)).toMatchObject({
-      bio: 'Branch A bio',
-      specialty: 'Branch B specialty',
+      bio: null,
+      specialty: null,
+      registration_number: null,
     });
   });
 

@@ -112,13 +112,15 @@ export class PermissionGuard implements CanActivate {
   constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const permission = this.reflector.getAllAndOverride<Permission>(REQUIRED_PERMISSION, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const permission = this.reflector.getAllAndOverride<Permission | Permission[]>(
+      REQUIRED_PERMISSION,
+      [context.getHandler(), context.getClass()],
+    );
     if (!permission) return true;
     const req = context.switchToHttp().getRequest<TenantRequest>();
-    if (req.tenant?.roles.some(({ role }) => rolePermissions[role][permission])) return true;
+    const permissions = typeof permission === 'string' ? [permission] : permission;
+    if (req.tenant?.roles.some(({ role }) => permissions.some((p) => rolePermissions[role][p])))
+      return true;
     if (req.tenantWork) await req.tenantWork.finish(async () => forbidden());
     return forbidden();
   }

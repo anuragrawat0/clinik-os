@@ -18,7 +18,7 @@ import { PatientProfile } from '@/features/patients/profile';
 import { RegistrationForm } from '@/features/patients/registration';
 import { PatientSearch } from '@/features/patients/search';
 import { VerificationQueue } from '@/features/patients/verification-queue';
-import { displayError, permissionDeniedMessage, resourceData } from '@/lib/api-client/problems';
+import { displayError, problemMessage, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 
 type Policy = components['schemas']['PolicyDto'];
@@ -735,7 +735,7 @@ describe('mutation guards and error messages', () => {
     expect(await lastRequest().json()).toEqual({ reasonCode: 'patient_request' });
   });
 
-  it('saves a doctor profile once for a double submit', async () => {
+  it('saves the registration number once for an owner double submit', async () => {
     ui.roles = roles('org_owner');
     ui.records.set('doctors', {
       id: doctorId,
@@ -762,6 +762,7 @@ describe('mutation guards and error messages', () => {
     await lastMutation();
     expect(ui.fetch).toHaveBeenCalledTimes(1);
     expect(lastRequest().method).toBe('PATCH');
+    expect(await lastRequest().json()).toEqual({ registrationNumber: 'REG-02' });
   });
 
   it('shows the branch-inactive message on a patient edit', async () => {
@@ -794,7 +795,7 @@ describe('mutation guards and error messages', () => {
         return error;
       }
     })();
-    expect(displayError(denied)).toBe(permissionDeniedMessage);
+    expect(displayError(denied)).toBe(problemMessage({ code: 'FORBIDDEN' }));
     expect(displayError(missing)).toBe('Record not found.');
   });
 });
@@ -831,23 +832,26 @@ describe('doctor editing scope', () => {
     expect(url.searchParams.get('cursor')).toBeNull();
   });
 
-  it('treats a branch manager outside the doctor branches as read-only', () => {
+  it('treats a branch manager in or out of scope as read-only', () => {
     const access = doctorProfileAccess(
       [{ role: 'branch_manager', branchId: 'other-branch' }],
       'manager-user',
       { userId: doctorUser, isActive: true },
-      [branchId],
     );
-    expect(access).toEqual({ canEdit: false, canEditRegistration: false });
+    expect(access).toEqual({ canEditProfile: false, canEditRegistration: false });
+    expect(
+      doctorProfileAccess(roles('branch_manager'), 'manager-user', {
+        userId: doctorUser,
+        isActive: true,
+      }),
+    ).toEqual(access);
   });
 
   it('lets a doctor edit their own profile but not the registration number', () => {
-    const access = doctorProfileAccess(
-      roles('doctor'),
-      doctorUser,
-      { userId: doctorUser, isActive: true },
-      [],
-    );
-    expect(access).toEqual({ canEdit: true, canEditRegistration: false });
+    const access = doctorProfileAccess(roles('doctor'), doctorUser, {
+      userId: doctorUser,
+      isActive: true,
+    });
+    expect(access).toEqual({ canEditProfile: true, canEditRegistration: false });
   });
 });

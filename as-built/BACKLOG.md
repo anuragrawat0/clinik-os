@@ -2,8 +2,9 @@
 
 ## Backlog
 
-- Stabilize the role-order test in M2b.
-- Before adding 2c event handlers, add lint and test coverage that requires handlers to use `context.tx` for database work and pass it to `audit.record`. [Event bus](../apps/api/src/core/events/index.ts)
+- Add a lint rule that flags direct pool access in event handlers and requires `audit.record` calls to receive `context.tx`. The transaction regression test already checks both. [Event-handler test](../apps/api/test/http/m2b-availability.e2e.spec.ts)
+- The tenant member-role lookup and the doctor profile patch authorization lookup return internal role rows without `ORDER BY`. The callers use set or permission checks. [Member-role lookup](../apps/api/src/modules/tenancy/organization.service.ts#L121), [Doctor patch role lookup](../apps/api/src/modules/scheduling/doctor.service.ts#L193)
+- The branch-name lookup used to sort auth profile roles and the schedule inputs used by the slot engine return unordered SQL rows. The role sorter and slot engine order the corresponding API outputs. [Auth profile](../apps/api/src/modules/identity/auth-profile.service.ts), [Availability service](../apps/api/src/modules/scheduling/availability.service.ts)
 - Synchronize `doctors.display_name` when the linked user is renamed. The profile currently retains the name stored at creation after a user rename. [Doctor service](../apps/api/src/modules/scheduling/doctor.service.ts)
 
 - Add a patient invitation acceptance path in M6 for invitations with `role='patient'`. The staff acceptance path handles staff assignments. [Invitation service](../apps/api/src/modules/tenancy/invitation.service.ts)
@@ -11,7 +12,7 @@
 
 - Recheck `lockedUntil` after acquiring the user row lock during login. The current login checks lockout before password verification and rechecks the password hash and account status inside the transaction. [auth.service.ts:141](../apps/api/src/modules/identity/core/auth.service.ts#L141), [auth.service.ts:157](../apps/api/src/modules/identity/core/auth.service.ts#L157)
 - Add an emoji and astral-character regression for password length at the policy bounds. The policy counts code points. [password.service.ts:54](../apps/api/src/modules/identity/core/password.service.ts#L54)
-- Require `ownsResource` or an equivalent resource-level check on Own-scoped routes from M2. The helper currently has no production caller. [access.ts:33](../apps/api/src/core/access/access.ts#L33)
+- Require `ownsResource` or an equivalent resource-level check on newly implemented Own-scoped routes. Doctor profile and availability mutations already apply it. [ownsResource](../apps/api/src/core/access/access.ts#L33), [Availability service](../apps/api/src/modules/scheduling/availability.service.ts)
 - Keep patient-facing file access download-only when defining the M3 file surface. Patient upload stays out of that scope. [ARCHITECTURE §5 and §7](ARCHITECTURE.md#5-authorization-model-summary), [DEVELOPMENT_ROADMAP §M3](DEVELOPMENT_ROADMAP.md#m3--electronic-medical-records--synthea-seed-m--instruction-3)
 - Consider adding the database pool waiting count to health diagnostics. The current health DTO returns `status` and `database`. [health.controller.ts:8](../apps/api/src/core/health/health.controller.ts#L8), [database.module.ts:16](../apps/api/src/core/db/database.module.ts#L16)
 - Make verify-email denial auditing consistent. Invalid token attempts write a denial audit, while the rate-limit branch returns before that audit. [auth.service.ts:316](../apps/api/src/modules/identity/core/auth.service.ts#L316)

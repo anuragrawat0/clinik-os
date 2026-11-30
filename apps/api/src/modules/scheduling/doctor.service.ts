@@ -12,6 +12,7 @@ import { hasScope, isStaffRole, rolePermissions } from '@clinik/shared';
 import type { DoctorListInput, DoctorPatchInput } from './doctor.dto';
 
 const doctorScope = 'doctor.profile.manage';
+const registrationScope = 'doctor.registration.manage';
 const readScope = 'schedule.read';
 type RoleChanged = DomainEvents['staff.role_changed'];
 type RequestAudit = Omit<EventContext, 'tx' | 'actorUserId'>;
@@ -136,12 +137,12 @@ export class DoctorService implements OnModuleInit {
 
   async get(actor: TenantOperation, doctorId: string) {
     const profile = await this.find(actor, doctorId);
-    if (
-      !coversBranch(actor, readScope, null) &&
-      !(await this.inCoveredBranch(actor, profile.userId, readScope))
-    )
-      forbidden();
-    return profile;
+    const assigned = await this.assignedBranches(actor, profile.userId);
+    const branchIds = assigned.flatMap(({ branchId }) =>
+      branchId && coversBranch(actor, readScope, branchId) ? [branchId] : [],
+    );
+    if (!branchIds.length && !coversBranch(actor, readScope, null)) forbidden();
+    return { ...profile, branchIds };
   }
 
   private async find({ tx, orgId }: TenantOperation, doctorId: string) {
@@ -152,13 +153,9 @@ export class DoctorService implements OnModuleInit {
     return profile ?? notFound();
   }
 
-  private async inCoveredBranch(
-    actor: TenantOperation,
-    targetUserId: string,
-    permission: typeof readScope | typeof doctorScope,
-  ) {
+  private assignedBranches(actor: TenantOperation, targetUserId: string) {
     const { orgId, tx } = actor;
-    const assigned = await tx
+    return tx
       .select({ branchId: staffRoleAssignments.branchId })
       .from(staffRoleAssignments)
       .where(
@@ -167,8 +164,8 @@ export class DoctorService implements OnModuleInit {
           eq(staffRoleAssignments.userId, targetUserId),
           eq(staffRoleAssignments.role, 'doctor'),
         ),
-      );
-    return assigned.some(({ branchId }) => coversBranch(actor, permission, branchId));
+      )
+      .orderBy(staffRoleAssignments.branchId);
   }
 
   async patch(
@@ -201,26 +198,15 @@ export class DoctorService implements OnModuleInit {
       ),
     };
     const profile = await this.find(current, doctorId);
-    const canManage =
-      coversBranch(current, doctorScope, null) ||
-      (await this.inCoveredBranch(current, profile.userId, doctorScope));
-    if (!canManage) {
+    const { registrationNumber, ...profileChanges } = changes;
+    if (registrationNumber !== undefined && !coversBranch(current, registrationScope, null))
+      forbidden();
+    if (Object.keys(profileChanges).length) {
       const hasOwn = current.roles.some(({ role }) =>
         hasScope(rolePermissions[role][doctorScope], 'Own'),
       );
-      if (!hasOwn) forbidden();
-      const [actorProfile] = await tx
-        .select({ id: doctors.id })
-        .from(doctors)
-        .where(
-          and(
-            eq(doctors.organizationId, orgId),
-            eq(doctors.userId, userId),
-            eq(doctors.isActive, true),
-          ),
-        );
-      if (!ownsResource({ userId, doctorId: actorProfile?.id }, { doctorId })) forbidden();
-      if ('registrationNumber' in changes || 'displayName' in changes) forbidden();
+      const ownDoctorId = profile.isActive && profile.userId === userId ? profile.id : null;
+      if (!hasOwn || !ownsResource({ userId, doctorId: ownDoctorId }, { doctorId })) forbidden();
     }
     const [updated] = await tx
       .update(doctors)

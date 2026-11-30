@@ -10,6 +10,7 @@ import { runMigrations } from '../../src/core/db/migrate';
 import { SessionService } from '../../src/modules/identity/core';
 import {
   createM1MigrationFixture,
+  createM2aMigrationFixture,
   organizationA,
   organizationB,
   startDatabaseHarness,
@@ -43,8 +44,10 @@ async function context<T>(pool: Pool, orgId: string, check: (client: PoolClient)
 describe('M2a schema and privileges', () => {
   let harness: DatabaseHarness;
   let m1: Awaited<ReturnType<typeof createM1MigrationFixture>>;
+  let m2a: Awaited<ReturnType<typeof createM2aMigrationFixture>>;
   beforeAll(async () => {
     m1 = await createM1MigrationFixture();
+    m2a = await createM2aMigrationFixture();
     harness = await startDatabaseHarness(m1.directory);
     const { adminPool: db } = harness;
     await db.query(
@@ -73,7 +76,7 @@ describe('M2a schema and privileges', () => {
     try {
       await harness?.stop();
     } finally {
-      await m1?.dispose();
+      await Promise.all([m1?.dispose(), m2a?.dispose()]);
     }
   });
 
@@ -104,7 +107,7 @@ describe('M2a schema and privileges', () => {
     const baseline = await catalogue();
     expect(baseline.chain).toEqual(m1Chain);
     try {
-      await runMigrations(url, 'up');
+      await runMigrations(url, 'up', m2a.directory);
       expect((await catalogue()).chain).toEqual([...m1Chain, migration]);
       expect(
         await harness.adminPool
@@ -118,7 +121,7 @@ describe('M2a schema and privileges', () => {
           is_active: true,
         },
       ]);
-      await runMigrations(url, 'down');
+      await runMigrations(url, 'down', m2a.directory);
       expect(await catalogue()).toEqual(baseline);
       const {
         rows: [state],
@@ -139,7 +142,7 @@ describe('M2a schema and privileges', () => {
         update: false,
       });
     } finally {
-      await runMigrations(url, 'up');
+      await runMigrations(url, 'up', m2a.directory);
     }
     expect((await catalogue()).chain).toEqual([...m1Chain, migration]);
   });
@@ -222,7 +225,7 @@ describe('M2a schema and privileges', () => {
   });
 
   it('leaves the pg_trgm similarity threshold at its default after registry queries', async () => {
-    await runMigrations(harness.connectionString('clinic_migrator'), 'up');
+    await runMigrations(harness.connectionString('clinic_migrator'), 'up', m2a.directory);
     const target = randomUUID();
     const candidate = randomUUID();
     await harness.adminPool.query(

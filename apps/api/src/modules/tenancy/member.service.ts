@@ -8,9 +8,11 @@ import {
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { coversBranch, forbidden } from '../../core/access/access';
+import { orderStaffRoles } from '../../core/access/staff-role-order';
 import { AuditWriter } from '../../core/audit';
 import { CLOCK, type Clock } from '../../core/clock/clock';
 import {
+  branches,
   invitations,
   organizationMembers,
   sessions,
@@ -74,6 +76,7 @@ export class MemberService {
         fullName: users.fullName,
         role: staffRoleAssignments.role,
         branchId: staffRoleAssignments.branchId,
+        branchName: branches.name,
       })
       .from(organizationMembers)
       .innerJoin(users, eq(users.id, organizationMembers.userId))
@@ -84,21 +87,27 @@ export class MemberService {
           eq(staffRoleAssignments.userId, organizationMembers.userId),
         ),
       )
+      .leftJoin(
+        branches,
+        and(eq(branches.organizationId, orgId), eq(branches.id, staffRoleAssignments.branchId)),
+      )
       .where(
         and(
           eq(organizationMembers.organizationId, orgId),
           eq(organizationMembers.status, 'active'),
         ),
       )
-      .orderBy(users.fullName, users.id, staffRoleAssignments.role, staffRoleAssignments.branchId);
+      .orderBy(users.fullName, users.id);
     const members = new Map<
       string,
       Omit<MemberDto, 'roles' | 'canEditRoles' | 'canRemove'> & { roles: StaffAssignment[] }
     >();
     const orgWide = coversBranch(actor, 'member.list', null);
-    for (const { role, branchId, ...fields } of rows) {
+    const branchNames = new Map<string, string>();
+    for (const { role, branchId, branchName, ...fields } of rows) {
       const member = members.get(fields.userId) ?? { ...fields, roles: [] };
       if (role && isStaffRole(role)) member.roles.push({ role, branchId });
+      if (branchId && branchName !== null) branchNames.set(branchId, branchName);
       members.set(member.userId, member);
     }
     const canManage = actor.roles.some(({ role }) => rolePermissions[role]['member.manage']);
@@ -117,7 +126,7 @@ export class MemberService {
       return [
         {
           ...member,
-          roles,
+          roles: orderStaffRoles(roles, branchNames),
           canEditRoles,
           canRemove: canRemoveMember(actor, member.userId, member.roles),
         },

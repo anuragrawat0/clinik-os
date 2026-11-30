@@ -647,7 +647,7 @@ describe('grant and escalation negatives', () => {
     const savedRoles = (id: string) =>
       members.body.find(({ userId }: { userId: string }) => userId === id)?.roles;
     expect(savedRoles(owner.id)).toEqual([ownerRole]);
-    expect(savedRoles(otherAdmin.id)).toEqual([doctorA, adminRole]);
+    expect(savedRoles(otherAdmin.id)).toEqual([adminRole, doctorA]);
     expect(savedRoles(doctor.id)).toEqual([doctorA, receptionist]);
   }, 30_000);
 
@@ -724,7 +724,7 @@ describe('grant and escalation negatives', () => {
     const members = await call('get', `${orgPath}/members`, admin.cookie).expect(200);
     expect(
       members.body.find(({ userId }: { userId: string }) => userId === target.id),
-    ).toMatchObject({ roles: [doctorA, adminRole], canEditRoles: false });
+    ).toMatchObject({ roles: [adminRole, doctorA], canEditRoles: false });
     expect(await auditRowsForOrg()).toEqual([]);
   }, 30_000);
 
@@ -1377,6 +1377,7 @@ interface RouteFixture {
   actorId: string;
   patientId: string;
   doctorId: string;
+  exceptionId: string;
   registryPatientId: string;
   pendingVerificationId: string;
   pendingDuplicateId: string;
@@ -1387,6 +1388,7 @@ interface RouteFixture {
 type ResourceKey = Exclude<keyof RouteFixture, 'orgId' | 'memberRole'>;
 interface RouteCase {
   permission: Permission;
+  routePermissions?: readonly Permission[];
   status: number;
   branchScoped?: boolean;
   rankedTarget?: boolean;
@@ -1411,11 +1413,65 @@ const routeCases: Record<string, RouteCase> = {
     resourceKeys: ['doctorId'],
   },
   [`PATCH ${orgPrefix}/doctors/:doctorId`]: {
-    permission: 'doctor.profile.manage',
+    permission: 'doctor.registration.manage',
+    routePermissions: ['doctor.profile.manage', 'doctor.registration.manage'],
     status: 200,
     branchScoped: true,
     resourceKeys: ['doctorId'],
-    body: () => ({ bio: 'Updated profile' }),
+    body: () => ({ registrationNumber: 'D25-REG' }),
+  },
+  [`GET ${orgPrefix}/doctors/:doctorId/availability-rules`]: {
+    permission: 'schedule.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['doctorId', 'branchId'],
+    query: ({ branchId }) => ({ branchId, on: '2026-01-01' }),
+  },
+  [`PUT ${orgPrefix}/doctors/:doctorId/availability-rules`]: {
+    permission: 'doctor.schedule.manage',
+    status: 204,
+    branchScoped: true,
+    resourceKeys: ['doctorId', 'branchId'],
+    body: ({ branchId }) => ({
+      branchId,
+      effectiveFrom: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      rules: [],
+    }),
+  },
+  [`GET ${orgPrefix}/doctors/:doctorId/availability-exceptions`]: {
+    permission: 'schedule.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['doctorId'],
+  },
+  [`POST ${orgPrefix}/doctors/:doctorId/availability-exceptions`]: {
+    permission: 'doctor.schedule.manage',
+    status: 201,
+    branchScoped: true,
+    resourceKeys: ['doctorId', 'branchId'],
+    body: ({ branchId }) => ({
+      branchId,
+      kind: 'extra',
+      startsAt: '2026-01-01T09:00:00Z',
+      endsAt: '2026-01-01T10:00:00Z',
+    }),
+  },
+  [`DELETE ${orgPrefix}/doctors/:doctorId/availability-exceptions/:id`]: {
+    permission: 'doctor.schedule.manage',
+    status: 204,
+    branchScoped: true,
+    resourceKeys: ['doctorId', 'exceptionId'],
+  },
+  [`GET ${orgPrefix}/branches/:branchId/slots`]: {
+    permission: 'slots.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['branchId', 'doctorId'],
+    query: ({ doctorId }) => ({
+      doctorId,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+    }),
   },
   [`POST ${orgPrefix}/patients/search`]: { permission: 'patient.demographics', status: 200 },
   [`POST ${orgPrefix}/patients`]: {
@@ -1585,6 +1641,7 @@ async function makeRouteFixture(
   const target = await member({ orgId, roles: [fixtureAssignment(memberRole, branchId)] });
   const candidate = await member({ orgId, roles: [{ role: 'doctor', branchId }] });
   const doctorId = randomUUID();
+  const exceptionId = randomUUID();
   const registryPatientId = randomUUID();
   const pendingVerificationId = randomUUID();
   const pendingDuplicateId = randomUUID();
@@ -1594,6 +1651,11 @@ async function makeRouteFixture(
     `INSERT INTO doctors (id, organization_id, user_id, display_name)
      VALUES ($1, $2, $3, 'Fixture Doctor')`,
     [doctorId, orgId, candidate.id],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO availability_exceptions (id, organization_id, doctor_id, branch_id, kind, starts_at, ends_at, created_by)
+     VALUES ($1, $2, $3, $4, 'extra', '2026-01-01T09:00:00Z', '2026-01-01T10:00:00Z', $5)`,
+    [exceptionId, orgId, doctorId, branchId, candidate.id],
   );
   for (const id of [
     registryPatientId,
@@ -1636,6 +1698,7 @@ async function makeRouteFixture(
     actorId: candidate.id,
     patientId,
     doctorId,
+    exceptionId,
     registryPatientId,
     pendingVerificationId,
     pendingDuplicateId,
@@ -1651,6 +1714,7 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
     .replace(':orgId', fixture.orgId)
     .replace(':userId', fixture.memberId)
     .replace(':doctorId', fixture.doctorId)
+    .replace(':branchId', fixture.branchId)
     .replace(':policyId', fixture.policyId)
     .replace(
       ':patientId',
@@ -1668,7 +1732,9 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
         ? fixture.orgId
         : pattern.includes('/invitations/')
           ? fixture.invitationId
-          : fixture.branchId,
+          : pattern.endsWith('/availability-exceptions/:id')
+            ? fixture.exceptionId
+            : fixture.branchId,
     );
   const test = call(verb.toLowerCase() as Method, path, cookie);
   if (pattern.endsWith('/audit-logs'))
@@ -1729,7 +1795,7 @@ describe('D25 M1 authorization acceptance', () => {
         expect(metadata?.permission, key).toBeUndefined();
       } else {
         expect(metadata?.platformAdmin, key).toBe(false);
-        expect(metadata?.permission, key).toBe(scenario.permission);
+        expect(metadata?.permission, key).toEqual(scenario.routePermissions ?? scenario.permission);
       }
     }
   });
@@ -1760,7 +1826,13 @@ describe('D25 M1 authorization acceptance', () => {
             ? otherBranch
             : foreignBranch;
       const fixture = await makeRouteFixture(orgId, branchId);
-      for (const { key, scenario } of enumerateAccessRoutes()) {
+      // A successful transfer removes the owner's grant used by the registration scenario.
+      const routes = enumerateAccessRoutes();
+      const isTransfer = ({ key }: { key: string }) => key.endsWith('/ownership-transfer');
+      for (const { key, scenario } of [
+        ...routes.filter((route) => !isTransfer(route)),
+        ...routes.filter(isTransfer),
+      ]) {
         await assertRouteAccess(key, scenario, role, variant, user.cookie, fixture);
       }
     },
@@ -1839,7 +1911,10 @@ describe('D25 M1 authorization acceptance', () => {
   );
 
   it('returns 404 with a foreign organization or any foreign resource identifier', async () => {
-    const owner = await member({ orgId: organizationA, roles: [ownerRole] });
+    const owner = await member({
+      orgId: organizationA,
+      roles: [ownerRole, { role: 'receptionist', branchId: branchA }],
+    });
     const local = await makeRouteFixture(organizationA, branchA);
     const foreign = await makeRouteFixture(organizationB, foreignBranch);
     const tenantRoutes = enumerateAccessRoutes().filter(({ key }) => key.includes(orgPrefix));

@@ -1,4 +1,3 @@
-import { displayName } from '@clinik/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { z } from 'zod';
 import { pageLimit } from '../../core/pagination/cursor';
@@ -16,7 +15,6 @@ export type DoctorListInput = z.infer<typeof doctorListInput>;
 
 export const doctorPatchInput = z
   .strictObject({
-    displayName: displayName.refine((name) => name.length <= 200).optional(),
     specialty: z.string().trim().min(1).max(200).nullable().optional(),
     registrationNumber: z.string().trim().min(1).max(200).nullable().optional(),
     defaultSlotMinutes: z.number().int().min(5).max(240).optional(),
@@ -26,7 +24,6 @@ export const doctorPatchInput = z
 export type DoctorPatchInput = z.infer<typeof doctorPatchInput>;
 
 export class DoctorPatchDto {
-  @ApiPropertyOptional({ type: String, maxLength: 200 }) declare displayName?: string;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 }) declare specialty?:
     string | null;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 })
@@ -54,4 +51,9 @@ export class DoctorDto {
 export class DoctorPageDto {
   @ApiProperty({ type: [DoctorDto] }) declare items: DoctorDto[];
   @ApiProperty({ type: String, nullable: true }) declare nextCursor: string | null;
+}
+
+export class DoctorDetailDto extends DoctorDto {
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' } })
+  declare branchIds: string[];
 }
