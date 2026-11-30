@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, displayError, responseData } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
@@ -61,15 +64,15 @@ export function InvitationForm({ token }: { token: string }) {
   return (
     <>
       <h1 id="auth-title">Accept invitation</h1>
-      {preview.isPending && <p role="status">Loading invitation…</p>}
+      {preview.isPending && <LoadingSkeleton label="Loading invitation…" rows={2} />}
       {preview.isError && (
-        <p role="alert" className="auth-error">
+        <p role="alert" className="text-destructive">
           This invitation is unavailable.
         </p>
       )}
       {preview.data && (
         <>
-          <dl className="auth-details">
+          <dl className="rounded-lg bg-muted p-3 sm:grid-cols-2">
             <div>
               <dt>Organization</dt>
               <dd>{preview.data.organizationName}</dd>
@@ -89,47 +92,61 @@ export function InvitationForm({ token }: { token: string }) {
               <dd>{preview.data.email}</dd>
             </div>
           </dl>
-          <form key={mode} className="auth-form" method="post" onSubmit={submit} aria-busy={busy}>
+          <form
+            key={mode}
+            className="grid min-w-0 gap-4"
+            method="post"
+            onSubmit={submit}
+            aria-busy={busy}
+          >
             {mode === 'new' ? (
-              <label className="auth-field">
-                Full name
-                <input name="fullName" autoComplete="name" maxLength={200} required />
-              </label>
+              <FormField label="Full name">
+                {(props) => (
+                  <Input {...props} name="fullName" autoComplete="name" maxLength={200} required />
+                )}
+              </FormField>
             ) : (
-              <label className="auth-field">
-                Email
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="username"
-                  value={preview.data.email}
-                  readOnly
-                />
-              </label>
+              <FormField label="Email">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="email"
+                    name="email"
+                    autoComplete="username"
+                    value={preview.data.email}
+                    readOnly
+                  />
+                )}
+              </FormField>
             )}
-            <label className="auth-field">
-              {mode === 'new' ? 'New password' : 'Password'}
-              <input
-                type="password"
-                name="password"
-                autoComplete={mode === 'new' ? 'new-password' : 'current-password'}
-                required
-              />
-            </label>
-            {mode === 'new' && <p>Use a unique password with 12 to 128 characters.</p>}
+            <FormField
+              label={mode === 'new' ? 'New password' : 'Password'}
+              hint={mode === 'new' ? 'Use a unique password with 12 to 128 characters.' : undefined}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  type="password"
+                  name="password"
+                  autoComplete={mode === 'new' ? 'new-password' : 'current-password'}
+                  required
+                />
+              )}
+            </FormField>
             {accept.isError && (
-              <p role="alert" className="auth-error">
+              <p role="alert" className="text-destructive">
                 {displayError(accept.error)}
               </p>
             )}
-            <Button type="submit" disabled={!hydrated || busy}>
+            <Button className="min-h-11" type="submit" disabled={!hydrated || busy}>
               {mode === 'new' ? 'Create account and accept' : 'Sign in and accept'}
             </Button>
           </form>
-          <div className="auth-actions">
+          <div className="grid gap-2.5">
             <Button
               type="button"
               tone="quiet"
+              className="min-h-11"
               disabled={busy}
               onClick={() => {
                 setMode(mode === 'new' ? 'existing' : 'new');
@@ -142,6 +159,7 @@ export function InvitationForm({ token }: { token: string }) {
               <Button
                 type="button"
                 tone="quiet"
+                className="min-h-11"
                 disabled={!hydrated || busy}
                 onClick={() => void runSubmit(() => accept.mutateAsync(undefined))}
               >

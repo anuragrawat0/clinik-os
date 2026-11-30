@@ -2,23 +2,19 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useBranches } from './clinic-data';
 import { canManageBranch, hasPermission } from './permissions';
 import { useClinic } from './shell';
-import {
-  Confirm,
-  FormDialog,
-  Heading,
-  LoadError,
-  Notice,
-  Timezone,
-  Unavailable,
-  textField,
-} from './ui';
+import { Confirm, FormDialog, Heading, LoadError, Timezone, Unavailable, textField } from './ui';
 
 type Branch = components['schemas']['BranchDto'];
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'status'; branch: Branch };
@@ -58,55 +54,61 @@ function BranchList() {
           )
         }
       />
-      {branches.isPending && <Notice>Loading branches…</Notice>}
+      {branches.isPending && <LoadingSkeleton label="Loading branches…" />}
       {branches.isError && <LoadError error={branches.error} />}
-      {branches.data?.length === 0 && <p className="m1-empty">This clinic has no branches.</p>}
+      {branches.data?.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+          This clinic has no branches.
+        </p>
+      )}
       {branches.data && branches.data.length > 0 && (
-        <div className="m1-table-region">
-          <table className="m1-table" aria-label="Branches">
-            <thead>
-              <tr>
-                {['Code', 'Name', 'Time zone', 'Status', 'Actions'].map((label) => (
-                  <th scope="col" key={label}>
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {branches.data.map((branch) => (
-                <tr key={branch.id}>
-                  <td>{branch.code}</td>
-                  <td>{branch.name}</td>
-                  <td>{branch.timezone}</td>
-                  <td>{branch.status}</td>
-                  <td>
-                    <div className="m1-actions">
-                      {canManageBranch(roles, 'branch.update', branch.id) && (
-                        <Button
-                          type="button"
-                          tone="quiet"
-                          onClick={() => setDialog({ kind: 'edit', branch })}
-                        >
-                          Edit
-                        </Button>
-                      )}
-                      {canManageBranch(roles, 'branch.manage', branch.id) && (
-                        <Button
-                          type="button"
-                          tone="quiet"
-                          onClick={() => setDialog({ kind: 'status', branch })}
-                        >
-                          {branch.status === 'active' ? 'Deactivate' : 'Reactivate'}
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+        <Table aria-label="Branches">
+          <thead>
+            <TableRow>
+              {['Code', 'Name', 'Time zone', 'Status', 'Actions'].map((label) => (
+                <TableHead scope="col" key={label}>
+                  {label}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableRow>
+          </thead>
+          <tbody>
+            {branches.data.map((branch) => (
+              <TableRow key={branch.id}>
+                <TableCell>{branch.code}</TableCell>
+                <TableCell>{branch.name}</TableCell>
+                <TableCell>{branch.timezone}</TableCell>
+                <TableCell>
+                  <Badge tone={branch.status === 'active' ? 'positive' : 'neutral'}>
+                    {branch.status}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canManageBranch(roles, 'branch.update', branch.id) && (
+                      <Button
+                        type="button"
+                        tone="quiet"
+                        onClick={() => setDialog({ kind: 'edit', branch })}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                    {canManageBranch(roles, 'branch.manage', branch.id) && (
+                      <Button
+                        type="button"
+                        tone="quiet"
+                        onClick={() => setDialog({ kind: 'status', branch })}
+                      >
+                        {branch.status === 'active' ? 'Deactivate' : 'Reactivate'}
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       )}
       {(creating || editing) && (
         <FormDialog
@@ -133,20 +135,20 @@ function BranchList() {
             await refresh();
           }}
         >
-          <label className="m1-field">
+          <Label className="grid min-w-0 gap-1.5">
             Code
-            <input
+            <Input
               name="code"
               defaultValue={editing?.code}
               required
               pattern="[A-Z0-9\x2D]{2,16}"
               title="Use 2 to 16 uppercase letters, numbers or hyphens."
             />
-          </label>
-          <label className="m1-field">
+          </Label>
+          <Label className="grid min-w-0 gap-1.5">
             Name
-            <input name="name" defaultValue={editing?.name} required maxLength={200} />
-          </label>
+            <Input name="name" defaultValue={editing?.name} required maxLength={200} />
+          </Label>
           <Timezone initial={editing?.timezone} />
         </FormDialog>
       )}

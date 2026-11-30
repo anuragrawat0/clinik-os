@@ -3,7 +3,14 @@
 import { canGrant, isStaffRole, type RoleScope } from '@clinik/shared';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -80,10 +87,11 @@ function MemberWorkspace() {
           )
         }
       />
-      <div className="m1-tabs" role="group" aria-label="Member views">
+      <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Member views">
         <Button
           type="button"
           tone="quiet"
+          className="aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
           aria-pressed={tab === 'members'}
           onClick={() => setTab('members')}
         >
@@ -110,88 +118,88 @@ function MemberWorkspace() {
         <InvitationList branchNames={branchNames} />
       ) : (
         <>
-          {members.isPending && <Notice>Loading staff members…</Notice>}
+          {members.isPending && <LoadingSkeleton label="Loading staff members…" />}
           {members.isError && <LoadError error={members.error} />}
           {members.data?.length === 0 && (
-            <p className="m1-empty">There are no staff members in your view.</p>
+            <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+              There are no staff members in your view.
+            </p>
           )}
           {!!members.data?.length && (
-            <div className="m1-table-region">
-              <table className="m1-table" aria-label="Staff members">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Roles and branches</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.data.map((member) => {
-                    const isSelf = member.userId === user.id;
-                    const targetRoles = isSelf ? ownAssignments : member.roles;
-                    const canEdit =
-                      member.canEditRoles &&
-                      canEditRoles(roles, targetRoles, isSelf) &&
-                      (isSelf ||
-                        options.length > 0 ||
-                        targetRoles.some(({ role, branchId }) =>
-                          canGrant(roles, role, branchId ?? null),
-                        ));
-                    return (
-                      <tr key={member.userId}>
-                        <td>
-                          {member.fullName}
-                          {isSelf && ' (you)'}
-                        </td>
-                        <td>{member.email}</td>
-                        <td>
-                          {member.roles.length ? (
-                            <ul>
-                              {member.roles.map((assignment) => (
-                                <li key={assignmentKey(assignment)}>
-                                  {roleLabel[assignment.role]} ·{' '}
-                                  {scopeName(branchNames, assignment.branchId)}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            'No roles'
+            <Table aria-label="Staff members">
+              <thead>
+                <TableRow>
+                  <TableHead scope="col">Name</TableHead>
+                  <TableHead scope="col">Email</TableHead>
+                  <TableHead scope="col">Roles and branches</TableHead>
+                  <TableHead scope="col">Actions</TableHead>
+                </TableRow>
+              </thead>
+              <tbody>
+                {members.data.map((member) => {
+                  const isSelf = member.userId === user.id;
+                  const targetRoles = isSelf ? ownAssignments : member.roles;
+                  const canEdit =
+                    member.canEditRoles &&
+                    canEditRoles(roles, targetRoles, isSelf) &&
+                    (isSelf ||
+                      options.length > 0 ||
+                      targetRoles.some(({ role, branchId }) =>
+                        canGrant(roles, role, branchId ?? null),
+                      ));
+                  return (
+                    <TableRow key={member.userId}>
+                      <TableCell>
+                        {member.fullName}
+                        {isSelf && ' (you)'}
+                      </TableCell>
+                      <TableCell>{member.email}</TableCell>
+                      <TableCell>
+                        {member.roles.length ? (
+                          <ul className="m-0 list-none space-y-1 p-0">
+                            {member.roles.map((assignment) => (
+                              <li key={assignmentKey(assignment)}>
+                                {roleLabel[assignment.role]} ·{' '}
+                                {scopeName(branchNames, assignment.branchId)}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          'No roles'
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canEdit && (
+                            <Button
+                              type="button"
+                              tone="quiet"
+                              onClick={() =>
+                                setDialog({
+                                  kind: 'roles',
+                                  member: { ...member, roles: targetRoles },
+                                })
+                              }
+                            >
+                              Edit roles
+                            </Button>
                           )}
-                        </td>
-                        <td>
-                          <div className="m1-actions">
-                            {canEdit && (
-                              <Button
-                                type="button"
-                                tone="quiet"
-                                onClick={() =>
-                                  setDialog({
-                                    kind: 'roles',
-                                    member: { ...member, roles: targetRoles },
-                                  })
-                                }
-                              >
-                                Edit roles
-                              </Button>
-                            )}
-                            {member.canRemove && (
-                              <Button
-                                type="button"
-                                tone="quiet"
-                                onClick={() => setDialog({ kind: 'remove', member })}
-                              >
-                                Remove
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          {member.canRemove && (
+                            <Button
+                              type="button"
+                              tone="quiet"
+                              onClick={() => setDialog({ kind: 'remove', member })}
+                            >
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </tbody>
+            </Table>
           )}
         </>
       )}
@@ -285,13 +293,13 @@ function InviteDialog({
         await send(textField(data, 'email'), assignment);
       }}
     >
-      <label className="m1-field">
+      <Label className="grid min-w-0 gap-1.5">
         Email
-        <input name="email" type="email" required maxLength={254} />
-      </label>
-      <label className="m1-field">
+        <Input name="email" type="email" required maxLength={254} />
+      </Label>
+      <Label className="grid min-w-0 gap-1.5">
         Role
-        <select
+        <Select
           aria-label="Role"
           name="role"
           value={role}
@@ -306,12 +314,12 @@ function InviteDialog({
               {roleLabel[choice]}
             </option>
           ))}
-        </select>
-      </label>
+        </Select>
+      </Label>
       {selected.length > 0 && (
-        <label className="m1-field">
+        <Label className="grid min-w-0 gap-1.5">
           Branch
-          <select
+          <Select
             aria-label="Branch"
             name="branch"
             key={role}
@@ -326,8 +334,8 @@ function InviteDialog({
                 {scopeName(branchNames, branchId)}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Label>
       )}
     </FormDialog>
   );
@@ -375,11 +383,10 @@ function RoleEditor({
       onClose={onClose}
       action={() => save(assignments)}
     >
-      <div className="m1-checkboxes">
+      <div className="grid max-h-60 gap-2 overflow-auto p-1">
         {candidates.map(({ assignment, key, editable, checked }) => (
-          <label key={key}>
-            <input
-              type="checkbox"
+          <Label key={key} className="flex items-start gap-2.5">
+            <Checkbox
               name="assignment"
               value={key}
               checked={checked}
@@ -395,7 +402,7 @@ function RoleEditor({
               }}
             />
             {roleLabel[assignment.role]} · {scopeName(branchNames, assignment.branchId)}
-          </label>
+          </Label>
         ))}
       </div>
       {roleAssignmentHints(assignments).map((hint) => (
@@ -426,56 +433,60 @@ function InvitationList({ branchNames }: { branchNames: ReadonlyMap<string, stri
   const items = invitations.data?.pages.flatMap(({ items }) => items) ?? [];
   return (
     <>
-      <div className="m1-inline-form">
-        <label className="m1-field">
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3">
+        <Label className="grid min-w-0 gap-1.5">
           Invitation status
-          <select
+          <Select
             aria-label="Invitation status"
             value={status}
             onChange={(event) => setStatus(event.target.value === 'all' ? 'all' : 'pending')}
           >
             <option value="pending">Pending</option>
             <option value="all">All statuses</option>
-          </select>
-        </label>
+          </Select>
+        </Label>
       </div>
-      {invitations.isPending && <Notice>Loading invitations…</Notice>}
+      {invitations.isPending && <LoadingSkeleton label="Loading invitations…" />}
       {invitations.isError && !invitations.data && <LoadError error={invitations.error} />}
       {invitations.isSuccess && items.length === 0 && (
-        <p className="m1-empty">No invitations match this status.</p>
+        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+          No invitations match this status.
+        </p>
       )}
       {items.length > 0 && (
-        <div className="m1-table-region">
-          <table className="m1-table" aria-label="Invitations">
-            <thead>
-              <tr>
-                {['Email', 'Role', 'Branch', 'Status', 'Actions'].map((name) => (
-                  <th key={name} scope="col">
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.email}</td>
-                  <td>{roleLabel[item.role]}</td>
-                  <td>{scopeName(branchNames, item.branchId)}</td>
-                  <td>{item.status}</td>
-                  <td>
-                    {item.status === 'pending' &&
-                      canManageBranch(roles, 'member.manage', item.branchId) && (
-                        <Button type="button" tone="quiet" onClick={() => setRevoking(item)}>
-                          Revoke
-                        </Button>
-                      )}
-                  </td>
-                </tr>
+        <Table aria-label="Invitations">
+          <thead>
+            <TableRow>
+              {['Email', 'Role', 'Branch', 'Status', 'Actions'].map((name) => (
+                <TableHead key={name} scope="col">
+                  {name}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableRow>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell>{item.email}</TableCell>
+                <TableCell>{roleLabel[item.role]}</TableCell>
+                <TableCell>{scopeName(branchNames, item.branchId)}</TableCell>
+                <TableCell>
+                  <Badge tone={item.status === 'pending' ? 'positive' : 'neutral'}>
+                    {item.status}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  {item.status === 'pending' &&
+                    canManageBranch(roles, 'member.manage', item.branchId) && (
+                      <Button type="button" tone="quiet" onClick={() => setRevoking(item)}>
+                        Revoke
+                      </Button>
+                    )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       )}
       {invitations.hasNextPage && (
         <LoadMore

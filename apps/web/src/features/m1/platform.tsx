@@ -3,7 +3,13 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -26,9 +32,9 @@ function OwnerFields({ optional = false }: { optional?: boolean }) {
   const [email, setEmail] = useState('');
   return (
     <>
-      <label className="m1-field">
+      <Label className="grid min-w-0 gap-1.5">
         Owner email{optional ? ' (optional)' : ''}
-        <input
+        <Input
           type="email"
           name="ownerEmail"
           value={email}
@@ -36,11 +42,11 @@ function OwnerFields({ optional = false }: { optional?: boolean }) {
           maxLength={254}
           required={!optional}
         />
-      </label>
-      <label className="m1-field">
+      </Label>
+      <Label className="grid min-w-0 gap-1.5">
         Owner full name (optional)
-        <input name="ownerName" maxLength={200} disabled={!email.trim()} />
-      </label>
+        <Input name="ownerName" maxLength={200} disabled={!email.trim()} />
+      </Label>
     </>
   );
 }
@@ -75,7 +81,10 @@ export function PlatformOrganizations() {
       />
       {created && (
         <Notice alert={created.ownerInvitation?.emailDelivery === 'failed'}>
-          <Link className="m1-back" href={`${adminPath}/${created.id}`}>
+          <Link
+            className="font-semibold text-primary underline underline-offset-4"
+            href={`${adminPath}/${created.id}`}
+          >
             {created.name}
           </Link>{' '}
           was created.
@@ -83,32 +92,41 @@ export function PlatformOrganizations() {
             ' The owner invitation email could not be delivered. Open the organization to resend it.'}
         </Notice>
       )}
-      {list.isPending && <Notice>Loading organizations…</Notice>}
+      {list.isPending && <LoadingSkeleton label="Loading organizations…" />}
       {list.isError && !list.data && <LoadError error={list.error} />}
       {list.isSuccess && organizations.length === 0 && (
-        <p className="m1-empty">No organizations have been created.</p>
+        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+          No organizations have been created.
+        </p>
       )}
       {organizations.length > 0 && (
-        <div className="m1-table-region">
-          <table className="m1-table" aria-label="Organizations">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {organizations.map((org) => (
-                <tr key={org.id}>
-                  <td>
-                    <Link href={`${adminPath}/${org.id}`}>{org.name}</Link>
-                  </td>
-                  <td>{org.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table aria-label="Organizations">
+          <thead>
+            <TableRow>
+              <TableHead scope="col">Name</TableHead>
+              <TableHead scope="col">Status</TableHead>
+            </TableRow>
+          </thead>
+          <tbody>
+            {organizations.map((org) => (
+              <TableRow key={org.id}>
+                <TableCell>
+                  <Link
+                    className="font-semibold text-primary underline underline-offset-4"
+                    href={`${adminPath}/${org.id}`}
+                  >
+                    {org.name}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={org.status === 'suspended' ? 'negative' : 'positive'}>
+                    {org.status}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       )}
       {list.hasNextPage && (
         <LoadMore
@@ -140,19 +158,19 @@ export function PlatformOrganizations() {
             await cache.invalidateQueries({ queryKey: organizationsKey });
           }}
         >
-          <label className="m1-field">
+          <Label className="grid min-w-0 gap-1.5">
             Name
-            <input name="name" required maxLength={200} />
-          </label>
-          <label className="m1-field">
+            <Input name="name" required maxLength={200} />
+          </Label>
+          <Label className="grid min-w-0 gap-1.5">
             Slug
-            <input
+            <Input
               name="slug"
               required
               pattern="[a-z0-9][a-z0-9\x2D]{2,62}"
               title="Use 3 to 63 lowercase letters, numbers or hyphens."
             />
-          </label>
+          </Label>
           <Timezone />
           <OwnerFields optional />
         </FormDialog>
@@ -173,7 +191,7 @@ export function PlatformOrganization({ id }: { id: string }) {
       responseData(await apiClient.GET('/api/v1/admin/organizations/{id}', { params, signal })),
   });
   const close = () => setDialog(undefined);
-  if (query.isPending) return <Notice>Loading organization…</Notice>;
+  if (query.isPending) return <LoadingSkeleton label="Loading organization…" />;
   if (query.isError) return <LoadError error={query.error} />;
   const org = query.data;
   const suspended = org.status === 'suspended';
@@ -181,12 +199,12 @@ export function PlatformOrganization({ id }: { id: string }) {
 
   return (
     <>
-      <Link className="m1-back" href={adminPath}>
+      <Link className="font-semibold text-primary underline underline-offset-4" href={adminPath}>
         All organizations
       </Link>
       <Heading title={org.name} />
-      <section className="m1-panel" aria-label="Organization details">
-        <dl className="auth-details">
+      <Card className="mb-4 grid gap-4" aria-label="Organization details">
+        <dl className="m-0 grid gap-4 sm:grid-cols-3 [&_dd]:m-0 [&_dd]:font-medium [&_dt]:text-sm [&_dt]:text-muted-foreground">
           <div>
             <dt>Slug</dt>
             <dd>{org.slug}</dd>
@@ -197,11 +215,13 @@ export function PlatformOrganization({ id }: { id: string }) {
           </div>
           <div>
             <dt>Status</dt>
-            <dd>{org.status}</dd>
+            <dd>
+              <Badge tone={suspended ? 'negative' : 'positive'}>{org.status}</Badge>
+            </dd>
           </div>
         </dl>
-      </section>
-      <div className="m1-actions">
+      </Card>
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => setDialog('edit')}>
           Edit organization
         </Button>
@@ -237,10 +257,10 @@ export function PlatformOrganization({ id }: { id: string }) {
             await cache.invalidateQueries({ queryKey: organizationsKey });
           }}
         >
-          <label className="m1-field">
+          <Label className="grid min-w-0 gap-1.5">
             Name
-            <input name="name" defaultValue={org.name} required maxLength={200} />
-          </label>
+            <Input name="name" defaultValue={org.name} required maxLength={200} />
+          </Label>
           <Timezone initial={org.defaultTimezone} />
         </FormDialog>
       )}

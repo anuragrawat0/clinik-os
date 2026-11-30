@@ -4,7 +4,7 @@ export default function InvitePage() {
   return (
     <>
       <h1 id="auth-title">Accept invitation</h1>
-      <p role="alert" className="auth-error">
+      <p role="alert" className="text-destructive">
         This invitation is unavailable.
       </p>
       <Link href="/login">Back to sign in</Link>

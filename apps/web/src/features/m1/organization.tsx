@@ -4,7 +4,13 @@ import { isStaffRole } from '@clinik/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, responseData } from '@/lib/api-client/problems';
 import { clinicKey, clinicParams, useBranches, useMembers, useOrganization } from './clinic-data';
@@ -31,14 +37,16 @@ export function Dashboard() {
   return (
     <>
       <Heading title={membership.organizationName} />
-      <section className="m1-panel">
-        <h2>Your roles</h2>
+      <Card className="mb-4 grid gap-4">
+        <CardTitle>Your roles</CardTitle>
         {hasBranchAssignments && branches.isError && <LoadError error={branches.error} />}
-        {roles.length ? (
-          <ul>
+        {hasBranchAssignments && branches.isPending ? (
+          <LoadingSkeleton label="Loading assigned branches…" rows={1} />
+        ) : roles.length ? (
+          <ul className="m-0 grid list-none gap-2 p-0 text-sm">
             {roles.map(({ role, branchId }) => (
               <li key={`${role}:${branchId ?? ''}`}>
-                {isStaffRole(role) ? roleLabel[role] : role}
+                <Badge tone="positive">{isStaffRole(role) ? roleLabel[role] : role}</Badge>
                 {branchId !== null
                   ? ` · ${labels.get(branchId) ?? 'Assigned branch'}`
                   : ' · All branches'}
@@ -46,16 +54,18 @@ export function Dashboard() {
             ))}
           </ul>
         ) : (
-          <p className="m1-empty">You have no assigned staff roles.</p>
+          <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+            You have no assigned staff roles.
+          </p>
         )}
-      </section>
+      </Card>
       {links.length > 0 && (
-        <section className="m1-panel">
-          <h2>Quick links</h2>
-          <div className="m1-actions">
+        <Card className="mb-4 grid gap-4">
+          <CardTitle>Quick links</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
             {links.map(({ path, label }) => (
               <Link
-                className="m1-back"
+                className="font-semibold text-primary underline underline-offset-4"
                 key={path}
                 href={clinicPath(membership.organizationSlug) + path}
               >
@@ -63,7 +73,7 @@ export function Dashboard() {
               </Link>
             ))}
           </div>
-        </section>
+        </Card>
       )}
     </>
   );
@@ -104,24 +114,24 @@ function Settings() {
   return (
     <>
       <Heading title="Settings" />
-      {org.isPending && <Notice>Loading settings…</Notice>}
+      {org.isPending && <LoadingSkeleton label="Loading settings…" />}
       {org.isError && <LoadError error={org.error} />}
       {org.data && (
-        <section className="m1-panel">
-          <h2>Clinic details</h2>
+        <Card className="mb-4 grid gap-4">
+          <CardTitle>Clinic details</CardTitle>
           <form
-            className="m1-form"
+            className="grid max-w-xl gap-4"
             key={org.data.updatedAt}
             onSubmit={(event) => {
               event.preventDefault();
               void runSubmit(() => save.mutateAsync(new FormData(event.currentTarget)));
             }}
           >
-            <fieldset disabled={save.isPending}>
-              <label className="m1-field">
+            <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={save.isPending}>
+              <Label className="grid min-w-0 gap-1.5">
                 Name
-                <input name="name" defaultValue={org.data.name} required maxLength={200} />
-              </label>
+                <Input name="name" defaultValue={org.data.name} required maxLength={200} />
+              </Label>
               <Timezone initial={org.data.defaultTimezone} />
             </fieldset>
             {save.isError && <LoadError error={save.error} />}
@@ -132,25 +142,30 @@ function Settings() {
               </Button>
             </div>
           </form>
-        </section>
+        </Card>
       )}
       {transferred && <Notice>Ownership transferred.</Notice>}
       {canTransfer && (
-        <section className="m1-panel">
-          <h2>Ownership</h2>
+        <Card className="mb-4 grid gap-4">
+          <CardTitle>Ownership</CardTitle>
+          {members.isPending && <LoadingSkeleton label="Loading active members…" rows={1} />}
           {members.isError && <LoadError error={members.error} />}
           {members.isSuccess && !candidates.length && (
-            <p className="m1-empty">Invite another active member before transferring ownership.</p>
+            <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+              Invite another active member before transferring ownership.
+            </p>
           )}
-          <Button
-            type="button"
-            tone="quiet"
-            disabled={!candidates.length}
-            onClick={() => setTransfer(true)}
-          >
-            Transfer ownership
-          </Button>
-        </section>
+          <div>
+            <Button
+              type="button"
+              tone="quiet"
+              disabled={!candidates.length}
+              onClick={() => setTransfer(true)}
+            >
+              Transfer ownership
+            </Button>
+          </div>
+        </Card>
       )}
       {canTransfer && transfer && (
         <FormDialog
@@ -178,9 +193,9 @@ function Settings() {
           }}
         >
           <p>The selected member will become the clinic owner.</p>
-          <label className="m1-field">
+          <Label className="grid min-w-0 gap-1.5">
             New owner
-            <select aria-label="New owner" name="member" defaultValue="" required>
+            <Select aria-label="New owner" name="member" defaultValue="" required>
               <option value="" disabled>
                 Choose an active member
               </option>
@@ -189,12 +204,12 @@ function Settings() {
                   {fullName} ({email})
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="m1-field">
+            </Select>
+          </Label>
+          <Label className="grid min-w-0 gap-1.5">
             Current password
-            <input name="password" type="password" autoComplete="current-password" required />
-          </label>
+            <Input name="password" type="password" autoComplete="current-password" required />
+          </Label>
         </FormDialog>
       )}
     </>
