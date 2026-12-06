@@ -16,7 +16,9 @@ export interface AuthMailTransport {
   sendMail(message: SendMailOptions): Promise<unknown>;
 }
 
-export function createSmtpTransport(config: AuthMailConfig): AuthMailTransport {
+export function createSmtpTransport(
+  config: Pick<AuthMailConfig, 'SMTP_HOST' | 'SMTP_PORT'>,
+): AuthMailTransport {
   return createTransport({
     host: config.SMTP_HOST,
     port: config.SMTP_PORT,

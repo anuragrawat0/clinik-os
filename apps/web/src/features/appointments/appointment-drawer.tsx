@@ -19,6 +19,8 @@ import {
   type CancellationCode,
   type Doctor,
   type SimpleAction,
+  actionLabels,
+  actionNames,
   appointmentActions,
   displayDay,
   performAction,
@@ -29,12 +31,6 @@ import {
 } from './appointment-data';
 import { initialSlotSelection, SlotPicker, useSlotsForSelection } from './slot-picker';
 
-const actions: { label: string; value: SimpleAction }[] = [
-  { label: 'Confirm', value: 'confirm' },
-  { label: 'Check in', value: 'check-in' },
-  { label: 'Mark no-show', value: 'no-show' },
-  { label: 'Complete', value: 'complete' },
-];
 const cancellationOptions: Record<CancellationCode, string> = {
   patient_request: 'Patient request',
   clinic_request: 'Clinic request',
@@ -186,9 +182,9 @@ function ActionPanel({
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {actions
-          .filter(({ value }) => authorized[value])
-          .map(({ value, label }) => (
+        {actionNames
+          .filter((value) => authorized[value])
+          .map((value) => (
             <Button
               key={value}
               type="button"
@@ -199,7 +195,7 @@ function ActionPanel({
                 submit({ type: 'simple', action: value });
               }}
             >
-              {label}
+              {actionLabels[value]}
             </Button>
           ))}
         {authorized.reschedule && (
@@ -299,11 +295,13 @@ export function AppointmentDrawer({
   doctors,
   onClose,
   returnFocus,
+  readOnly = false,
 }: {
   id: string;
   doctors: Doctor[];
   onClose: () => void;
   returnFocus?: RefObject<HTMLElement | null>;
+  readOnly?: boolean;
 }) {
   const { membership, user } = useClinic();
   const orgId = membership.organizationId;
@@ -356,14 +354,16 @@ export function AppointmentDrawer({
                 <p className="whitespace-pre-wrap break-words">{appointment.reason}</p>
               )}
             </div>
-            <ActionPanel
-              appointment={appointment}
-              orgId={orgId}
-              own={doctors.some(
-                (doctor) => doctor.id === appointment.doctorId && doctor.userId === user.id,
-              )}
-              onClose={onClose}
-            />
+            {!readOnly && (
+              <ActionPanel
+                appointment={appointment}
+                orgId={orgId}
+                own={doctors.some(
+                  (doctor) => doctor.id === appointment.doctorId && doctor.userId === user.id,
+                )}
+                onClose={onClose}
+              />
+            )}
           </>
         )}
       </DialogContent>

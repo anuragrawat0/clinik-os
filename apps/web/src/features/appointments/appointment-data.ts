@@ -73,11 +73,12 @@ export function displayDay(date: string) {
 }
 
 type AppointmentQuery = { branchId?: string; patientId?: string; from: string; to: string };
-export function useAppointments(orgId: string, query?: AppointmentQuery) {
+export function useAppointments(orgId: string, query?: AppointmentQuery, poll = false) {
   return useQuery({
     queryKey: [...appointmentKey(orgId), 'list', query],
     enabled: !!query,
     gcTime: 0,
+    refetchInterval: poll ? 30_000 : false,
     queryFn: async ({ signal }) =>
       resourceData(
         await apiClient.GET(appointmentsPath, {
@@ -97,15 +98,18 @@ export function useAppointment(orgId: string, id: string) {
   });
 }
 
-export function useCalendarDoctors(orgId: string, branchId: string) {
+export function useCalendarDoctors(orgId: string, branchId: string, activeOnly = true) {
   return useInfiniteQuery({
-    queryKey: [...doctorsKey(orgId), 'calendar', branchId],
+    queryKey: [...doctorsKey(orgId), 'calendar', branchId, activeOnly],
     enabled: !!branchId,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
       resourceData(
         await apiClient.GET(doctorsPath, {
-          params: { path: { orgId }, query: { branchId, active: true, cursor: pageParam } },
+          params: {
+            path: { orgId },
+            query: { branchId, active: activeOnly ? true : undefined, cursor: pageParam },
+          },
           signal,
         }),
       ),
@@ -183,6 +187,14 @@ export const simpleActions = {
 } as const;
 
 export type SimpleAction = keyof typeof simpleActions;
+export const actionLabels: Record<SimpleAction, string> = {
+  confirm: 'Confirm',
+  'check-in': 'Check in',
+  'no-show': 'Mark no-show',
+  complete: 'Complete',
+};
+export const actionNames = Object.keys(actionLabels) as SimpleAction[];
+
 export function appointmentActions(
   appointment: Appointment,
   roles: readonly RoleScope[],

@@ -2,7 +2,7 @@
 
 ## Backlog
 
-- M2d owns notification delivery templates, the worker's reminder discovery and claim flow, its grants, and the end-to-end WF-2 reminder demo. M2c writes pending outbox records when booking and changing appointments. [D41](adr/D41-appointment-outbox.md)
+- Verify WF-2 on the owner's PR in the CI `compose-smoke` job. [WF-2](../apps/web/test/wf2-compose-smoke.spec.ts)
 - Run the owner browser checklist with two independent staff sessions against a local clinic. Chromium provides automated coverage with synthetic responses. [Browser tests](../apps/web/test/unit/ui-accessibility.spec.tsx)
 
 - Add a lint rule that flags direct pool access in event handlers and requires `audit.record` calls to receive `context.tx`. The transaction regression test already checks both. [Event-handler test](../apps/api/test/http/m2b-availability.e2e.spec.ts)

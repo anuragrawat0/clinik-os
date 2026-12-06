@@ -361,7 +361,7 @@ describe('M1 navigation regression', () => {
       label: 'doctor',
       assignments: roles('doctor'),
       platform: false,
-      menu: ['Dashboard', 'Patients', 'Doctors', 'Calendar'],
+      menu: ['Dashboard', 'Today', 'Patients', 'Doctors', 'Calendar'],
     },
     {
       label: 'receptionist',

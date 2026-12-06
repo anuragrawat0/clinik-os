@@ -142,8 +142,11 @@ async function acceptInvitation(role) {
   await page.getByLabel('Full name', { exact: true }).fill(person.name);
   await page.getByLabel('New password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account and accept' }).click();
-  await check(page).toHaveURL(`${web}/o/${slug}`);
-  await check(page.getByRole('heading', { name: 'WF1 Clinic' })).toBeVisible();
+  const usesToday = role === 'doctor' || role === 'receptionist';
+  await check(page).toHaveURL(`${web}/o/${slug}${usesToday ? '/today' : ''}`);
+  await check(
+    page.getByRole('heading', { name: usesToday ? 'Today' : 'WF1 Clinic' }),
+  ).toBeVisible();
   return page;
 }
 
@@ -329,7 +332,7 @@ async function workflow() {
   await loginPassword.fill(replacement);
   await check(receptionist.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
   await loginPassword.press('Enter');
-  await check(receptionist).toHaveURL(`${web}/o/${slug}`);
+  await check(receptionist).toHaveURL(`${web}/o/${slug}/today`);
 }
 
 async function saveFailureArtifacts() {

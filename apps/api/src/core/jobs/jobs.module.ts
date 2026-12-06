@@ -4,25 +4,29 @@ import { loadWorkerConfig } from '../config/config';
 import { DATABASE, DatabaseConnection, DatabaseModule } from '../db/database.module';
 import type { TenantTransaction } from '../db/transaction-context';
 import { logger } from '../logging/logger';
+import { errorClass, errorCode } from '../logging/startup-failure';
 import { runInTenant } from './run-in-tenant';
 
 const workerConfig = loadWorkerConfig();
 
 export class JobsService implements OnModuleInit, OnModuleDestroy {
-  private readonly boss = new PgBoss({
+  readonly boss = new PgBoss({
     connectionString: workerConfig.WORKER_DATABASE_URL,
     schema: 'pgboss',
     createSchema: false,
     instanceName: 'clinik-worker',
+    cronMonitorIntervalSeconds: 5,
+    cronWorkerIntervalSeconds: 1,
   });
 
   constructor(@Inject(DATABASE) private readonly database: DatabaseConnection) {
-    this.boss.on('error', (error: Error) => logger.error({ err: error }, 'pg-boss error'));
+    this.boss.on('error', (error: Error) =>
+      logger.error({ errorClass: errorClass(error), code: errorCode(error) }, 'pg-boss error'),
+    );
   }
 
   async onModuleInit(): Promise<void> {
     await this.boss.start();
-    logger.info('pg-boss worker process started');
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -52,6 +56,6 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       inject: [DATABASE],
     },
   ],
-  exports: [JobsService],
+  exports: [JobsService, DatabaseModule],
 })
 export class JobsModule {}

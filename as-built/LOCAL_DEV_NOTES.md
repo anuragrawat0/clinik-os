@@ -33,6 +33,7 @@ Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and
 
 ## Start and rebuild
 
+- After pulling, run the migrate step before `start:dev`. PostgreSQL error `42P01` means a missing migration in this startup path. With `MIGRATOR_DATABASE_URL` set to the local `clinic_migrator` connection, run `pnpm --filter @clinik/api build`, then `pnpm db:migrate`, then `pnpm --filter @clinik/api start:dev`.
 - Use `docker compose up --build -d` for local startup so service images reflect the checkout. The CI startup follows the same rebuild rule. [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md#start-the-stack), [ci.yml:69](../.github/workflows/ci.yml#L69)
 - Inside Compose, set `SMTP_HOST=mailpit`. The API container's loopback reaches the API container itself. Shell variables take precedence over `.env` for Compose interpolation. Clear a stale shell override before relying on the file. [docker-compose.yml:47](../docker-compose.yml#L47), [docker-compose.yml:82](../docker-compose.yml#L82), [.env.example:24](../.env.example#L24), [M1 audit:9](audits/2026-11-28-m1-audit.md#L9)
 - Before `pnpm build`, unset an inherited `NODE_ENV`. In PowerShell use `Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue`. The root build calls the API and Next build scripts. [package.json:10](../package.json#L10), [apps/web/package.json:10](../apps/web/package.json#L10)
