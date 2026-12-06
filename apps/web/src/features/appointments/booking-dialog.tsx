@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { useState, type RefObject } from 'react';
+import { useId, useState, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -90,6 +90,15 @@ export function BookingDialog({
   });
   const conflicts = seriesConflicts(save.error);
   const clock = clockFormatter(branch.timezone);
+  const submitHelp = useId();
+  let disabledReason: string | undefined;
+  if (save.isPending) disabledReason = 'Saving appointment';
+  else if (!patient) disabledReason = 'Select a patient';
+  else if (!doctorId) disabledReason = 'Select a doctor';
+  else if (!selection.startsAt) disabledReason = 'Select a time';
+  else if (repeat ? !seriesAllowed : !bookingAllowed)
+    disabledReason = 'Booking is unavailable for this doctor';
+  else if (!hydrated) disabledReason = 'Loading booking form';
   return (
     <Dialog
       open
@@ -240,19 +249,17 @@ export function BookingDialog({
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
-              disabled={
-                !hydrated ||
-                save.isPending ||
-                !patient ||
-                !selection.startsAt ||
-                (repeat ? !seriesAllowed : !bookingAllowed)
-              }
+              disabled={!!disabledReason}
+              aria-describedby={disabledReason ? submitHelp : undefined}
             >
               {repeat ? 'Book series' : 'Book appointment'}
             </Button>
+            <p id={submitHelp} role="status" className="text-sm text-muted-foreground">
+              {disabledReason}
+            </p>
             <Button type="button" tone="quiet" disabled={save.isPending} onClick={onClose}>
               Close
             </Button>

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { DateTime } from 'luxon';
 import { branches } from '../../core/db/schema/m1a';
 import { doctors, patients } from '../../core/db/schema/m2a';
@@ -35,24 +35,30 @@ class AppointmentOutbox implements OnModuleInit {
     });
     this.events.subscribe('appointment.cancelled', async (event, { tx }) => {
       await this.cancelReminder(event, tx, event.version);
-      await this.enqueue(event, tx, ['cancellation']);
+      if (!event.seriesCancellation || event.seriesCancellation.appointmentIds)
+        await this.enqueue(event, tx, ['cancellation'], event.seriesCancellation);
     });
   }
 
   private async cancelReminder(event: AppointmentEvent, tx: EventContext['tx'], version: number) {
     await tx
       .update(notifications)
-      .set({ status: 'cancelled' })
+      .set({ status: 'cancelled', sentAt: null })
       .where(
         and(
           eq(notifications.organizationId, event.orgId),
           eq(notifications.dedupeKey, reminderKey(event.appointmentId, version)),
-          eq(notifications.status, 'pending'),
+          inArray(notifications.status, ['pending', 'sending']),
         ),
       );
   }
 
-  private async enqueue(event: AppointmentEvent, tx: EventContext['tx'], notices: Notice[]) {
+  private async enqueue(
+    event: AppointmentEvent,
+    tx: EventContext['tx'],
+    notices: Notice[],
+    seriesCancellation?: DomainEvents['appointment.cancelled']['seriesCancellation'],
+  ) {
     const { orgId, appointmentId, version, now, series } = event;
     const [appointment] = await tx
       .select({
@@ -93,19 +99,35 @@ class AppointmentOutbox implements OnModuleInit {
     const reminderAt = new Date(appointment.startsAt.getTime() - 86_400_000);
     const rows: (typeof notifications.$inferInsert)[] = notices
       .filter((notice) => notice !== 'reminder_24h' || reminderAt > now)
-      .map((notice) => ({
-        organizationId: orgId,
-        recipientEmail,
-        template: `appointment.${notice}`,
-        payload,
-        relatedType: 'appointment',
-        relatedId: appointmentId,
-        dedupeKey:
-          notice === 'reminder_24h'
-            ? reminderKey(appointmentId, version)
-            : `${notice}:${appointmentId}:${version}`,
-        scheduledFor: notice === 'reminder_24h' ? reminderAt : now,
-      }));
+      .map((notice) =>
+        seriesCancellation
+          ? {
+              organizationId: orgId,
+              recipientEmail,
+              template: 'appointment.cancellation',
+              payload: {
+                seriesId: seriesCancellation.id,
+                appointmentIds: seriesCancellation.appointmentIds!,
+              },
+              relatedType: 'appointment_series',
+              relatedId: seriesCancellation.id,
+              dedupeKey: `series_cancellation:${seriesCancellation.id}`,
+              scheduledFor: now,
+            }
+          : {
+              organizationId: orgId,
+              recipientEmail,
+              template: `appointment.${notice}`,
+              payload,
+              relatedType: 'appointment',
+              relatedId: appointmentId,
+              dedupeKey:
+                notice === 'reminder_24h'
+                  ? reminderKey(appointmentId, version)
+                  : `${notice}:${appointmentId}:${version}`,
+              scheduledFor: notice === 'reminder_24h' ? reminderAt : now,
+            },
+      );
     if (series?.confirmationStarts) {
       rows.push({
         organizationId: orgId,

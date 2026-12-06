@@ -156,7 +156,7 @@ export const notifications = pgTable(
       .default('email'),
     template: text('template').notNull(),
     payload: jsonb('payload')
-      .$type<Record<string, string | { date: string; time: string }[]>>()
+      .$type<Record<string, string | string[] | { date: string; time: string }[]>>()
       .notNull()
       .default({}),
     relatedType: text('related_type'),

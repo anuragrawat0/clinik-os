@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { clinicLanding } from '@/features/m1/permissions';
 import { useMe, useLogout } from '@/features/m1/session';
 import { clinicPath } from '@/features/m1/shell';
 import { displayError, sessionEndedPath } from '@/lib/api-client/problems';
@@ -22,7 +23,8 @@ export function Account() {
       : data?.user.isPlatformAdmin
         ? '/admin/organizations'
         : data?.memberships.length === 1
-          ? clinicPath(data.memberships[0].organizationSlug)
+          ? clinicPath(data.memberships[0].organizationSlug) +
+            clinicLanding(data.memberships[0].roles)
           : null;
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function Account() {
               <li key={membership.organizationId}>
                 <Link
                   className="block rounded-md border border-border px-3 py-2 hover:bg-muted"
-                  href={clinicPath(membership.organizationSlug)}
+                  href={clinicPath(membership.organizationSlug) + clinicLanding(membership.roles)}
                 >
                   {membership.organizationName}
                 </Link>

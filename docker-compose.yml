@@ -114,6 +114,9 @@ services:
       NODE_ENV: development
       SERVICE_NAME: worker
       LOG_LEVEL: info
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@clinik.test}
       WORKER_DATABASE_URL: postgresql://clinic_worker:${CLINIC_WORKER_PASSWORD:?Set CLINIC_WORKER_PASSWORD in .env}@postgres:5432/${DB_NAME:-clinik_os}
     depends_on:
       migrate:

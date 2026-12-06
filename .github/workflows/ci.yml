@@ -159,6 +159,9 @@ jobs:
           node scripts/wf1-compose-smoke.mjs
           pnpm exec playwright test apps/web/test/auth-form-security.spec.ts apps/web/test/audit/security-headers.spec.ts --workers=1
 
+      - name: Run WF-2 scheduling and reminder smoke test
+        run: pnpm exec playwright test apps/web/test/wf2-compose-smoke.spec.ts --workers=1
+
       - name: Upload WF-1 failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -187,4 +190,4 @@ jobs:
 
       - name: Remove fresh-volume smoke stack
         if: always()
-        run: docker compose --env-file .env.example down -v
+        run: docker compose --env-file .env.example down -v --rmi local

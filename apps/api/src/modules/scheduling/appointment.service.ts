@@ -336,6 +336,7 @@ export class AppointmentService {
     meta: RequestMeta,
     now: Date,
     reasonCode?: CancellationCode,
+    seriesCancellation?: DomainEvents['appointment.cancelled']['seriesCancellation'],
   ) {
     const { tx, orgId, userId } = actor;
     const [row] = await tx
@@ -356,7 +357,7 @@ export class AppointmentService {
     if (to === 'cancelled')
       await this.events.emit(
         'appointment.cancelled',
-        { orgId, appointmentId: row.id, version: row.version, now },
+        { orgId, appointmentId: row.id, version: row.version, now, seriesCancellation },
         { ...meta, tx, actorUserId: userId },
       );
     return result(row);
@@ -561,8 +562,12 @@ export class AppointmentService {
           inArray(appointments.status, movableStatuses),
         ),
       );
-    for (const item of future)
-      await this.changeStatus(locked, item, 'cancelled', meta, now, reasonCode);
+    const appointmentIds = future.map(({ id }) => id);
+    for (const [index, item] of future.entries())
+      await this.changeStatus(locked, item, 'cancelled', meta, now, reasonCode, {
+        id,
+        appointmentIds: index === 0 ? appointmentIds : undefined,
+      });
     await tx
       .update(appointmentSeries)
       .set({ status: 'cancelled' })

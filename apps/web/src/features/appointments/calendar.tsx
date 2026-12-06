@@ -2,7 +2,7 @@
 
 import { canonicalTimeZone } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,13 +13,17 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clockFormatter, groupSlots } from '@/features/doctors/availability-time';
 import { useBranches } from '@/features/m1/clinic-data';
-import { canManageBranch, hasPermission } from '@/features/m1/permissions';
+import { canManageBranch, hasPermission, hasTodayRole } from '@/features/m1/permissions';
 import { useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
   type Appointment,
   type Doctor,
+  type SimpleAction,
+  actionLabels,
+  actionNames,
+  appointmentActions,
   branchDay,
   calendarRange,
   calendarToday,
@@ -126,10 +130,12 @@ function CalendarGrid({
 function TodayRow({
   item,
   timezone,
+  own,
   onOpen,
 }: {
   item: Appointment;
   timezone: string;
+  own: boolean;
   onOpen: (item: Appointment, element: HTMLElement) => void;
 }) {
   const { membership, roles } = useClinic();
@@ -137,11 +143,9 @@ function TodayRow({
   const run = useSingleFlightSubmit();
   const refresh = useRefreshAppointments(orgId);
   const hydrated = useHydrated();
-  const canCheckIn =
-    (item.status === 'scheduled' || item.status === 'confirmed') &&
-    canManageBranch(roles, 'appointment.check_in', item.branchId);
-  const checkIn = useMutation({
-    mutationFn: () => performAction(orgId, item.id, 'check-in'),
+  const allowed = appointmentActions(item, roles, own);
+  const change = useMutation({
+    mutationFn: (action: SimpleAction) => performAction(orgId, item.id, action),
     onSuccess: refresh,
   });
   return (
@@ -155,23 +159,70 @@ function TodayRow({
         >
           {item.patientName}
         </button>
-        <span>
-          {item.doctorName} · {statusLabel[item.status]}
-        </span>
+        <Badge>{statusLabel[item.status]}</Badge>
       </div>
-      {canCheckIn && (
-        <Button
-          type="button"
-          tone="quiet"
-          disabled={!hydrated || checkIn.isPending}
-          className="self-center"
-          onClick={() => void run(() => checkIn.mutateAsync())}
-        >
-          Check in
-        </Button>
-      )}
-      {checkIn.isError && <LoadError error={checkIn.error} />}
+      <div className="flex flex-wrap items-center gap-2">
+        {actionNames
+          .filter((action) => allowed[action])
+          .map((action) => (
+            <Button
+              key={action}
+              type="button"
+              tone="quiet"
+              disabled={!hydrated || change.isPending}
+              onClick={() => void run(() => change.mutateAsync(action))}
+            >
+              {actionLabels[action]}
+            </Button>
+          ))}
+      </div>
+      {change.isError && <LoadError error={change.error} />}
     </li>
+  );
+}
+
+function TodayAppointments({
+  items,
+  doctors,
+  date,
+  timezone,
+  onOpen,
+}: {
+  items: Appointment[];
+  doctors: Doctor[];
+  date: string;
+  timezone: string;
+  onOpen: (item: Appointment, element: HTMLElement) => void;
+}) {
+  const { user } = useClinic();
+  const mine = new Set(doctors.filter(({ userId }) => userId === user.id).map(({ id }) => id));
+  const groups = new Map<string, Appointment[]>();
+  for (const item of [...items].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
+    const group = groups.get(item.doctorId);
+    if (group) group.push(item);
+    else groups.set(item.doctorId, [item]);
+  }
+  return (
+    <Card aria-label="Today’s appointments">
+      <h2 className="font-semibold">{displayDay(date)}</h2>
+      {[...groups].map(([doctorId, group]) => (
+        <section key={doctorId} className="mt-4">
+          <h3 className="font-semibold">{group[0].doctorName}</h3>
+          <ul>
+            {group.map((item) => (
+              <TodayRow
+                key={item.id}
+                item={item}
+                timezone={timezone}
+                own={mine.has(doctorId)}
+                onOpen={onOpen}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {!groups.size && <p className="mt-3 text-sm text-muted-foreground">No appointments today.</p>}
+    </Card>
   );
 }
 
@@ -180,14 +231,31 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
   const orgId = membership.organizationId;
   const timezone = canonicalTimeZone(branch.timezone);
   const [date, setDate] = useState(() => calendarToday(timezone));
+  const [todayDate, setTodayDate] = useState(() => calendarToday(timezone));
   const [days, setDays] = useState(1);
   const [booking, setBooking] = useState(false);
   const [detail, setDetail] = useState<string>();
   const opener = useRef<HTMLElement>(null);
-  const viewDate = today ? calendarToday(timezone) : date;
+  useEffect(() => {
+    if (!today) return;
+    const updateDate = () => {
+      if (document.visibilityState === 'visible') setTodayDate(calendarToday(timezone));
+    };
+    const timer = window.setInterval(updateDate, 30_000);
+    document.addEventListener('visibilitychange', updateDate);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', updateDate);
+    };
+  }, [today, timezone]);
+  const viewDate = today ? todayDate : date;
   const range = calendarRange(viewDate, timezone, days);
-  const list = useAppointments(orgId, range && { branchId: branch.id, ...range });
-  const doctorQuery = useCalendarDoctors(orgId, branch.id);
+  const list = useAppointments(orgId, range && { branchId: branch.id, ...range }, today);
+  const doctorQuery = useCalendarDoctors(orgId, branch.id, !today);
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = doctorQuery;
+  useEffect(() => {
+    if (today && hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, today]);
   const doctors = doctorQuery.data?.pages.flatMap(({ items }) => items) ?? [];
   const bookable = doctors.filter((doctor) =>
     mayAct(roles, 'appointment.manage', branch.id, doctor.userId === user.id),
@@ -265,18 +333,13 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
       )}
       {list.data &&
         (today ? (
-          <Card aria-label="Today’s appointments">
-            <h2 className="font-semibold">{displayDay(viewDate)}</h2>
-            {list.data.length ? (
-              <ul>
-                {list.data.map((item) => (
-                  <TodayRow key={item.id} item={item} timezone={timezone} onOpen={open} />
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">No appointments today.</p>
-            )}
-          </Card>
+          <TodayAppointments
+            items={list.data}
+            doctors={doctors}
+            date={viewDate}
+            timezone={timezone}
+            onOpen={open}
+          />
         ) : (
           <CalendarGrid
             doctors={doctors}
@@ -307,6 +370,7 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
         <AppointmentDrawer
           id={detail}
           doctors={doctors}
+          readOnly={today}
           onClose={() => setDetail(undefined)}
           returnFocus={opener}
         />
@@ -321,11 +385,7 @@ function Schedule({ today }: { today: boolean }) {
   const [selected, select] = useState<string>();
   const options =
     branches.data?.filter(
-      ({ id, status }) =>
-        status === 'active' &&
-        (today
-          ? roles.some(({ role, branchId }) => role === 'receptionist' && id === branchId)
-          : canManageBranch(roles, 'appointment.read', id)),
+      ({ id, status }) => status === 'active' && canManageBranch(roles, 'appointment.read', id),
     ) ?? [];
   const branch = options.find(({ id }) => id === selected) ?? options[0];
   return (
@@ -374,9 +434,5 @@ export function Calendar() {
 
 export function Today() {
   const { roles, user } = useClinic();
-  return user.isPlatformAdmin || !roles.some(({ role }) => role === 'receptionist') ? (
-    <Unavailable />
-  ) : (
-    <Schedule today />
-  );
+  return user.isPlatformAdmin || !hasTodayRole(roles) ? <Unavailable /> : <Schedule today />;
 }

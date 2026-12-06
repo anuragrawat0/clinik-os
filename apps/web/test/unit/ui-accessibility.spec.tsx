@@ -87,7 +87,7 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     await page.addScriptTag({ content: bundle });
   }
 
-  async function account(role = 'org_owner', status = 200) {
+  async function account(role = 'org_owner', status = 200, additionalRoles: string[] = []) {
     await page.route('**/api/v1/auth/me', (route) =>
       route.fulfill({
         status,
@@ -98,7 +98,10 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
               organizationId: 'test-org',
               organizationSlug: 'test-clinic',
               organizationName: 'Test Clinic',
-              roles: [{ role, branchId: role === 'org_owner' ? null : 'branch-1' }],
+              roles: [role, ...additionalRoles].map((role) => ({
+                role,
+                branchId: role === 'org_owner' ? null : 'branch-1',
+              })),
             },
           ],
         },
@@ -318,8 +321,85 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
       button.click();
       button.click();
     });
-    await expect(page.getByText('Fixture Doctor · Checked in')).toBeVisible();
+    await expect(page.getByText('Checked in', { exact: true })).toBeVisible();
     expect(calls).toBe(1);
+  });
+
+  it.each([
+    ['receptionist', '/today'],
+    ['doctor', '/today'],
+    ['org_owner', ''],
+    ['org_admin', ''],
+    ['branch_manager', ''],
+  ])('takes %s to the expected workspace after login', async (role, suffix) => {
+    await account(role);
+    await mount('/app');
+    await expect(page).toHaveURL(`${origin}${clinic}${suffix}`);
+  });
+
+  it('takes a doctor who is also an organization owner to Dashboard', async () => {
+    await account('doctor', 200, ['org_owner']);
+    await mount('/app');
+    await expect(page).toHaveURL(`${origin}${clinic}`);
+  });
+
+  it('gives the assigned doctor Today actions and keeps colleague appointments read-only', async () => {
+    const detail = await mockSchedule('doctor');
+    await page.route(`**${api}/doctors?*`, (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            { id: detail.doctorId, userId: 'user-1', displayName: detail.doctorName },
+            { id: 'colleague', userId: 'another-user', displayName: 'Colleague Doctor' },
+          ],
+          nextCursor: null,
+        },
+      }),
+    );
+    let completed = false;
+    await page.route(`**${api}/appointments?*`, (route) =>
+      route.fulfill({
+        json: [
+          { ...detail, status: completed ? 'completed' : 'checked_in' },
+          {
+            ...detail,
+            id: 'other-appointment',
+            doctorId: 'colleague',
+            doctorName: 'Colleague Doctor',
+            status: 'scheduled',
+          },
+          { ...detail, id: 'another-own-appointment', status: 'scheduled' },
+        ],
+      }),
+    );
+    await page.route(`**${api}/appointments/${detail.id}/complete`, (route) => {
+      completed = true;
+      return route.fulfill({ json: { id: detail.id, status: 'completed', version: 1 } });
+    });
+    await mount(`${clinic}/today`);
+    await expect(page.getByRole('heading', { name: 'Colleague Doctor' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Check in', exact: true })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Complete', exact: true }).click();
+    await expect(page.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Complete', exact: true })).toHaveCount(0);
+  });
+
+  it('announces why booking is disabled next to its submit button', async () => {
+    await mockSchedule();
+    await mount(`${clinic}/calendar`);
+    await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Book appointment' });
+    const submit = dialog.getByRole('button', { name: 'Book appointment', exact: true });
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveAccessibleDescription('Select a patient');
+    await expect(dialog.getByRole('status').filter({ hasText: 'Select a patient' })).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Name or MRN' }).fill('Orchid');
+    await dialog.getByRole('button', { name: 'Search', exact: true }).click();
+    await dialog.getByRole('button', { name: `Select ${patient.mrn}` }).click();
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveAccessibleDescription('Select a time');
+    await expect(dialog.getByRole('status').filter({ hasText: 'Select a time' })).toBeVisible();
   });
 
   it('F9: reschedules with If-Match from the current appointment detail', async () => {

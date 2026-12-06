@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { Account } from '@/components/auth/account';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -97,8 +98,9 @@ queryClient.getQueryCache().subscribe(() => {
   );
 });
 
+const path = window.location.pathname;
 createRoot(root).render(
   <QueryClientProvider client={queryClient}>
-    {window.location.pathname === '/' ? <Fixture /> : <RegistryFixture />}
+    {path === '/' ? <Fixture /> : path === '/app' ? <Account /> : <RegistryFixture />}
   </QueryClientProvider>,
 );

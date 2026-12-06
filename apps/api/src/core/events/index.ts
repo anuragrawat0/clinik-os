@@ -25,7 +25,9 @@ export interface DomainEvents {
     series?: { id: string; confirmationStarts?: readonly Date[] };
   };
   'appointment.rescheduled': AppointmentEvent & { previousVersion: number };
-  'appointment.cancelled': AppointmentEvent;
+  'appointment.cancelled': AppointmentEvent & {
+    seriesCancellation?: { id: string; appointmentIds?: string[] };
+  };
 }
 
 export interface EventContext {

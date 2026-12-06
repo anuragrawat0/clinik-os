@@ -52,4 +52,106 @@ The M1 snapshot covers `8142e4545835f62728ea334aff0e31bed5e6bdc4`. On 2026-11-29
 - **Verified** in Chromium for the current `If-Match` version, the inline past-start error, and Today using Kolkata's date while the browser remains on the previous UTC date. All nine Opus probes passed with the authorized R5 and R7 updates. [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx) · [Opus probes](../apps/api/test/http/m2c-review.e2e.spec.ts)
 - **Verified** in both full `pnpm test` runs, each with 627 API tests across 46 files and 104 web tests across 10 files. Lint, formatting, typecheck, dependency boundaries, and build passed. The second OpenAPI and client generation matched the first byte-for-byte.
 
+### M2d · Reminder worker and Today
+
+- **Verified** for migration `0008_m2d_notification_worker` up/down/up, W1 worker isolation and grants, W2 tenant mismatch auditing, and W4 concurrent claims. Ten PostgreSQL tests passed, covering registered pg-boss cron dispatch, branch-local email rendering, ID-only delivery jobs, stale claims, three-attempt retry, rescheduling, and one cancellation email per series. [Migration](../apps/api/migrations/0008_m2d_notification_worker.up.sql) · [Integration tests](../apps/api/test/db/m2d-notifications.int.spec.ts)
+- **Verified** in Chromium for staff landing routes, Today action scope and refresh after check-in and completion, and the accessible disabled booking descriptions. The web suite passed 111 tests across 10 files. [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx)
+- **Verified** for API regression coverage across two runs. The full run passed 635 of 637 API tests. The two failures came from the 0007 suite loaded before its fixture was pinned. Both passed on the pinned rerun.
+- **Verified** for lint, formatting, typecheck, dependency boundaries, the production build, clean OpenAPI and client regeneration, and `git diff --check`.
+- **Implemented-unverified** for WF-2 until the owner's PR passes `compose-smoke`. CI exercises receptionist registration, six weekly bookings including conflict rejection, rescheduling, check-in, doctor completion from Today, and the series confirmation in Mailpit. [Workflow](../.github/workflows/ci.yml#L162) · [Playwright](../apps/web/test/wf2-compose-smoke.spec.ts)
+
+#### Spot-reverts
+
+- W4 without `SKIP LOCKED` exited 1 with `canceling statement due to statement timeout`. Original and restored SHA-256 `8636dd78e93c5994263c20d9a20a19ea2d732fa2f5d7be8357425c6a41a8600e`. Mutated SHA-256 `00b523e13d98b76f83dbdddaebfd9954b0b094e16110cfbf598fb40cad456b51f`. [Claim query](../apps/api/src/modules/notifications/notification-worker.ts#L50)
+- W2 with the missing-entity branch bypassed exited 1 because the two expected audit rows were absent. Original and restored SHA-256 `cb64b1f593e9e92df81936bad24c1a4c5a839e3133cf0a7d7a9fdb62513b0add`. Mutated SHA-256 `2fe7eda72ca110973633cdaf2c9bae77dc442b44d7ccd15705b4cb92ac671627`. [Tenant check](../apps/api/src/modules/notifications/notification-delivery.ts)
+
+#### Existing test changes
+
+- The M2c schema test used the full migration directory for up/down/up. It now uses a fixture pinned through 0007 so it can still compare the 0006 and 0007 catalogs and grants after adding 0008. The shared harness builds that fixture from the existing migration prefixes. [m2c.int.spec.ts:50](../apps/api/test/db/m2c.int.spec.ts#L50) · [harness.ts:38](../apps/api/test/db/harness.ts#L38)
+- The near-term booking's exact expected template list gained `appointment.reminder_24h` after `appointment.confirmation`. [m2c-appointments.e2e.spec.ts:537](../apps/api/test/http/m2c-appointments.e2e.spec.ts#L537)
+- The doctor's exact navigation expectation gained `Today` after `Dashboard`. [m2a-review.spec.tsx:364](../apps/web/test/unit/m2a-review.spec.tsx#L364)
+- The Today check-in assertion now looks for the exact `Checked in` badge. It previously queried `Fixture Doctor · Checked in` as combined text. [ui-accessibility.spec.tsx:321](../apps/web/test/unit/ui-accessibility.spec.tsx#L321)
+- The Chromium fixture previously mounted the workspace for all non-root paths. It now mounts `Account` for `/app` to let the new landing tests run. [ui-accessibility-fixture.tsx:104](../apps/web/test/unit/ui-accessibility-fixture.tsx#L104)
+- WF-1 previously expected the clinic root URL and `WF1 Clinic` heading for every invitation. Doctor and receptionist now expect `/today` and the `Today` heading. The receptionist's post-reset login also expects `/today`. Both use the original matchers. [Invitation assertions](../scripts/wf1-compose-smoke.mjs#L145) · [Reset assertion](../scripts/wf1-compose-smoke.mjs#L335)
+
+#### Owner browser checks
+
+1. Sign in as receptionist, doctor, and owner in separate sessions. Verify landing routes, including the Dashboard for an owner or admin who also has a scheduling role.
+2. Switch branches on Today. Verify branch-local dates, doctor groups, chronological rows, and status badges.
+3. Confirm and check in as receptionist, mark an eligible appointment no-show, then complete a checked-in appointment as the assigned doctor. Verify immediate refresh and the absence of actions on another doctor's appointments.
+4. Leave Today visible in one session while changing an appointment in another. Verify that the first session refreshes within one poll interval.
+5. Open booking with a screen reader. Verify that selecting a patient changes the submit description from `Select a patient` to `Select a time`.
+6. Review the owner's PR `compose-smoke` result for the six-occurrence series, conflict list, and Mailpit delivery.
+
+#### Files changed
+
+- Worker wiring and SMTP settings. [worker.module.ts](../apps/api/src/worker.module.ts) · [jobs.module.ts](../apps/api/src/core/jobs/jobs.module.ts) · [config.ts](../apps/api/src/core/config/config.ts) · [auth-mailer.ts](../apps/api/src/modules/notifications/auth-mailer.ts) · [docker-compose.yml](../docker-compose.yml)
+- Claims, delivery, and rendering. [notification-worker.ts](../apps/api/src/modules/notifications/notification-worker.ts) · [notification-delivery.ts](../apps/api/src/modules/notifications/notification-delivery.ts) · [appointment-mail.ts](../apps/api/src/modules/notifications/appointment-mail.ts)
+- Grants and appointment lifecycle. [Migration up](../apps/api/migrations/0008_m2d_notification_worker.up.sql) · [Migration down](../apps/api/migrations/0008_m2d_notification_worker.down.sql) · [m2c.ts](../apps/api/src/core/db/schema/m2c.ts) · [Events](../apps/api/src/core/events/index.ts) · [appointment.service.ts](../apps/api/src/modules/scheduling/appointment.service.ts) · [appointment-outbox.ts](../apps/api/src/modules/notifications/appointment-outbox.ts)
+- Landing routes and appointments. [account.tsx](../apps/web/src/components/auth/account.tsx) · [permissions.ts](../apps/web/src/features/m1/permissions.ts) · [calendar.tsx](../apps/web/src/features/appointments/calendar.tsx) · [appointment-data.ts](../apps/web/src/features/appointments/appointment-data.ts) · [appointment-drawer.tsx](../apps/web/src/features/appointments/appointment-drawer.tsx) · [booking-dialog.tsx](../apps/web/src/features/appointments/booking-dialog.tsx)
+- Verification. [M2d integration suite](../apps/api/test/db/m2d-notifications.int.spec.ts) · [M2c migration test](../apps/api/test/db/m2c.int.spec.ts) · [Database harness](../apps/api/test/db/harness.ts) · [M2c HTTP tests](../apps/api/test/http/m2c-appointments.e2e.spec.ts) · [Navigation tests](../apps/web/test/unit/m2a-review.spec.tsx) · [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx) · [Chromium fixture](../apps/web/test/unit/ui-accessibility-fixture.tsx) · [WF-1](../scripts/wf1-compose-smoke.mjs) · [WF-2](../apps/web/test/wf2-compose-smoke.spec.ts) · [TypeScript config](../apps/web/tsconfig.json) · [CI](../.github/workflows/ci.yml)
+- M2d notes. [AS_BUILT.md](AS_BUILT.md) · [BACKLOG.md](BACKLOG.md) · [LOCAL_DEV_NOTES.md](LOCAL_DEV_NOTES.md) · [STATUS.md](STATUS.md)
+
+### M2d · Opus review fixes
+
+- **Verified** for the R6 attempt cap. Each expired lease consumes one attempt. After three audited attempts, discovery retires the stale notification in its tenant with `NOTIFICATION_LEASE_EXPIRED` and leaves subsequent cycles idle. [R6](../apps/api/test/http/m2d-review.e2e.spec.ts#L266)
+- **Verified** for the web suite. All 112 tests passed, including the doctor and owner Dashboard landing and the receptionist-only Today landing. [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx#L328)
+- **Verified** for lint, formatting, typecheck, dependency boundaries, build, and `git diff --check`. OpenAPI and client regeneration produced no diff.
+- **Partial** for `pnpm test`. The API passed 638 of 644 tests across 48 files, including R6 and the registered cron dispatch test. The six failures were the protected R1–R5 and R7 probes, which depend on an immediate near-term reminder. R1 also expects zero attempts after a stale reclaim. The API failures stopped the root command before web tests, and the separate full web run passed. [Opus probes](../apps/api/test/http/m2d-review.e2e.spec.ts#L155)
+- **Implemented-unverified** for live WF-2. Playwright discovers one case. Its doctor completes from Today, its Mailpit check reads the series confirmation, and failures retain their original cause. The fixture chooses a branch time zone that keeps both slots on the current local date. [WF-2](../apps/web/test/wf2-compose-smoke.spec.ts)
+
+#### R6 spot-revert
+
+- Removing the discovery filter exited 1 at the exhausted pending row assertion. R6 expected zero claims and received one. Original and restored SHA-256 `71e8678940925b6a93654f82a58b5e1332f0ed8f8ea83c64f6611e1b6ef32420`. Mutated SHA-256 `b20c067a02954a1beb993a5b3102614e8dc3940f7ade2f5ce1ac675c101fa845`. [Filter](../apps/api/src/modules/notifications/notification-worker.ts#L60) · [Assertion](../apps/api/test/http/m2d-review.e2e.spec.ts#L288)
+
+#### Test changes
+
+- R6 changed at line 266. The rest of Opus's file matched its original bytes. [R6](../apps/api/test/http/m2d-review.e2e.spec.ts#L266)
+- The M2c near-term booking assertion previously expected confirmation and reminder. Its original exact assertion now expects confirmation alone. [M2c test](../apps/api/test/http/m2c-appointments.e2e.spec.ts#L537)
+- The M2d stale lease test now checks that a successful reclaim records one attempt. The reschedule test previously used immediate reminder times. Its earlier clock now exercises future reminders and preserves the replacement and series cancellation checks. [Stale lease](../apps/api/test/db/m2d-notifications.int.spec.ts#L294) · [Reschedule](../apps/api/test/db/m2d-notifications.int.spec.ts#L334)
+- The Chromium account fixture previously accepted a single role. It now accepts additional roles for the new doctor and owner Dashboard test. The existing receptionist-only Today case still runs. [Account fixture](../apps/web/test/unit/ui-accessibility.spec.tsx#L90) · [Landing tests](../apps/web/test/unit/ui-accessibility.spec.tsx#L328)
+- WF-2 previously checked a reminder alongside the series confirmation, completed from Calendar, and replaced the caught failure. It now checks the series confirmation, completes using the Today row, and rethrows with `cause`. [WF-2](../apps/web/test/wf2-compose-smoke.spec.ts#L339)
+
+```diff
+@@ apps/api/test/http/m2d-review.e2e.spec.ts:266 @@
+-  it('R6 FINDING: an unrenderable row is reclaimed every lease forever with no attempt cap', async () => {
++  it('R6 an unrenderable row fails after three attempts and exhausted rows stay out of discovery', async () => {
+     const id = await seedRaw('appointment.unknown_template');
+     const { adminPool } = http.harness;
+-    for (let cycle = 1; cycle <= 4; cycle++) {
+-      expect(await workers[0].discover()).toBe(1);
+-      await drain();
+-      await adminPool.query(`UPDATE notifications SET sent_at = now() - interval '6 minutes'`);
++    expect(await workers[0].discover()).toBe(1);
++    for (let cycle = 1; cycle <= 3; cycle++) {
++      expect(await drain()).toBe(1);
++      await adminPool.query(
++        `UPDATE notifications SET sent_at = now() - interval '6 minutes' WHERE id = $1`,
++        [id],
++      );
++      expect(await workers[0].discover()).toBe(cycle < 3 ? 1 : 0);
+     }
+-    expect(await rows()).toMatchObject([{ status: 'sending', attempts: 0 }]);
++    expect(await rows()).toMatchObject([
++      { status: 'failed', attempts: 3, last_error: 'NOTIFICATION_LEASE_EXPIRED' },
++    ]);
++
++    // An exhausted row in a discoverable status must also be excluded by the attempt cap.
++    const exhaustedPending = await seedRaw('appointment.unknown_template');
++    await adminPool.query('UPDATE notifications SET attempts = 3 WHERE id = $1', [
++      exhaustedPending,
++    ]);
++    for (let cycle = 0; cycle < 2; cycle++) {
++      expect(await workers[1].discover()).toBe(0);
++      expect(await drain(1)).toBe(0);
++    }
+     const audits = await adminPool.query(
+       `SELECT count(*)::int AS n FROM audit_logs WHERE action = 'job.tenant_mismatch' AND resource_id = $1`,
+       [id],
+     );
+-    expect(audits.rows[0].n).toBe(4);
++    expect(audits.rows[0].n).toBe(3);
+     expect(sendMail).not.toHaveBeenCalled();
+```
+
 See [AS_BUILT.md](AS_BUILT.md) for differences from the baseline and [BACKLOG.md](BACKLOG.md) for deferred work and residuals.

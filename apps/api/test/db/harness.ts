@@ -17,6 +17,8 @@ export const migrationsDirectory = resolve(process.cwd(), 'migrations');
 
 const m1Migrations = ['0001_foundations', '0002_m1a_identity_tenancy', '0003_v12_alignment'];
 const m2aMigrations = [...m1Migrations, '0004_m2a_doctors_patients'];
+const m2bMigrations = [...m2aMigrations, '0005_m2b_availability'];
+const m2bFinalMigrations = [...m2bMigrations, '0006_canonical_time_zones'];
 
 export function createM1MigrationFixture() {
   return createMigrationFixture(m1Migrations);
@@ -27,15 +29,15 @@ export function createM2aMigrationFixture() {
 }
 
 export function createM2bMigrationFixture() {
-  return createMigrationFixture([...m2aMigrations, '0005_m2b_availability']);
+  return createMigrationFixture(m2bMigrations);
 }
 
 export function createM2bFinalMigrationFixture() {
-  return createMigrationFixture([
-    ...m2aMigrations,
-    '0005_m2b_availability',
-    '0006_canonical_time_zones',
-  ]);
+  return createMigrationFixture(m2bFinalMigrations);
+}
+
+export function createM2cMigrationFixture() {
+  return createMigrationFixture([...m2bFinalMigrations, '0007_m2c_appointments']);
 }
 
 async function createMigrationFixture(migrations: readonly string[]) {

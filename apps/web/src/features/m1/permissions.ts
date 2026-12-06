@@ -44,15 +44,24 @@ export function organizationNavigation(roles: readonly RoleScope[]) {
   );
 }
 
+export function hasTodayRole(roles: readonly { role: string }[]) {
+  return roles.some(({ role }) => role === 'receptionist' || role === 'doctor');
+}
+
+export function clinicLanding(roles: readonly { role: string }[]) {
+  return hasTodayRole(roles) &&
+    !roles.some(({ role }) => role === 'org_owner' || role === 'org_admin')
+    ? '/today'
+    : '';
+}
+
 export function clinicNavigation(roles: readonly RoleScope[], isPlatformAdmin = false) {
   const links = organizationNavigation(roles);
   if (isPlatformAdmin) return links;
   const registryLinks = registryNavigation.filter(({ permission }) =>
     hasPermission(roles, permission),
   );
-  const today = roles.some(({ role }) => role === 'receptionist')
-    ? [{ path: '/today', label: 'Today' } as const]
-    : [];
+  const today = hasTodayRole(roles) ? [{ path: '/today', label: 'Today' } as const] : [];
   return [...links.slice(0, 1), ...today, ...registryLinks, ...links.slice(1)];
 }
 

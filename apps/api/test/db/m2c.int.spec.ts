@@ -7,6 +7,7 @@ import { runMigrations } from '../../src/core/db/migrate';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import {
   createM2bFinalMigrationFixture,
+  createM2cMigrationFixture,
   organizationA,
   organizationB,
   startDatabaseHarness,
@@ -16,6 +17,7 @@ import {
 const migration = '0007_m2c_appointments';
 const tenantTables = ['appointment_series', 'appointments', 'idempotency_keys', 'notifications'];
 let fixture: Awaited<ReturnType<typeof createM2bFinalMigrationFixture>>;
+let m2cFixture: Awaited<ReturnType<typeof createM2cMigrationFixture>>;
 let harness: DatabaseHarness;
 const a = { user: randomUUID(), branch: randomUUID(), doctor: randomUUID(), patient: randomUUID() };
 const b = { user: randomUUID(), branch: randomUUID(), doctor: randomUUID(), patient: randomUUID() };
@@ -49,14 +51,15 @@ describe('0007 M2c PostgreSQL schema', () => {
     fixture = await createM2bFinalMigrationFixture();
     harness = await startDatabaseHarness(fixture.directory);
     baseline = await catalog(harness.migratorPool);
-    await runMigrations(harness.connectionString('clinic_migrator'), 'up');
+    m2cFixture = await createM2cMigrationFixture();
+    await runMigrations(harness.connectionString('clinic_migrator'), 'up', m2cFixture.directory);
   }, 180_000);
 
   afterAll(async () => {
     try {
       await harness?.stop();
     } finally {
-      await fixture?.dispose();
+      await Promise.all([fixture?.dispose(), m2cFixture?.dispose()]);
     }
   });
 
@@ -65,11 +68,11 @@ describe('0007 M2c PostgreSQL schema', () => {
     const applied = await catalog(harness.migratorPool);
     expect(applied[0].at(-1)?.name).toBe(migration);
     expect(baseline[0].at(-1)?.name).toBe('0006_canonical_time_zones');
-    await runMigrations(url, 'down');
+    await runMigrations(url, 'down', m2cFixture.directory);
     try {
       expect(await catalog(harness.migratorPool)).toEqual(baseline);
     } finally {
-      await runMigrations(url, 'up');
+      await runMigrations(url, 'up', m2cFixture.directory);
     }
     expect(await catalog(harness.migratorPool)).toEqual(applied);
     console.info('0007 up/down/up: 0006 catalog restored, 0007 catalog and grants reproduced');
