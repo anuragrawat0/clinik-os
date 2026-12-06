@@ -140,6 +140,66 @@ export const m2bRouteRows = [
   },
 ] satisfies readonly MatrixRow[];
 
+const appointmentManagers = {
+  org_owner: 'O',
+  org_admin: 'O',
+  branch_manager: 'B',
+  doctor: 'Own',
+  receptionist: 'B',
+  patient: 'Own',
+} as const;
+const appointmentReaders = { ...appointmentManagers, doctor: ['B', 'Own'] } as const;
+const attendance = { branch_manager: 'B', doctor: 'Own', receptionist: 'B' } as const;
+const seriesManagers = {
+  org_owner: 'O',
+  org_admin: 'O',
+  branch_manager: 'B',
+  doctor: 'Own',
+  receptionist: 'B',
+} as const;
+
+export const m2cRouteRows = [
+  { row: 'GET /appointments', permission: 'appointment.read', scopes: appointmentReaders },
+  { row: 'GET /appointments/:id', permission: 'appointment.read', scopes: appointmentReaders },
+  { row: 'POST /appointments', permission: 'appointment.manage', scopes: appointmentManagers },
+  {
+    row: 'POST /appointments/:id/confirm',
+    permission: 'appointment.manage',
+    scopes: appointmentManagers,
+  },
+  {
+    row: 'POST /appointments/:id/check-in',
+    permission: 'appointment.check_in',
+    scopes: attendance,
+  },
+  { row: 'POST /appointments/:id/no-show', permission: 'appointment.check_in', scopes: attendance },
+  {
+    row: 'POST /appointments/:id/complete',
+    permission: 'appointment.complete',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /appointments/:id/cancel',
+    permission: 'appointment.manage',
+    scopes: appointmentManagers,
+  },
+  {
+    row: 'POST /appointments/:id/reschedule',
+    permission: 'appointment.manage',
+    scopes: appointmentManagers,
+  },
+  {
+    row: 'POST /appointment-series',
+    permission: 'appointment.series.manage',
+    scopes: seriesManagers,
+  },
+  {
+    row: 'POST /appointment-series/:id/cancel',
+    permission: 'appointment.series.manage',
+    scopes: seriesManagers,
+  },
+] satisfies readonly MatrixRow[];
+
 export const matrixRows: readonly MatrixRow[] = [
   // 3.1 Platform & organization
   {
@@ -528,6 +588,7 @@ export const matrixRows: readonly MatrixRow[] = [
   },
   ...m2aRouteRows,
   ...m2bRouteRows,
+  ...m2cRouteRows,
 ];
 
 export const matrixRoles: readonly Role[] = [

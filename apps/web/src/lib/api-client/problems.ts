@@ -9,7 +9,17 @@ const messages: Readonly<Record<string, string>> = {
   AVAILABILITY_OVERLAP:
     'These hours overlap existing hours for this doctor. Check the time blocks at each branch.',
   DOCTOR_HAS_SCHEDULE:
-    'End the doctor’s open weekly hours and remove future exceptions before removing this role.',
+    'Resolve the doctor’s future, checked-in, or in-progress appointments, open weekly hours, and future exceptions before removing this role.',
+  SLOT_TAKEN: 'This time was just booked. Pick another.',
+  PATIENT_DOUBLE_BOOKED: 'This patient already has an appointment at this time.',
+  OUTSIDE_AVAILABILITY: 'Pick a time from the doctor’s current availability.',
+  APPOINTMENT_IN_PAST: 'Choose a start time in the future.',
+  SERIES_CONFLICT: 'The series could not be booked. Review the conflicting dates.',
+  INVALID_TRANSITION: 'This appointment cannot move to the selected status.',
+  VERSION_CONFLICT: 'This appointment changed. Review the current details and try again.',
+  IDEMPOTENCY_KEY_REUSED:
+    'This booking was already submitted. Reopen the booking dialog to start a new one.',
+  PATIENT_INACTIVE: 'Choose an active patient.',
   INVALID_AVAILABILITY_HOURS: 'Enter an end time after the start time for each block.',
   INVALID_EXCEPTION_LOCAL_TIME:
     'Both times must exist in the selected time zone and the end must be after the start.',
@@ -63,14 +73,43 @@ const fallbackMessages: Readonly<Partial<Record<number, string>>> = {
   404: messages.NOT_FOUND,
 };
 
+type SeriesConflict = { startsAt: string; reason: string };
+
 class ApiProblem extends Error {
   constructor(
     message: string,
     readonly code?: string,
     readonly status?: number,
+    readonly conflicts: SeriesConflict[] = [],
   ) {
     super(message);
   }
+}
+
+export function seriesConflicts(error: unknown) {
+  return error instanceof ApiProblem && error.code === 'SERIES_CONFLICT' ? error.conflicts : [];
+}
+
+function readSeriesConflicts(value: unknown): SeriesConflict[] {
+  if (
+    problemCode(value) !== 'SERIES_CONFLICT' ||
+    typeof value !== 'object' ||
+    !value ||
+    !('conflicts' in value) ||
+    !Array.isArray(value.conflicts)
+  )
+    return [];
+  return value.conflicts.flatMap((conflict: unknown) =>
+    typeof conflict === 'object' &&
+    conflict !== null &&
+    'startsAt' in conflict &&
+    typeof conflict.startsAt === 'string' &&
+    Number.isFinite(Date.parse(conflict.startsAt)) &&
+    'reason' in conflict &&
+    typeof conflict.reason === 'string'
+      ? [{ startsAt: conflict.startsAt, reason: conflict.reason }]
+      : [],
+  );
 }
 
 function problemCode(error: unknown): string | undefined {
@@ -112,6 +151,7 @@ export function checkResponse(response: Response, error: unknown): void {
       problemMessage(error, fallbackMessages[response.status]),
       problemCode(error) ?? (response.status === 403 ? 'FORBIDDEN' : undefined),
       response.status,
+      readSeriesConflicts(error),
     );
   }
 }

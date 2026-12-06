@@ -142,6 +142,264 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     await page?.close();
   });
 
+  async function mockSchedule(role = 'org_owner') {
+    const date = new Date().toISOString().slice(0, 10);
+    const detail = {
+      id: 'appointment-1',
+      branchId: 'branch-1',
+      doctorId: 'doctor-1',
+      patientId: patient.id,
+      patientName: 'Synthetic Orchid',
+      doctorName: 'Fixture Doctor',
+      branchName: 'Main',
+      startsAt: `${date}T09:00:00.000Z`,
+      endsAt: `${date}T09:30:00.000Z`,
+      timezone: 'UTC',
+      status: 'scheduled',
+      reason: 'Synthetic reason',
+      version: 1,
+      visitMode: 'in_person',
+      seriesId: null,
+    };
+    await account(role);
+    await page.route(`**${api}/branches`, (route) =>
+      route.fulfill({
+        json: [{ id: 'branch-1', name: 'Main', code: 'MAIN', status: 'active', timezone: 'UTC' }],
+      }),
+    );
+    await page.route(`**${api}/doctors?*`, (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: 'doctor-1',
+              userId: 'another-user',
+              displayName: 'Fixture Doctor',
+              isActive: true,
+            },
+          ],
+          nextCursor: null,
+        },
+      }),
+    );
+    await page.route(`**${api}/appointments?*`, (route) => route.fulfill({ json: [] }));
+    await page.route(`**${api}/patients/search`, (route) =>
+      route.fulfill({ json: { items: [patient], nextCursor: null } }),
+    );
+    return detail;
+  }
+
+  async function openBooking() {
+    await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Book appointment' });
+    await dialog.getByRole('textbox', { name: 'Name or MRN' }).fill('Orchid');
+    await dialog.getByRole('button', { name: 'Search' }).click();
+    await dialog.getByRole('button', { name: `Select ${patient.mrn}` }).click();
+    await dialog.getByRole('button', { name: '9:00 AM', exact: true }).click();
+    return dialog;
+  }
+
+  it('reuses the booking key for a double submission and retry and creates a new key after reopening', async () => {
+    const detail = await mockSchedule();
+    const keys: string[] = [];
+    await page.route(/\/slots\?/, (route) =>
+      route.fulfill({
+        json: {
+          items: [{ startsAt: detail.startsAt, endsAt: detail.endsAt, visitModes: ['in_person'] }],
+        },
+      }),
+    );
+    await page.route(`**${api}/appointments`, async (route) => {
+      keys.push((await route.request().headerValue('idempotency-key')) ?? '');
+      if (keys.length === 1)
+        await route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } });
+      else
+        await route.fulfill({
+          status: 201,
+          json: { id: detail.id, status: 'scheduled', version: 1 },
+        });
+    });
+    await mount(`${clinic}/calendar`);
+    const dialog = await openBooking();
+    await dialog
+      .getByRole('form', { name: 'Book appointment' })
+      .evaluate((form: HTMLFormElement) => {
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    expect(keys).toHaveLength(1);
+    await dialog.getByRole('button', { name: 'Book appointment' }).click();
+    await expect(dialog).toBeHidden();
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    await expect(page.getByRole('button', { name: 'Book appointment' })).toBeFocused();
+    const reopened = await openBooking();
+    await reopened.getByRole('button', { name: 'Book appointment' }).click();
+    await expect(reopened).toBeHidden();
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).not.toBe(keys[0]);
+  }, 15_000);
+
+  it('refreshes the free slots after SLOT_TAKEN and displays the conflicting series dates', async () => {
+    const detail = await mockSchedule();
+    const next = new Date(Date.parse(detail.startsAt) + 3_600_000).toISOString();
+    const nextEnd = new Date(Date.parse(detail.endsAt) + 3_600_000).toISOString();
+    let refreshed = false;
+    let reads = 0;
+    await page.route(/\/slots\?/, (route) => {
+      reads += 1;
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              startsAt: refreshed ? next : detail.startsAt,
+              endsAt: refreshed ? nextEnd : detail.endsAt,
+              visitModes: ['in_person'],
+            },
+          ],
+        },
+      });
+    });
+    await page.route(`**${api}/appointments`, (route) => {
+      refreshed = true;
+      return route.fulfill({ status: 409, json: { code: 'SLOT_TAKEN' } });
+    });
+    await page.route(`**${api}/appointment-series`, (route) =>
+      route.fulfill({
+        status: 409,
+        json: { code: 'SERIES_CONFLICT', conflicts: [{ startsAt: next, reason: 'patient_busy' }] },
+      }),
+    );
+    await mount(`${clinic}/calendar`);
+    const dialog = await openBooking();
+    const before = reads;
+    await dialog.getByRole('button', { name: 'Book appointment' }).click();
+    await expect(dialog.getByText('This time was just booked. Pick another.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '10:00 AM', exact: true })).toBeVisible();
+    expect(reads).toBeGreaterThan(before);
+    await dialog.getByRole('button', { name: '10:00 AM', exact: true }).click();
+    await dialog.getByLabel('Repeat').selectOption('weekly');
+    await dialog.getByRole('button', { name: 'Book series' }).click();
+    await expect(dialog.getByRole('list', { name: 'Conflicting dates' })).toContainText(
+      /10:00 AM.*Patient already booked/,
+    );
+  }, 15_000);
+
+  it('opens a colleague’s appointment without a reason or actions for the doctor', async () => {
+    const detail = await mockSchedule('doctor');
+    const redacted = { ...detail, reason: null, patientId: null, visitMode: null, version: null };
+    await page.route(`**${api}/appointments?*`, (route) => route.fulfill({ json: [redacted] }));
+    await page.route(`**${api}/appointments/${detail.id}`, (route) =>
+      route.fulfill({ json: redacted }),
+    );
+    await mount(`${clinic}/calendar`);
+    await page.getByRole('button', { name: /Synthetic Orchid/ }).click();
+    const drawer = page.getByRole('dialog', { name: 'Appointment' });
+    await expect(drawer.getByText('Synthetic Orchid')).toBeVisible();
+    await expect(drawer.getByRole('button')).toHaveCount(1);
+    await expect(drawer.getByText('Synthetic reason')).toHaveCount(0);
+  });
+
+  it('sends one check-in request from Today and refreshes the appointment status', async () => {
+    const detail = await mockSchedule('receptionist');
+    let calls = 0;
+    await page.route(`**${api}/appointments?*`, (route) =>
+      route.fulfill({
+        json: [{ ...detail, status: calls ? 'checked_in' : 'scheduled' }],
+      }),
+    );
+    await page.route(`**${api}/appointments/${detail.id}/check-in`, (route) => {
+      calls += 1;
+      return route.fulfill({ json: { id: detail.id, status: 'checked_in', version: 1 } });
+    });
+    await mount(`${clinic}/today`);
+    await page.getByRole('button', { name: 'Check in' }).evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(page.getByText('Fixture Doctor · Checked in')).toBeVisible();
+    expect(calls).toBe(1);
+  });
+
+  it('F9: reschedules with If-Match from the current appointment detail', async () => {
+    const detail = { ...(await mockSchedule()), version: 7 };
+    const startsAt = new Date(Date.parse(detail.startsAt) + 3_600_000).toISOString();
+    const endsAt = new Date(Date.parse(detail.endsAt) + 3_600_000).toISOString();
+    let submission: { version: string | null; body: unknown } | undefined;
+    await page.route(`**${api}/appointments?*`, (route) => route.fulfill({ json: [detail] }));
+    await page.route(`**${api}/appointments/${detail.id}`, (route) =>
+      route.fulfill({ json: submission ? { ...detail, startsAt, endsAt, version: 8 } : detail }),
+    );
+    await page.route(/\/slots\?/, (route) =>
+      route.fulfill({ json: { items: [{ startsAt, endsAt, visitModes: ['in_person'] }] } }),
+    );
+    await page.route(`**${api}/appointments/${detail.id}/reschedule`, async (route) => {
+      submission = {
+        version: await route.request().headerValue('if-match'),
+        body: route.request().postDataJSON(),
+      };
+      await route.fulfill({ json: { id: detail.id, status: 'scheduled', version: 8 } });
+    });
+    await mount(`${clinic}/calendar`);
+    await page.getByRole('button', { name: /Synthetic Orchid/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Appointment' });
+    await dialog.getByRole('button', { name: 'Reschedule' }).click();
+    await dialog.getByRole('button', { name: '10:00 AM', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save new time' }).click();
+    await expect(dialog.getByRole('button', { name: 'Save new time' })).toBeHidden();
+    expect(submission).toEqual({ version: '7', body: { startsAt, visitMode: 'in_person' } });
+  });
+
+  it('F6: shows the past-start error inline and leaves the booking dialog open', async () => {
+    const detail = await mockSchedule();
+    await page.route(/\/slots\?/, (route) =>
+      route.fulfill({
+        json: {
+          items: [{ startsAt: detail.startsAt, endsAt: detail.endsAt, visitModes: ['in_person'] }],
+        },
+      }),
+    );
+    await page.route(`**${api}/appointments`, (route) =>
+      route.fulfill({ status: 422, json: { code: 'APPOINTMENT_IN_PAST' } }),
+    );
+    await mount(`${clinic}/calendar`);
+    const dialog = await openBooking();
+    await dialog.getByRole('button', { name: 'Book appointment' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Choose a start time in the future.');
+    await expect(dialog).toBeVisible();
+  });
+
+  it('F9: Today queries the Kolkata date while the browser is still on the previous UTC date', async () => {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' });
+    await page.clock.setFixedTime(new Date('2026-03-23T20:00:00Z'));
+    const detail = await mockSchedule('receptionist');
+    const timezone = 'Asia/Kolkata';
+    await page.route(`**${api}/branches`, (route) =>
+      route.fulfill({ json: [{ id: 'branch-1', name: 'Main', status: 'active', timezone }] }),
+    );
+    const ranges: { from: string | null; to: string | null }[] = [];
+    await page.route(`**${api}/appointments?*`, (route) => {
+      const { searchParams } = new URL(route.request().url());
+      ranges.push({ from: searchParams.get('from'), to: searchParams.get('to') });
+      return route.fulfill({
+        json: [
+          {
+            ...detail,
+            timezone,
+            startsAt: '2026-03-23T20:30:00Z',
+            endsAt: '2026-03-23T21:00:00Z',
+          },
+        ],
+      });
+    });
+    await mount(`${clinic}/today`);
+    await expect(page.getByRole('heading', { name: 'Tue, Mar 24' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Synthetic Orchid' })).toBeVisible();
+    expect(ranges).toEqual([{ from: '2026-03-23T18:30:00.000Z', to: '2026-03-24T18:30:00.000Z' }]);
+  });
+
   it('moves focus into the form dialog and returns it after Escape', async () => {
     const trigger = page.getByRole('button', { name: 'Edit branch' });
     await trigger.focus();
