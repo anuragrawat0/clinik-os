@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type APIResponse, type Browser, type Page } from '@playwright/test';
 import { branchDate, localInstant } from '../src/features/doctors/availability-time';
+import { problemMessage } from '../src/lib/api-client/problems';
+import type { components } from '../src/lib/api-client/schema';
 
 const web = 'http://127.0.0.1:3000';
 const mailpit = 'http://127.0.0.1:8025';
@@ -123,6 +125,25 @@ async function accept(browser: Browser, role: string, landing: string) {
   return page;
 }
 
+async function safeProblemDetails(response: APIResponse) {
+  if (!response.headers()['content-type']?.startsWith('application/problem+json')) {
+    return 'No problem details returned.';
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object') return 'Problem details could not be read.';
+
+  const { type, detail, code } = body as Record<string, unknown>;
+  // Only include values the API emits as fixed messages. Other fields can carry patient data.
+  return JSON.stringify({
+    type: type === 'about:blank' ? type : '[redacted]',
+    detail:
+      detail === 'The request could not be completed.' || detail === 'An unexpected error occurred.'
+        ? detail
+        : '[redacted]',
+    code: typeof code === 'string' && problemMessage(body, '') ? code : undefined,
+  });
+}
+
 async function write(
   page: Page,
   method: 'POST' | 'PUT',
@@ -132,7 +153,11 @@ async function write(
   headers: Record<string, string> = writeHeaders,
 ) {
   const response = await page.request.fetch(api + path, { method, data, headers });
-  expect(response.status()).toBe(status);
+  if (response.status() !== status) {
+    throw new Error(
+      `${method} /api/v1${path} expected HTTP ${status}, got ${response.status()}. ${await safeProblemDetails(response)}`,
+    );
+  }
   return response;
 }
 
@@ -222,19 +247,28 @@ test('WF-2 receptionist books and moves a series, then the doctor completes the 
     step = 'set up branch staff and availability';
     for (const role of ['receptionist', 'doctor']) {
       await write(owner, 'POST', `${org}/invitations`, { email: email(role), role, branchId }, 201);
-      const accepted = await accept(browser, role, `${clinic}/today`);
-      await accepted.context().close();
     }
-    const doctors = await owner.request.get(
+    const acceptedReceptionist = await accept(browser, 'receptionist', `${clinic}/today`);
+    await acceptedReceptionist.context().close();
+    const setupDoctor = await accept(browser, 'doctor', `${clinic}/today`);
+    const session = await setupDoctor.request.get(`${api}/auth/me`);
+    expect(session.status()).toBe(200);
+    const { user, memberships }: components['schemas']['MeResponseDto'] = await session.json();
+    expect(memberships.find(({ organizationId }) => organizationId === orgId)?.roles).toEqual([
+      { role: 'doctor', branchId },
+    ]);
+
+    const doctors = await setupDoctor.request.get(
       `${api}${org}/doctors?branchId=${branchId}&active=true`,
     );
     expect(doctors.status()).toBe(200);
-    const { items }: { items: { id: string }[] } = await doctors.json();
+    const { items }: components['schemas']['DoctorPageDto'] = await doctors.json();
     expect(items).toHaveLength(1);
-    const doctorId = items[0].id;
+    const [{ id: doctorId, userId: doctorUserId }] = items;
+    expect(doctorUserId).toBe(user.id);
     const next = new Date(starts.getTime() + halfHour);
     await write(
-      owner,
+      setupDoctor,
       'PUT',
       `${org}/doctors/${doctorId}/availability-rules`,
       {
@@ -252,6 +286,7 @@ test('WF-2 receptionist books and moves a series, then the doctor completes the 
       },
       204,
     );
+    await setupDoctor.context().close();
 
     step = 'register a synthetic patient as receptionist';
     const reception = await browser.newPage({ timezoneId: 'UTC' });
