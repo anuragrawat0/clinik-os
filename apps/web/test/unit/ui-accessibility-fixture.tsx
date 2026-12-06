@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { Calendar, Today } from '@/features/appointments/calendar';
 import { Doctors } from '@/features/doctors/list';
 import { DoctorProfile } from '@/features/doctors/profile';
 import { Branches } from '@/features/m1/branches';
@@ -76,6 +77,8 @@ function RegistryFixture() {
   const [section, detail] = path;
   let screen;
   if (section === 'doctors') screen = detail ? <DoctorProfile doctorId={detail} /> : <Doctors />;
+  else if (section === 'calendar') screen = <Calendar />;
+  else if (section === 'today') screen = <Today />;
   else if (section === 'settings' && detail === 'branches') screen = <Branches />;
   else if (detail === 'new') screen = <RegisterPatient />;
   else if (detail === 'verification-queue') screen = <VerificationQueue />;

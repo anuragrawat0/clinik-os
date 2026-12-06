@@ -17,3 +17,5 @@ The baseline documents are [ARCHITECTURE](../ARCHITECTURE.md), [DATABASE_DESIGN]
 | [D37](D37-slot-expansion.md)                 | Availability and slot expansion                 | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §6                 |
 | [D38](D38-schedule-role-removal-veto.md)     | Availability can veto doctor role removal       | Accepted, implemented | ARCHITECTURE §3.3 and DATABASE_DESIGN §6                 |
 | [D39](D39-doctor-self-service.md)            | Doctor self-service and availability management | Accepted, implemented | RBAC_MATRIX §3.2                                         |
+| [D40](D40-appointment-booking.md)            | Appointment booking and lifecycle               | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §6 and §9          |
+| [D41](D41-appointment-outbox.md)             | Appointment notification outbox                 | Accepted, implemented | ARCHITECTURE §3.6 and DATABASE_DESIGN §6 and §11.3       |

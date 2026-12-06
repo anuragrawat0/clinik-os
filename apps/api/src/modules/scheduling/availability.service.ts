@@ -10,6 +10,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   sql,
 } from 'drizzle-orm';
@@ -20,9 +21,11 @@ import { CLOCK, type Clock } from '../../core/clock/clock';
 import { branches } from '../../core/db/schema/m1a';
 import { doctors } from '../../core/db/schema/m2a';
 import { availabilityExceptions, availabilityRules } from '../../core/db/schema/m2b';
+import { appointments } from '../../core/db/schema/m2c';
 import { DomainEventBus, type DomainEvents, type EventContext } from '../../core/events';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import { OrganizationService } from '../tenancy';
+import { appointmentTimesOverlap, blockedAppointmentTimes } from './appointment-intervals';
 import type {
   ExceptionQuery,
   NewException,
@@ -125,6 +128,25 @@ export class AvailabilityService implements OnModuleInit {
           eq(doctors.userId, userId),
           inArray(branches.id, removed),
           or(
+            exists(
+              tx
+                .select({ id: appointments.id })
+                .from(appointments)
+                .where(
+                  and(
+                    eq(appointments.organizationId, orgId),
+                    eq(appointments.doctorId, doctors.id),
+                    eq(appointments.branchId, branches.id),
+                    or(
+                      inArray(appointments.status, ['checked_in', 'in_progress']),
+                      and(
+                        sql`${appointments.startsAt} > ${now}::timestamptz`,
+                        blockedAppointmentTimes(),
+                      ),
+                    ),
+                  ),
+                ),
+            ),
             exists(
               tx
                 .select({ id: availabilityRules.id })
@@ -418,9 +440,20 @@ export class AvailabilityService implements OnModuleInit {
   }
 
   async slots(actor: TenantOperation, branchId: string, { doctorId, from, to, mode }: SlotQuery) {
-    const { tx, orgId } = actor;
     const doctor = await this.findDoctor(actor, doctorId);
     const { timezone } = await this.checkedBranch(actor, doctor, branchId, 'slots.read');
+    return { items: await this.freeSlots(actor, doctor, branchId, timezone, { from, to, mode }) };
+  }
+
+  async freeSlots(
+    { tx, orgId }: TenantOperation,
+    doctor: Pick<Doctor, 'id' | 'defaultSlotMinutes'>,
+    branchId: string,
+    timezone: string,
+    { from, to, mode }: Omit<SlotQuery, 'doctorId'>,
+    { excludeId, ignoreBookings = false }: { excludeId?: string; ignoreBookings?: boolean } = {},
+  ) {
+    const doctorId = doctor.id;
     const firstDate = DateTime.fromJSDate(from, { zone: timezone }).toISODate()!;
     const lastDate = DateTime.fromJSDate(to, { zone: timezone }).toISODate()!;
     const rules = await tx
@@ -453,18 +486,30 @@ export class AvailabilityService implements OnModuleInit {
           exceptionsInRange(from, to),
         ),
       );
-    return {
-      items: expandSlots({
-        timezone,
-        from,
-        to,
-        now: this.clock.now(),
-        rules,
-        exceptions,
-        busyIntervals: [],
-        defaultSlotMinutes: doctor.defaultSlotMinutes,
-        mode,
-      }),
-    };
+    const busyIntervals = ignoreBookings
+      ? []
+      : await tx
+          .select({ startsAt: appointments.startsAt, endsAt: appointments.endsAt })
+          .from(appointments)
+          .where(
+            and(
+              eq(appointments.organizationId, orgId),
+              eq(appointments.doctorId, doctorId),
+              appointmentTimesOverlap(from, to),
+              blockedAppointmentTimes(),
+              excludeId ? ne(appointments.id, excludeId) : undefined,
+            ),
+          );
+    return expandSlots({
+      timezone,
+      from,
+      to,
+      now: this.clock.now(),
+      rules,
+      exceptions,
+      busyIntervals,
+      defaultSlotMinutes: doctor.defaultSlotMinutes,
+      mode,
+    });
   }
 }

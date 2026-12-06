@@ -4,7 +4,7 @@ import type { OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { HIDE_FROM_PLATFORM_ADMIN } from '../../src/core/access/access';
-import { m2aRouteRows, m2bRouteRows } from '../fixtures/rbac-matrix';
+import { m2aRouteRows, m2bRouteRows, m2cRouteRows } from '../fixtures/rbac-matrix';
 import {
   collectControllerRoutes,
   collectMountedRoutes,
@@ -106,5 +106,46 @@ it('documents the successful replacement and the branch-local effective date err
   expect(route?.put?.responses['204']).toBeDefined();
   expect(route?.put?.responses['422']).toMatchObject({
     description: expect.stringContaining('EFFECTIVE_DATE_IN_PAST'),
+  });
+});
+
+it('exposes exactly the M2c routes with oracle permissions in Express and OpenAPI', () => {
+  const prefix = '/api/v1/orgs/:orgId';
+  const pathPattern = /\/(?:appointments|appointment-series)(?:\/|$)/;
+  const expected = m2cRouteRows
+    .map(({ row, permission }) => {
+      const [method, path] = row.split(' ');
+      return { key: `${method} ${prefix}${path}`, permission };
+    })
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const routes = collectControllerRoutes(app).filter(({ path }) => pathPattern.test(path));
+  for (const { controller } of routes)
+    expect(Reflect.getMetadata(HIDE_FROM_PLATFORM_ADMIN, controller)).toBe(true);
+  expect(
+    routes
+      .map(({ method, path, permission }) => ({ key: `${method} ${path}`, permission }))
+      .sort((a, b) => a.key.localeCompare(b.key)),
+  ).toEqual(expected);
+  const { router } = app.getHttpAdapter().getInstance() as { router: { stack: ExpressLayer[] } };
+  expect(
+    collectMountedRoutes(router.stack)
+      .map(({ key }) => key)
+      .filter((key) => pathPattern.test(key))
+      .sort(),
+  ).toEqual(expected.map(({ key }) => key).sort());
+  for (const { key } of expected) {
+    const [method, path] = key.split(' ');
+    expect(
+      openapi.paths[path.replace(/:(\w+)/g, '{$1}')]?.[method.toLowerCase() as 'get' | 'post'],
+    ).toBeDefined();
+  }
+  expect(
+    openapi.paths['/api/v1/orgs/{orgId}/appointment-series'].post?.responses['409'],
+  ).toMatchObject({
+    content: {
+      'application/problem+json': {
+        schema: { $ref: '#/components/schemas/SeriesConflictProblemDto' },
+      },
+    },
   });
 });

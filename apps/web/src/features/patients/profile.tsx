@@ -6,6 +6,7 @@ import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { UpcomingAppointments } from '@/features/appointments/upcoming';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, Unavailable } from '@/features/m1/ui';
@@ -204,6 +205,9 @@ export function PatientProfileContent({
         )}
       </Card>
       {canVerify && <ProfileDuplicates orgId={orgId} patientId={patient.id} clinic={clinic} />}
+      {hasPermission(roles, 'appointment.read') && (
+        <UpcomingAppointments orgId={orgId} patientId={patient.id} />
+      )}
       <Insurance
         orgId={orgId}
         patientId={patient.id}

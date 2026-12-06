@@ -30,6 +30,14 @@ export function createM2bMigrationFixture() {
   return createMigrationFixture([...m2aMigrations, '0005_m2b_availability']);
 }
 
+export function createM2bFinalMigrationFixture() {
+  return createMigrationFixture([
+    ...m2aMigrations,
+    '0005_m2b_availability',
+    '0006_canonical_time_zones',
+  ]);
+}
+
 async function createMigrationFixture(migrations: readonly string[]) {
   const directory = await mkdtemp(resolve(tmpdir(), 'clinik-migrations-'));
   const copied: string[] = [];

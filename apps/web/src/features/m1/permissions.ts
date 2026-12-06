@@ -25,6 +25,7 @@ const registryNavigation = [
     permission: 'patient.verify',
   },
   { path: '/doctors', label: 'Doctors', permission: 'schedule.read' },
+  { path: '/calendar', label: 'Calendar', permission: 'appointment.read' },
 ] as const satisfies ReadonlyArray<{
   path: string;
   label: string;
@@ -49,7 +50,10 @@ export function clinicNavigation(roles: readonly RoleScope[], isPlatformAdmin = 
   const registryLinks = registryNavigation.filter(({ permission }) =>
     hasPermission(roles, permission),
   );
-  return [...links.slice(0, 1), ...registryLinks, ...links.slice(1)];
+  const today = roles.some(({ role }) => role === 'receptionist')
+    ? [{ path: '/today', label: 'Today' } as const]
+    : [];
+  return [...links.slice(0, 1), ...today, ...registryLinks, ...links.slice(1)];
 }
 
 export function canManageBranch(

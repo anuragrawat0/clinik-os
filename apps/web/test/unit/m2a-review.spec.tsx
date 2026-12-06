@@ -320,6 +320,7 @@ describe('M1 navigation regression', () => {
         'Patients',
         'Verification queue',
         'Doctors',
+        'Calendar',
         'Branches',
         'Members',
         'Audit log',
@@ -335,6 +336,7 @@ describe('M1 navigation regression', () => {
         'Patients',
         'Verification queue',
         'Doctors',
+        'Calendar',
         'Branches',
         'Members',
         'Audit log',
@@ -345,22 +347,30 @@ describe('M1 navigation regression', () => {
       label: 'branch manager',
       assignments: roles('branch_manager'),
       platform: false,
-      menu: ['Dashboard', 'Patients', 'Verification queue', 'Doctors', 'Branches', 'Members'],
+      menu: [
+        'Dashboard',
+        'Patients',
+        'Verification queue',
+        'Doctors',
+        'Calendar',
+        'Branches',
+        'Members',
+      ],
     },
     {
       label: 'doctor',
       assignments: roles('doctor'),
       platform: false,
-      menu: ['Dashboard', 'Patients', 'Doctors'],
+      menu: ['Dashboard', 'Patients', 'Doctors', 'Calendar'],
     },
     {
       label: 'receptionist',
       assignments: roles('receptionist'),
       platform: false,
-      menu: ['Dashboard', 'Patients', 'Verification queue', 'Doctors'],
+      menu: ['Dashboard', 'Today', 'Patients', 'Verification queue', 'Doctors', 'Calendar'],
     },
   ])(
-    'keeps the $label menu to the M1 entries plus the registry',
+    'keeps the $label menu scoped to their available routes',
     ({ assignments, platform, menu }) => {
       expect(clinicNavigation(assignments, platform).map(({ label }) => label)).toEqual(menu);
       expect(clinicNavigation(assignments, true)).toEqual(organizationNavigation(assignments));

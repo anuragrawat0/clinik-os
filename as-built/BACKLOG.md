@@ -2,6 +2,9 @@
 
 ## Backlog
 
+- M2d owns notification delivery templates, the worker's reminder discovery and claim flow, its grants, and the end-to-end WF-2 reminder demo. M2c writes pending outbox records when booking and changing appointments. [D41](adr/D41-appointment-outbox.md)
+- Run the owner browser checklist with two independent staff sessions against a local clinic. Chromium provides automated coverage with synthetic responses. [Browser tests](../apps/web/test/unit/ui-accessibility.spec.tsx)
+
 - Add a lint rule that flags direct pool access in event handlers and requires `audit.record` calls to receive `context.tx`. The transaction regression test already checks both. [Event-handler test](../apps/api/test/http/m2b-availability.e2e.spec.ts)
 - The tenant member-role lookup and the doctor profile patch authorization lookup return internal role rows without `ORDER BY`. The callers use set or permission checks. [Member-role lookup](../apps/api/src/modules/tenancy/organization.service.ts#L121), [Doctor patch role lookup](../apps/api/src/modules/scheduling/doctor.service.ts#L193)
 - The branch-name lookup used to sort auth profile roles and the schedule inputs used by the slot engine return unordered SQL rows. The role sorter and slot engine order the corresponding API outputs. [Auth profile](../apps/api/src/modules/identity/auth-profile.service.ts), [Availability service](../apps/api/src/modules/scheduling/availability.service.ts)

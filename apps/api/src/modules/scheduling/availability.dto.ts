@@ -7,7 +7,10 @@ const id = z.guid().toLowerCase();
 const localDate = z.iso.date().refine((value) => !value.startsWith('0000'));
 const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 const validRange = (from: Date, to: Date) =>
-  from < to && to.getTime() - from.getTime() <= availabilityRangeMs;
+  from instanceof Date &&
+  to instanceof Date &&
+  from < to &&
+  to.getTime() - from.getTime() <= availabilityRangeMs;
 
 export const ruleQueryInput = z.strictObject({ branchId: id, on: localDate });
 const ruleBlock = z

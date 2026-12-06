@@ -29,6 +29,7 @@ interface ProblemDetails {
   requestId?: string;
   matches?: unknown[];
   truncated?: boolean;
+  conflicts?: unknown[];
 }
 
 @Catch()
@@ -81,6 +82,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
           : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
+      ...(status === 409 &&
+      code === 'SERIES_CONFLICT' &&
+      body &&
+      'conflicts' in body &&
+      Array.isArray(body.conflicts)
+        ? { conflicts: body.conflicts }
+        : {}),
       ...(status === 409 &&
       code === 'POSSIBLE_DUPLICATE' &&
       body &&

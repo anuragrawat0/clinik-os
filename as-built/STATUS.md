@@ -38,4 +38,18 @@ The M1 snapshot covers `8142e4545835f62728ea334aff0e31bed5e6bdc4`. On 2026-11-29
 
 - **Verified** after the D39 owner review. The D25 sweep and HTTP tests passed for profile field grants, scoped availability writes and 404s for the platform-only account. Chromium passed the weekly editor, exception default and compact preview checks. Migrations 0005 and 0006 passed up/down/up, and 0006 canonicalized all eight aliases in both tables. Both local `pnpm test` runs passed 593 API tests in 43 files and 95 web tests in 10 files. Lint, formatting, typecheck, dependency boundaries and build passed. The second OpenAPI and client generation matched the first. [D39](adr/D39-doctor-self-service.md), [D25 sweep](../apps/api/test/http/tenancy-slice2-review.e2e.spec.ts), [Migration tests](../apps/api/test/db/m2b.int.spec.ts), [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx)
 
+### M2c · Appointments and booking
+
+- **Verified** for migration 0007 up/down/up. Down restored the 0006 catalog and grants. Reapplying 0007 reproduced the same catalog. PostgreSQL exercised both exclusion constraints, forced RLS, cross-tenant foreign keys, and worker grant restrictions. [Migration tests](../apps/api/test/db/m2c.int.spec.ts)
+- **Verified** for staff booking, idempotent replay, appointment state changes, London DST series, outbox contents, doctor role-removal protection, and the D25 authorization sweep. [HTTP tests](../apps/api/test/http/m2c-appointments.e2e.spec.ts) · [D25 sweep](../apps/api/test/http/tenancy-slice2-review.e2e.spec.ts)
+- **Verified** in five consecutive 20-request collision trials. Each trial committed one booking and returned nineteen `SLOT_TAKEN` conflicts. [Concurrency test](../apps/api/test/http/m2c-appointments.e2e.spec.ts)
+- **Verified** in Chromium for key reuse on retry, slot refresh on collision, conflicting series dates, a colleague's redacted appointment, and single-request check-in from Today. The owner browser checklist remains pending. [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx)
+- **Verified** in both full local `pnpm test` runs, each with 607 API tests across 45 files and 101 web tests across 10 files. Lint, formatting, typecheck, dependency boundaries, and build passed. Both OpenAPI and client artifacts matched on the second generation. The production dependency audit requires registry access and was outside the local-only verification scope.
+
+### M2c · Review fixes
+
+- **Verified** for direct PostgreSQL overlap rejection, exact slot-start validation for booking and rescheduling, one confirmation per series, the past-start cutoff, active-visit role-removal protection, and null storage for blank reasons. Both spot-reverts failed as intended, and both source files were restored with matching SHA-256 hashes. [Appointment tests](../apps/api/test/http/m2c-appointments.e2e.spec.ts)
+- **Verified** in Chromium for the current `If-Match` version, the inline past-start error, and Today using Kolkata's date while the browser remains on the previous UTC date. All nine Opus probes passed with the authorized R5 and R7 updates. [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx) · [Opus probes](../apps/api/test/http/m2c-review.e2e.spec.ts)
+- **Verified** in both full `pnpm test` runs, each with 627 API tests across 46 files and 104 web tests across 10 files. Lint, formatting, typecheck, dependency boundaries, and build passed. The second OpenAPI and client generation matched the first byte-for-byte.
+
 See [AS_BUILT.md](AS_BUILT.md) for differences from the baseline and [BACKLOG.md](BACKLOG.md) for deferred work and residuals.

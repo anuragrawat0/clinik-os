@@ -7,6 +7,13 @@ export interface StaffRoleAssignment {
   branchId: string | null;
 }
 
+interface AppointmentEvent {
+  orgId: string;
+  appointmentId: string;
+  version: number;
+  now: Date;
+}
+
 export interface DomainEvents {
   'staff.role_changed': {
     orgId: string;
@@ -14,6 +21,11 @@ export interface DomainEvents {
     before: readonly StaffRoleAssignment[];
     after: readonly StaffRoleAssignment[];
   };
+  'appointment.booked': AppointmentEvent & {
+    series?: { id: string; confirmationStarts?: readonly Date[] };
+  };
+  'appointment.rescheduled': AppointmentEvent & { previousVersion: number };
+  'appointment.cancelled': AppointmentEvent;
 }
 
 export interface EventContext {
@@ -33,6 +45,9 @@ type Handler<K extends keyof DomainEvents> = (
 export class DomainEventBus {
   private readonly handlers: { [K in keyof DomainEvents]: Set<Handler<K>> } = {
     'staff.role_changed': new Set(),
+    'appointment.booked': new Set(),
+    'appointment.rescheduled': new Set(),
+    'appointment.cancelled': new Set(),
   };
 
   subscribe<K extends keyof DomainEvents>(type: K, handler: Handler<K>): void {

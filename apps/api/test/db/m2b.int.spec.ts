@@ -7,6 +7,7 @@ import { runMigrations } from '../../src/core/db/migrate';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import {
   createM2aMigrationFixture,
+  createM2bFinalMigrationFixture,
   createM2bMigrationFixture,
   organizationA,
   organizationB,
@@ -28,6 +29,7 @@ describe('M2b schema and privileges', () => {
   let harness: DatabaseHarness;
   let m2a: Awaited<ReturnType<typeof createM2aMigrationFixture>>;
   let m2b: Awaited<ReturnType<typeof createM2bMigrationFixture>>;
+  let finalM2b: Awaited<ReturnType<typeof createM2bFinalMigrationFixture>>;
   let baseline: Awaited<ReturnType<typeof catalogue>>;
 
   async function catalogue() {
@@ -70,6 +72,7 @@ describe('M2b schema and privileges', () => {
   beforeAll(async () => {
     m2a = await createM2aMigrationFixture();
     m2b = await createM2bMigrationFixture();
+    finalM2b = await createM2bFinalMigrationFixture();
     harness = await startDatabaseHarness(m2a.directory);
     baseline = await catalogue();
     await runMigrations(harness.connectionString('clinic_migrator'), 'up', m2b.directory);
@@ -103,6 +106,7 @@ describe('M2b schema and privileges', () => {
     } finally {
       await m2a?.dispose();
       await m2b?.dispose();
+      await finalM2b?.dispose();
     }
   });
 
@@ -165,13 +169,13 @@ describe('M2b schema and privileges', () => {
     expect(await zones()).toEqual(
       aliases.map((alias) => ({ org_zone: alias, branch_zone: alias })),
     );
-    await runMigrations(url, 'up');
+    await runMigrations(url, 'up', finalM2b.directory);
     expect((await catalogue()).chain.at(-1)?.name).toBe(name);
     expect(await zones()).toEqual(expected);
-    await runMigrations(url, 'down');
+    await runMigrations(url, 'down', finalM2b.directory);
     expect((await catalogue()).chain.at(-1)?.name).toBe(migration);
     expect(await zones()).toEqual(expected);
-    await runMigrations(url, 'up');
+    await runMigrations(url, 'up', finalM2b.directory);
     expect((await catalogue()).chain.at(-1)?.name).toBe(name);
     expect(await zones()).toEqual(expected);
   });

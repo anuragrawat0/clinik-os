@@ -1383,6 +1383,9 @@ interface RouteFixture {
   pendingDuplicateId: string;
   deactivatePatientId: string;
   policyId: string;
+  appointments: Record<string, string>;
+  appointmentSeriesId: string;
+  bookingTime: number;
 }
 
 type ResourceKey = Exclude<keyof RouteFixture, 'orgId' | 'memberRole'>;
@@ -1398,7 +1401,108 @@ interface RouteCase {
 }
 
 const platform = 'platform.org.manage';
+const appointmentPath = `${orgPrefix}/appointments`;
+const seriesPath = `${orgPrefix}/appointment-series`;
+const appointmentActions = [
+  'get',
+  'confirm',
+  'check-in',
+  'no-show',
+  'complete',
+  'cancel',
+  'reschedule',
+];
+const dayMs = 86_400_000;
+const timestamp = (ms: number) => new Date(ms).toISOString();
+const bookingBody = ({ branchId, doctorId, registryPatientId }: RouteFixture) => ({
+  branchId,
+  doctorId,
+  patientId: registryPatientId,
+  visitMode: 'in_person',
+});
 const routeCases: Record<string, RouteCase> = {
+  [`GET ${appointmentPath}`]: {
+    permission: 'appointment.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['branchId'],
+    query: ({ branchId, bookingTime }) => ({
+      branchId,
+      from: timestamp(bookingTime),
+      to: timestamp(bookingTime + dayMs),
+    }),
+  },
+  [`GET ${appointmentPath}/:id`]: {
+    permission: 'appointment.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+  },
+  [`POST ${appointmentPath}`]: {
+    permission: 'appointment.manage',
+    status: 201,
+    branchScoped: true,
+    resourceKeys: ['branchId', 'doctorId', 'registryPatientId'],
+    body: (fixture) => ({ ...bookingBody(fixture), startsAt: timestamp(fixture.bookingTime) }),
+  },
+  [`POST ${appointmentPath}/:id/confirm`]: {
+    permission: 'appointment.manage',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+  },
+  [`POST ${appointmentPath}/:id/check-in`]: {
+    permission: 'appointment.check_in',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+  },
+  [`POST ${appointmentPath}/:id/no-show`]: {
+    permission: 'appointment.check_in',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+  },
+  [`POST ${appointmentPath}/:id/complete`]: {
+    permission: 'appointment.complete',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+  },
+  [`POST ${appointmentPath}/:id/cancel`]: {
+    permission: 'appointment.manage',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+    body: () => ({ reasonCode: 'other' }),
+  },
+  [`POST ${appointmentPath}/:id/reschedule`]: {
+    permission: 'appointment.manage',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointments'],
+    body: ({ bookingTime }) => ({ startsAt: timestamp(bookingTime + 3_600_000) }),
+  },
+  [`POST ${seriesPath}`]: {
+    permission: 'appointment.series.manage',
+    status: 201,
+    branchScoped: true,
+    resourceKeys: ['branchId', 'doctorId', 'registryPatientId'],
+    body: (fixture) => ({
+      ...bookingBody(fixture),
+      firstStartsAt: timestamp(fixture.bookingTime + 7 * dayMs),
+      frequency: 'weekly',
+      occurrences: 2,
+    }),
+  },
+  [`POST ${seriesPath}/:id/cancel`]: {
+    permission: 'appointment.series.manage',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['appointmentSeriesId'],
+    query: () => ({ scope: 'future' }),
+    body: () => ({ reasonCode: 'other' }),
+  },
   [`GET ${orgPrefix}/doctors`]: {
     permission: 'schedule.read',
     status: 200,
@@ -1688,6 +1792,57 @@ async function makeRouteFixture(
      VALUES ($1, $2, 'user', 'demo.view', 'patient', $3, 'success')`,
     [orgId, candidate.id, patientId],
   );
+  const bookingTime = Date.UTC(2095, 0, 4, 9);
+  const appointmentSeriesId = randomUUID();
+  await harness.adminPool.query(
+    `INSERT INTO appointment_series
+       (id, organization_id, branch_id, doctor_id, patient_id, frequency, occurrences, first_starts_at, duration_minutes, visit_mode, created_by)
+     VALUES ($1, $2, $3, $4, $5, 'weekly', 2, $6, 30, 'in_person', $7)`,
+    [
+      appointmentSeriesId,
+      orgId,
+      branchId,
+      doctorId,
+      registryPatientId,
+      timestamp(bookingTime + 21 * dayMs),
+      candidate.id,
+    ],
+  );
+  const appointmentIds: Record<string, string> = {};
+  for (const [index, action] of appointmentActions.entries()) {
+    const start = Date.UTC(2025, 0, 1, 9 + index);
+    const id = randomUUID();
+    await harness.adminPool.query(
+      `INSERT INTO appointments (id, organization_id, branch_id, doctor_id, patient_id, status, visit_mode, starts_at, ends_at, booking_channel, booked_by)
+       VALUES ($1, $2, $3, $4, $5, $6, 'in_person', $7, $8, 'staff', $9)`,
+      [
+        id,
+        orgId,
+        branchId,
+        doctorId,
+        registryPatientId,
+        action === 'complete' ? 'checked_in' : 'scheduled',
+        timestamp(start),
+        timestamp(start + 1_800_000),
+        candidate.id,
+      ],
+    );
+    appointmentIds[action] = id;
+  }
+  for (const offset of [0, 7, 14]) {
+    await harness.adminPool.query(
+      `INSERT INTO availability_exceptions (organization_id, doctor_id, branch_id, kind, starts_at, ends_at, created_by)
+       VALUES ($1, $2, $3, 'extra', $4, $5, $6)`,
+      [
+        orgId,
+        doctorId,
+        branchId,
+        timestamp(bookingTime + offset * dayMs),
+        timestamp(bookingTime + offset * dayMs + 7_200_000),
+        candidate.id,
+      ],
+    );
+  }
   return {
     orgId,
     branchId,
@@ -1704,6 +1859,9 @@ async function makeRouteFixture(
     pendingDuplicateId,
     deactivatePatientId,
     policyId,
+    appointments: appointmentIds,
+    appointmentSeriesId,
+    bookingTime,
   };
 }
 
@@ -1716,6 +1874,14 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
     .replace(':doctorId', fixture.doctorId)
     .replace(':branchId', fixture.branchId)
     .replace(':policyId', fixture.policyId)
+    .replace(
+      ':id',
+      pattern.startsWith(seriesPath)
+        ? fixture.appointmentSeriesId
+        : pattern.startsWith(`${appointmentPath}/`)
+          ? fixture.appointments[pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!]
+          : ':id',
+    )
     .replace(
       ':patientId',
       pattern.endsWith('/verify')
@@ -1737,6 +1903,8 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
             : fixture.branchId,
     );
   const test = call(verb.toLowerCase() as Method, path, cookie);
+  if (verb === 'POST' && pattern === appointmentPath) test.set('Idempotency-Key', randomUUID());
+  if (pattern.endsWith('/reschedule')) test.set('If-Match', '1');
   if (pattern.endsWith('/audit-logs'))
     test.query({ actorId: fixture.actorId, patientId: fixture.patientId });
   const query = routeCases[key].query?.(fixture);
@@ -1917,14 +2085,17 @@ describe('D25 M1 authorization acceptance', () => {
     });
     const local = await makeRouteFixture(organizationA, branchA);
     const foreign = await makeRouteFixture(organizationB, foreignBranch);
+    const completingDoctor = await member({ orgId: organizationA, roles: [doctorA] });
     const tenantRoutes = enumerateAccessRoutes().filter(({ key }) => key.includes(orgPrefix));
     expect(tenantRoutes.length).toBeGreaterThan(0);
     for (const { key, scenario } of tenantRoutes) {
-      const crossOrg = await exerciseRoute(key, owner.cookie, foreign);
+      const cookie =
+        key === `POST ${appointmentPath}/:id/complete` ? completingDoctor.cookie : owner.cookie;
+      const crossOrg = await exerciseRoute(key, cookie, foreign);
       expect(crossOrg.status, key).toBe(404);
       expect(crossOrg.body.code, key).toBe('NOT_FOUND');
       for (const id of scenario.resourceKeys ?? []) {
-        const crossResource = await exerciseRoute(key, owner.cookie, {
+        const crossResource = await exerciseRoute(key, cookie, {
           ...local,
           [id]: foreign[id],
         });
