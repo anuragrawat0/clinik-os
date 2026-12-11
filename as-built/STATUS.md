@@ -237,3 +237,16 @@ Both tests passed after the source was restored.
 The logging spot-revert emitted `migration: null` and failed with exit 1. The test expected `0009_diagnostic_fixture.up.sql` for the SQL failure. The pre-mutation and byte-exact restored SHA-256 was `4b51f9e647aee6266c689c862a3556f4def8cfbbb9e26988739dde02ef0342eb`. The mutation SHA-256 was `5ef63520e0d8eb8990a195a66d70a8c88fe3b7c4b2c2fcf4142e830486f9f7cc`.
 
 This round changed the [migrator](../apps/api/src/core/db/migrate.ts), the [shared startup logging helpers](../apps/api/src/core/logging/startup-failure.ts), the two new test files linked above, STATUS, and the local development notes. The existing tests and migration files are unchanged.
+
+### M2 WF-2 duplicate-warning smoke · 2026-12-12
+
+- **Verified** with the full WF-2 Chromium test against fresh `clinik-smoke` PostgreSQL and real API, web, worker, and Mailpit services. Playwright reported `1 passed (43.9s)`. The disposable build used the current checkout's compiled artifacts on cached Linux runtime images. A temporary Compose override isolated the ports and subnet and kept registry access unnecessary. After `down -v --rmi local`, the four remaining smoke image tags were verified and removed. [WF-2](../apps/web/test/wf2-compose-smoke.spec.ts)
+- The failing locator ran after both `409` and `POSSIBLE_DUPLICATE` had been asserted. The registration warning uses the confirmation dialog variant, so Chromium exposes the accessible name `Possible duplicate patients` on an `alertdialog`. The second fixture shares the first patient's date of birth and email, which satisfies the duplicate rule. The test uses the MRN returned by the first registration. The underlying sequence allows gaps. [Client handling](../apps/web/src/features/patients/patient-data.ts#L74) · [Warning](../apps/web/src/features/patients/registration.tsx#L48) · [Confirmation dialog](../apps/web/src/features/m1/ui.tsx#L236) · [Duplicate lookup](../apps/api/src/modules/patients/patient.service.ts#L143)
+- **Verified** for two full `pnpm test` runs with four Vitest workers. Each passed 669 API tests in 54 files and 114 web tests in 11 files.
+- **Verified** for lint, source typecheck, dependency boundaries, production build, and byte-identical OpenAPI and client regeneration. Formatting passed when Prettier was given the generated agent-hook directory's existing nested `.gitignore` alongside the root ignore files. The plain `pnpm format:check` flags the ignored, locally generated `guardModernizeDelegation.mjs`.
+
+#### Existing-test changes
+
+- [wf2-compose-smoke.spec.ts:8](../apps/web/test/wf2-compose-smoke.spec.ts#L8) uses `WF2_WEB_URL` and `WF2_MAILPIT_URL` when supplied. The original hard-coded URLs remain the CI defaults.
+- [wf2-compose-smoke.spec.ts:328](../apps/web/test/wf2-compose-smoke.spec.ts#L328) replaces the `dialog` role lookup and whole-dialog MRN text check with an exact `alertdialog` lookup, visibility, and a visible list item containing the live MRN. Its existing-patient link must target the first patient's ID.
+- [wf2-compose-smoke.spec.ts:344](../apps/web/test/wf2-compose-smoke.spec.ts#L344) adds an assertion for `acknowledgeDuplicates: true` in the request and a distinct patient ID in the response. The existing `201` and second profile assertions still run.

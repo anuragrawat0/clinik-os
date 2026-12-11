@@ -5,8 +5,8 @@ import { branchDate, localInstant } from '../src/features/doctors/availability-t
 import { problemMessage } from '../src/lib/api-client/problems';
 import type { components } from '../src/lib/api-client/schema';
 
-const web = 'http://127.0.0.1:3000';
-const mailpit = 'http://127.0.0.1:8025';
+const web = process.env.WF2_WEB_URL ?? 'http://127.0.0.1:3000';
+const mailpit = process.env.WF2_MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const api = `${web}/api/v1`;
 const timeout = 80_000;
 const writeHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
@@ -325,14 +325,27 @@ test('WF-2 receptionist books and moves a series, then the doctor completes the 
     const duplicate = await duplicateWarning;
     expect(duplicate.status()).toBe(409);
     expect((await duplicate.json()).code).toBe('POSSIBLE_DUPLICATE');
-    const warning = reception.getByRole('dialog', { name: 'Possible duplicate patients' });
-    await check(warning).toContainText(mrn);
+    const warning = reception.getByRole('alertdialog', {
+      name: 'Possible duplicate patients',
+      exact: true,
+    });
+    await check(warning).toBeVisible();
+    const patientLink = reception.getByRole('link', { name: `Open existing ${mrn}`, exact: true });
+    const existing = warning.getByRole('listitem').filter({ has: patientLink });
+    await check(existing).toBeVisible();
+    await check(existing).toContainText(mrn);
+    await check(existing.getByRole('link')).toHaveAttribute(
+      'href',
+      `/o/${slug}/patients/${patientId}`,
+    );
     const acknowledged = registrationResult();
     await warning.getByRole('button', { name: 'Create anyway' }).click();
     const secondPatient = await acknowledged;
+    expect(secondPatient.request().postDataJSON()).toMatchObject({ acknowledgeDuplicates: true });
     expect(secondPatient.status()).toBe(201);
     const { id: secondPatientId, mrn: secondMrn }: { id: string; mrn: string } =
       await secondPatient.json();
+    expect(secondPatientId).not.toBe(patientId);
     await check(reception.getByRole('heading', { name: secondMrn })).toBeVisible();
 
     step = 'race two single bookings for the same slot';
