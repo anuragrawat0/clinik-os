@@ -6,6 +6,7 @@ import { doctors } from '../../core/db/schema/m2a';
 import { appointments, notifications } from '../../core/db/schema/m2c';
 import { appointmentMail } from './appointment-mail';
 import type { AuthMailTransport } from './auth-mailer';
+import { logNotificationError } from './notification-log';
 
 type RunInTenant = <T>(
   orgId: string,
@@ -13,6 +14,11 @@ type RunInTenant = <T>(
 ) => Promise<T>;
 
 export const notificationAttemptLimit = 3;
+
+const rescheduledLocalTime = z.object({
+  date: z.iso.date(),
+  time: z.string().regex(/^(?:[1-9]|1[0-2]):[0-5]\d [AP]M$/),
+});
 
 async function loadMessage(tx: TenantTransaction, orgId: string, id: string) {
   const [notice] = await tx
@@ -22,6 +28,8 @@ async function loadMessage(tx: TenantTransaction, orgId: string, id: string) {
       relatedType: notifications.relatedType,
       relatedId: notifications.relatedId,
       appointmentIds: sql<unknown>`${notifications.payload}->'appointmentIds'`,
+      rescheduledTime: sql<unknown>`CASE WHEN ${notifications.template} = 'appointment.rescheduled'
+        THEN jsonb_build_object('date', ${notifications.payload}->'date', 'time', ${notifications.payload}->'time') END`,
       status: notifications.status,
       attempts: notifications.attempts,
       lease: notifications.sentAt,
@@ -37,6 +45,7 @@ async function loadMessage(tx: TenantTransaction, orgId: string, id: string) {
   if (ids && !ids.success) return undefined;
   const occurrences = await tx
     .select({
+      patientId: appointments.patientId,
       startsAt: appointments.startsAt,
       branchName: branches.name,
       doctorName: doctors.displayName,
@@ -59,9 +68,27 @@ async function loadMessage(tx: TenantTransaction, orgId: string, id: string) {
       ),
     )
     .orderBy(asc(appointments.startsAt));
-  if (ids && occurrences.length !== ids.data.length) return undefined;
-  const mail = appointmentMail(notice.template, series, occurrences);
-  return mail && { notice, mail };
+  const patientId = occurrences[0]?.patientId;
+  const singlePatientId = occurrences.every((row) => row.patientId === patientId)
+    ? patientId
+    : undefined;
+  if (ids && occurrences.length !== ids.data.length) return { patientId: singlePatientId };
+  const reschedule =
+    notice.template === 'appointment.rescheduled'
+      ? rescheduledLocalTime.safeParse(notice.rescheduledTime)
+      : undefined;
+  if (reschedule && !reschedule.success) return { patientId: singlePatientId };
+  const mail = appointmentMail(notice.template, series, occurrences, reschedule?.data);
+  return { notice, mail, patientId: singlePatientId };
+}
+
+function activeClaim(orgId: string, id: string, claim: Date) {
+  return and(
+    eq(notifications.organizationId, orgId),
+    eq(notifications.id, id),
+    eq(notifications.status, 'sending'),
+    eq(notifications.sentAt, claim),
+  );
 }
 
 export class NotificationDelivery {
@@ -96,21 +123,22 @@ export class NotificationDelivery {
   async deliver(orgId: string, id: string, claim: Date): Promise<void> {
     const message = await this.runInTenant(orgId, async (tx) => {
       const loaded = await loadMessage(tx, orgId, id);
-      if (!loaded) {
+      if (!loaded?.mail || !loaded.notice) {
         await tx.insert(auditLogs).values({
           organizationId: orgId,
           actorType: 'system',
           action: 'job.tenant_mismatch',
           resourceType: 'notification',
           resourceId: id,
+          patientId: loaded?.patientId ?? null,
           outcome: 'error',
         });
         return undefined;
       }
-      const { status, fresh, lease } = loaded.notice;
-      return status === 'sending' && fresh && lease?.getTime() === claim.getTime()
-        ? loaded
-        : undefined;
+      const { notice, mail } = loaded;
+      const { status, fresh, lease } = notice;
+      if (status !== 'sending' || !fresh || lease?.getTime() !== claim.getTime()) return undefined;
+      return { notice, mail };
     });
     if (!message) return;
 
@@ -119,8 +147,8 @@ export class NotificationDelivery {
     try {
       await this.transport.sendMail({ from: this.from, to: notice.to, ...mail });
       sent = true;
-    } catch {
-      // SMTP exceptions may contain the recipient or message text.
+    } catch (error) {
+      logNotificationError(error, id);
     }
 
     const attempts = notice.attempts + 1;
@@ -141,14 +169,7 @@ export class NotificationDelivery {
                     : sql`now() + ${retryInSeconds} * interval '1 second'`,
               },
         )
-        .where(
-          and(
-            eq(notifications.organizationId, orgId),
-            eq(notifications.id, id),
-            eq(notifications.status, 'sending'),
-            eq(notifications.sentAt, claim),
-          ),
-        );
+        .where(activeClaim(orgId, id, claim));
     });
   }
 }

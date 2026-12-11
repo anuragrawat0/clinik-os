@@ -317,6 +317,7 @@ export class AppointmentService {
         action,
         resourceType: 'appointment',
         resourceId: item.id,
+        patientId: item.patientId,
         outcome: 'success',
         metadata: {
           patientId: item.patientId,
@@ -448,6 +449,7 @@ export class AppointmentService {
     const locked = await this.organization.lockForMember(actor, seriesManage);
     const { tx, orgId, userId } = locked;
     const target = await this.rules.target(locked, input, seriesManage);
+    assertFutureStart(input.firstStartsAt, this.clock.now());
     const conflicts: { startsAt: Date; reason: ConflictReason }[] = [];
     const slots: { startsAt: Date; endsAt: Date }[] = [];
     let durationMinutes: number | undefined;
@@ -519,6 +521,7 @@ export class AppointmentService {
         action: 'appointment_series.created',
         resourceType: 'appointment_series',
         resourceId: series.id,
+        patientId: input.patientId,
         outcome: 'success',
         metadata: { occurrences: booked.length },
       },
@@ -586,6 +589,7 @@ export class AppointmentService {
         action: 'appointment_series.cancelled',
         resourceType: 'appointment_series',
         resourceId: id,
+        patientId: series.series.patientId,
         outcome: 'success',
         metadata: {
           fromStatus: 'active',

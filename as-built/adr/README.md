@@ -1,8 +1,8 @@
 # Architecture decision records
 
-The six baseline docs are frozen at v1.2. ADRs in this folder and docs/AS_BUILT.md override them where they conflict. Read these first.
+The six baseline docs are frozen at v1.2. ADRs in this folder and `as-built/AS_BUILT.md` override them where they conflict. Read these first.
 
-The baseline documents are [ARCHITECTURE](../ARCHITECTURE.md), [DATABASE_DESIGN](../DATABASE_DESIGN.md), [RBAC_MATRIX](../RBAC_MATRIX.md), [DEVELOPMENT_ROADMAP](../DEVELOPMENT_ROADMAP.md), [LOCAL_DEVELOPMENT](../LOCAL_DEVELOPMENT.md), and [PROJECT_CONTEXT](../PROJECT_CONTEXT.md). See [AS_BUILT.md](../AS_BUILT.md) for the M1 implementation and [STATUS.md](../STATUS.md) for verification.
+The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE_DESIGN](../../docs/DATABASE_DESIGN.md), [RBAC_MATRIX](../../docs/RBAC_MATRIX.md), [DEVELOPMENT_ROADMAP](../../docs/DEVELOPMENT_ROADMAP.md), [LOCAL_DEVELOPMENT](../../docs/LOCAL_DEVELOPMENT.md), and [PROJECT_CONTEXT](../../docs/PROJECT_CONTEXT.md). See [AS_BUILT.md](../AS_BUILT.md) for the implementation record and [STATUS.md](../STATUS.md) for verification.
 
 | ID                                           | Title                                           | Status                | Baseline sections superseded or clarified                |
 | -------------------------------------------- | ----------------------------------------------- | --------------------- | -------------------------------------------------------- |
@@ -19,3 +19,6 @@ The baseline documents are [ARCHITECTURE](../ARCHITECTURE.md), [DATABASE_DESIGN]
 | [D39](D39-doctor-self-service.md)            | Doctor self-service and availability management | Accepted, implemented | RBAC_MATRIX §3.2                                         |
 | [D40](D40-appointment-booking.md)            | Appointment booking and lifecycle               | Accepted, implemented | ARCHITECTURE §6.2 and DATABASE_DESIGN §6 and §9          |
 | [D41](D41-appointment-outbox.md)             | Appointment notification outbox                 | Accepted, implemented | ARCHITECTURE §3.6 and DATABASE_DESIGN §6 and §11.3       |
+| [D42](D42-wf2-acceptance.md)                 | WF-2 acceptance evidence                        | Accepted, implemented | DEVELOPMENT_ROADMAP §0.1                                 |
+| [D43](D43-notification-delivery.md)          | Notification delivery                           | Accepted, implemented | ARCHITECTURE §3.7 and DATABASE_DESIGN §11.3              |
+| [D44](D44-audit-patient-link.md)             | Patient links in audit events                   | Accepted, implemented | DATABASE_DESIGN §9                                       |

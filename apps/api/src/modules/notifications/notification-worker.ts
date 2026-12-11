@@ -2,8 +2,9 @@ import type { PgBoss } from 'pg-boss';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { notificationAttemptLimit, type NotificationDelivery } from './notification-delivery';
+import { logNotificationError, notificationQueue } from './notification-log';
 
-export const notificationQueue = 'send-notification';
+export { notificationQueue } from './notification-log';
 const discovery = { orgId: null, entityIds: [] };
 const jobData = z.union([
   z.strictObject({ orgId: z.null(), entityIds: z.tuple([]) }),
@@ -38,7 +39,8 @@ export class NotificationWorker {
     try {
       if (orgId === null) await this.discover();
       else await this.delivery.deliver(orgId, entityIds[0], createdOn);
-    } catch {
+    } catch (error) {
+      logNotificationError(error, orgId === null ? null : entityIds[0]);
       throw new Error('NOTIFICATION_JOB_FAILED');
     }
   }

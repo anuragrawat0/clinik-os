@@ -265,6 +265,7 @@ export class AppointmentSeriesController {
   @ApiBody({ type: SeriesBookingDto })
   @ApiCreatedResponse({ type: SeriesResultDto })
   @ApiExtraModels(SeriesConflictProblemDto)
+  @ApiResponse({ status: 422, description: 'APPOINTMENT_IN_PAST' })
   @ApiResponse({
     status: 409,
     description: 'SERIES_CONFLICT',

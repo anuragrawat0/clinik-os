@@ -8,6 +8,7 @@ import { CLOCK, type Clock } from '../../core/clock/clock';
 import { branches, organizations } from '../../core/db/schema/m1a';
 import { patients } from '../../core/db/schema/m2a';
 import { parseInput } from '../../core/errors/http-validation';
+import { DomainEventBus } from '../../core/events';
 import {
   cursorPage,
   cursorPageWithPosition,
@@ -74,6 +75,7 @@ export class PatientService {
   constructor(
     @Inject(AuditWriter) private readonly audit: AuditWriter,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(DomainEventBus) private readonly events: DomainEventBus,
   ) {}
 
   private async today({ tx, orgId }: TenantOperation): Promise<string> {
@@ -336,12 +338,10 @@ export class PatientService {
     meta: RequestMeta,
   ) {
     await this.lockDuplicateTarget(actor, id, existingPatientId, true);
-    const updated = await this.update(actor, id, { status: 'inactive' });
-    await this.record(actor, meta, id, 'patient.marked_duplicate', ['status'], {
+    return this.inactivate(actor, id, meta, 'patient.marked_duplicate', {
       existingPatientId,
       reasonCode: 'duplicate_of_existing',
     });
-    return patientDto(updated);
   }
 
   async deactivate(
@@ -356,8 +356,23 @@ export class PatientService {
       const patient = await this.find(actor, id, true);
       if (patient.status !== 'active') stateChanged();
     }
+    return this.inactivate(actor, id, meta, 'patient.deactivated', input);
+  }
+
+  private async inactivate(
+    actor: TenantOperation,
+    id: string,
+    meta: RequestMeta,
+    action: 'patient.marked_duplicate' | 'patient.deactivated',
+    metadata: Record<string, unknown>,
+  ) {
     const updated = await this.update(actor, id, { status: 'inactive' });
-    await this.record(actor, meta, id, 'patient.deactivated', ['status'], input);
+    await this.record(actor, meta, id, action, ['status'], metadata);
+    await this.events.emit(
+      'patient.inactivated',
+      { orgId: actor.orgId, patientId: id },
+      { ...meta, tx: actor.tx, actorUserId: actor.userId },
+    );
     return patientDto(updated);
   }
 
@@ -386,6 +401,7 @@ export class PatientService {
         actorUserId: userId,
         resourceType: 'patient',
         resourceId: id,
+        patientId: id,
         outcome: 'success',
         changedFields,
         metadata,

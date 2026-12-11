@@ -47,8 +47,13 @@ async function fixture(orgId = organizationA) {
   return { doctor, doctorId, patientId, branchId };
 }
 
-async function seedNotifications(count: number, orgId = organizationA, distinctRecipients = false) {
-  const { doctor, doctorId, patientId, branchId } = await fixture(orgId);
+async function seedNotifications(
+  count: number,
+  orgId = organizationA,
+  distinctRecipients = false,
+  recordedFixture?: Awaited<ReturnType<typeof fixture>>,
+) {
+  const { doctor, doctorId, patientId, branchId } = recordedFixture ?? (await fixture(orgId));
   const {
     rows: [appointment],
   } = await http.harness.adminPool.query<{ id: string }>(
@@ -61,7 +66,7 @@ async function seedNotifications(count: number, orgId = organizationA, distinctR
     `INSERT INTO notifications (organization_id, recipient_email, template, related_type, related_id, dedupe_key, scheduled_for)
      SELECT $1, CASE WHEN $5 THEN 'recipient-' || n || '@example.test' ELSE $2 END,
       CASE WHEN n = 1 THEN 'appointment.confirmation' ELSE 'appointment.reminder_24h' END,
-      'appointment', $3, 'seed-' || n, now() - interval '1 second'
+      'appointment', $3::uuid, 'seed-' || $3::uuid::text || '-' || n, now() - interval '1 second'
      FROM generate_series(1, $4) n RETURNING id`,
     [orgId, recipient, appointment.id, count, distinctRecipients],
   );
@@ -291,6 +296,108 @@ describe('M2d worker and notification lifecycle', () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
   });
 
+  it('closes a claimed inactive-patient reminder without sending or retrying', async () => {
+    const patientFixture = await fixture();
+    const [, reminderId] = await seedNotifications(2, organizationA, false, patientFixture);
+    const { adminPool } = http.harness;
+    await adminPool.query(
+      "UPDATE notifications SET scheduled_for = now() + interval '1 hour' WHERE id <> $1",
+      [reminderId],
+    );
+    expect(await workers[0].discover()).toBe(1);
+    const owner = await http.member([{ role: 'org_owner', branchId: null }]);
+    await http
+      .call('post', `${orgPath()}/patients/${patientFixture.patientId}/deactivate`, owner.cookie)
+      .send({ reasonCode: 'other' })
+      .expect(200);
+    expect(await drain()).toBe(1);
+    expect(sendMail).not.toHaveBeenCalled();
+    const { rows } = await adminPool.query(
+      'SELECT status, attempts, last_error, sent_at FROM notifications WHERE id = $1',
+      [reminderId],
+    );
+    expect(rows).toEqual([
+      { status: 'cancelled', attempts: 0, last_error: 'PATIENT_INACTIVE', sent_at: null },
+    ]);
+    expect(await workers[0].discover()).toBe(0);
+  });
+
+  it.each(['deactivate', 'mark-duplicate'] as const)(
+    'cancels only the affected patient’s reminders before %s returns',
+    async (action) => {
+      const { adminPool } = http.harness;
+      const patient = await fixture();
+      const other = await fixture();
+      const [confirmation, pending, claimed] = await seedNotifications(
+        3,
+        organizationA,
+        false,
+        patient,
+      );
+      const [, otherReminder] = await seedNotifications(2, organizationA, false, other);
+      const [, foreignReminder] = await seedNotifications(2, organizationB);
+      const { rows: additional } = await adminPool.query<{ id: string }>(
+        `INSERT INTO notifications (organization_id, recipient_email, template, related_type, related_id, dedupe_key, scheduled_for)
+         SELECT organization_id, recipient_email, notice.template, related_type, related_id, notice.template, scheduled_for
+         FROM notifications CROSS JOIN (VALUES ('appointment.rescheduled'), ('appointment.cancellation')) notice(template)
+         WHERE id = $1 RETURNING id`,
+        [confirmation],
+      );
+      await adminPool.query(
+        "UPDATE notifications SET scheduled_for = now() + interval '1 hour' WHERE id <> $1",
+        [claimed],
+      );
+      const reminderState = async (ids: string[]) =>
+        (
+          await adminPool.query(
+            'SELECT id, status, attempts, last_error, sent_at FROM notifications WHERE id = ANY($1) ORDER BY id',
+            [ids],
+          )
+        ).rows;
+      const unaffected = [
+        confirmation,
+        otherReminder,
+        foreignReminder,
+        ...additional.map(({ id }) => id),
+      ];
+      const before = await reminderState(unaffected);
+      expect(await workers[0].discover()).toBe(1);
+      expect(await reminderState([pending, claimed])).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: pending, status: 'pending' }),
+          expect.objectContaining({ id: claimed, status: 'sending' }),
+        ]),
+      );
+      const owner = await http.member([{ role: 'org_owner', branchId: null }]);
+      await http
+        .call('post', `${orgPath()}/patients/${patient.patientId}/${action}`, owner.cookie)
+        .send(
+          action === 'deactivate'
+            ? { reasonCode: 'other' }
+            : { existingPatientId: other.patientId },
+        )
+        .expect(200);
+      expect(await reminderState([pending, claimed])).toEqual(
+        [pending, claimed].sort().map((id) => ({
+          id,
+          status: 'cancelled',
+          attempts: 0,
+          last_error: 'PATIENT_INACTIVE',
+          sent_at: null,
+        })),
+      );
+      expect(await reminderState(unaffected)).toEqual(before);
+      expect(await drain()).toBe(1);
+      expect(sendMail).not.toHaveBeenCalled();
+      await adminPool.query('UPDATE notifications SET scheduled_for = now() WHERE id = $1', [
+        otherReminder,
+      ]);
+      expect(await workers[0].discover()).toBe(1);
+      expect(await drain()).toBe(1);
+      expect(sendMail.mock.calls.map(([mail]) => mail.subject)).toEqual(['Appointment reminder']);
+    },
+  );
+
   it('ignores an obsolete lease when reclaiming a sending row after five minutes', async () => {
     await seedNotifications(1);
     expect(await workers[0].discover()).toBe(1);
@@ -377,6 +484,7 @@ describe('M2d worker and notification lifecycle', () => {
         status: 'pending',
         scheduled_for: new Date('2026-03-22T09:30:00Z'),
       },
+      { dedupe_key: `rescheduled:${id}:2`, status: 'pending', scheduled_for: clock.now() },
     ]);
     await http
       .call('post', `${seriesPath}/${body.id}/cancel?scope=future`, owner.cookie)
@@ -384,20 +492,90 @@ describe('M2d worker and notification lifecycle', () => {
       .expect(200);
     expect(await statuses()).toEqual([
       { status: 'cancelled', count: 4 },
-      { status: 'pending', count: 2 },
+      { status: 'pending', count: 3 },
     ]);
     await workers[0].discover();
     await drain();
     expect(sendMail.mock.calls.map(([message]) => message.subject).sort()).toEqual([
+      'Appointment rescheduled',
       'Appointment series booked',
       'Appointment series cancelled',
     ]);
     for (const [message] of sendMail.mock.calls) {
       expect(message.text).toContain('Mon, Mar 23, 2026 at 9:30 AM');
-      expect(message.text).toContain('Mon, Mar 30, 2026 at 9:00 AM');
-      expect(message.text).toContain('Mon, Apr 6, 2026 at 9:00 AM');
+      if (message.subject !== 'Appointment rescheduled') {
+        expect(message.text).toContain('Mon, Mar 30, 2026 at 9:00 AM');
+        expect(message.text).toContain('Mon, Apr 6, 2026 at 9:00 AM');
+      }
       expect(message.text).not.toContain(appointmentReason);
     }
+  });
+
+  it('queues one notice per reschedule within 24 hours and delivers each recorded branch-local time', async () => {
+    const { doctorId, patientId, branchId } = await fixture();
+    const owner = await http.member([{ role: 'org_owner', branchId: null }]);
+    const { adminPool } = http.harness;
+    await adminPool.query("UPDATE branches SET timezone = 'Asia/Kolkata' WHERE id = $1", [
+      branchId,
+    ]);
+    await adminPool.query(
+      `INSERT INTO availability_rules
+        (organization_id, doctor_id, branch_id, iso_weekday, start_minute, end_minute, slot_minutes, effective_from)
+       VALUES ($1, $2, $3, 1, 870, 960, 30, '2026-03-23')`,
+      [organizationA, doctorId, branchId],
+    );
+    const path = `${orgPath()}/appointments`;
+    const { body } = await http
+      .call('post', path, owner.cookie)
+      .set('Idempotency-Key', randomUUID())
+      .send({ doctorId, patientId, branchId, startsAt: firstStartsAt, visitMode: 'in_person' })
+      .expect(201);
+    for (const [version, startsAt] of [
+      [1, newStart],
+      [2, '2026-03-23T10:00:00Z'],
+    ] as const) {
+      await http
+        .call('post', `${path}/${body.id}/reschedule`, owner.cookie)
+        .set('If-Match', String(version))
+        .send({ startsAt })
+        .expect(200);
+    }
+    const { rows } = await adminPool.query(
+      'SELECT template, dedupe_key, payload FROM notifications WHERE related_id = $1 ORDER BY dedupe_key',
+      [body.id],
+    );
+    expect(rows.map(({ template }) => template)).toEqual([
+      'appointment.confirmation',
+      'appointment.rescheduled',
+      'appointment.rescheduled',
+    ]);
+    for (const [index, time] of ['3:00 PM', '3:30 PM'].entries()) {
+      expect(rows[index + 1]).toEqual({
+        template: 'appointment.rescheduled',
+        dedupe_key: `rescheduled:${body.id}:${index + 2}`,
+        payload: {
+          appointmentId: body.id,
+          doctorId,
+          patientId,
+          branchId,
+          date: '2026-03-23',
+          time,
+          branchName: 'Primary branch',
+          doctorName: 'Fixture Doctor',
+        },
+      });
+    }
+    expect(await workers[0].discover()).toBe(3);
+    expect(await drain()).toBe(3);
+    const notices = sendMail.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.subject === 'Appointment rescheduled');
+    expect(notices.map(({ text }) => text).sort()).toEqual(
+      ['3:00 PM', '3:30 PM'].map(
+        (time) =>
+          `Appointment rescheduled\nPrimary branch\nFixture Doctor\n\nMon, Mar 23, 2026 at ${time} India Standard Time\n`,
+      ),
+    );
   });
 
   it('dispatches a due row through the registered pg-boss cron and worker', async () => {

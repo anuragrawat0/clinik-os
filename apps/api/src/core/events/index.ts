@@ -21,6 +21,7 @@ export interface DomainEvents {
     before: readonly StaffRoleAssignment[];
     after: readonly StaffRoleAssignment[];
   };
+  'patient.inactivated': { orgId: string; patientId: string };
   'appointment.booked': AppointmentEvent & {
     series?: { id: string; confirmationStarts?: readonly Date[] };
   };
@@ -47,6 +48,7 @@ type Handler<K extends keyof DomainEvents> = (
 export class DomainEventBus {
   private readonly handlers: { [K in keyof DomainEvents]: Set<Handler<K>> } = {
     'staff.role_changed': new Set(),
+    'patient.inactivated': new Set(),
     'appointment.booked': new Set(),
     'appointment.rescheduled': new Set(),
     'appointment.cancelled': new Set(),

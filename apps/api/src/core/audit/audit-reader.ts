@@ -16,7 +16,6 @@ const auditCursorId = z
   .refine((value) => /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n);
 export const auditListQuery = z.strictObject({
   actorId: uuid,
-  // M3 will validate against the patient registry. In M1 only org audit history is available.
   patientId: uuid,
   action: z
     .string()

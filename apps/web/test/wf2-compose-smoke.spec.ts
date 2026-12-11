@@ -5,8 +5,8 @@ import { branchDate, localInstant } from '../src/features/doctors/availability-t
 import { problemMessage } from '../src/lib/api-client/problems';
 import type { components } from '../src/lib/api-client/schema';
 
-const web = 'http://127.0.0.1:3000';
-const mailpit = 'http://127.0.0.1:8025';
+const web = process.env.WF2_WEB_URL ?? 'http://127.0.0.1:3000';
+const mailpit = process.env.WF2_MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const api = `${web}/api/v1`;
 const timeout = 80_000;
 const writeHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
@@ -308,23 +308,68 @@ test('WF-2 receptionist books and moves a series, then the doctor completes the 
     const { id: patientId, mrn }: { id: string; mrn: string } = await patient.json();
     await check(reception.getByRole('heading', { name: mrn })).toBeVisible();
 
-    step = 'reject a series with an occupied second occurrence';
-    const second = new Date(starts.getTime() + 7 * day);
-    const blocker = await write(
-      reception,
-      'POST',
-      `${org}/appointments`,
-      {
-        branchId,
-        doctorId,
-        patientId,
-        visitMode: 'in_person',
-        startsAt: second.toISOString(),
-      },
-      201,
-      { ...writeHeaders, 'Idempotency-Key': randomUUID() },
+    step = 'warn and acknowledge a possible duplicate';
+    await reception.getByRole('link', { name: 'Patients', exact: true }).click();
+    await reception.getByRole('link', { name: 'Register patient', exact: true }).click();
+    await reception.getByLabel('First name', { exact: true }).fill('Synthetic');
+    await reception.getByLabel('Last name', { exact: true }).fill('Orchids');
+    await reception.getByLabel('Date of birth', { exact: true }).fill('1992-02-14');
+    await reception.getByLabel('Email', { exact: true }).fill(email('patient'));
+    const registrationResult = () =>
+      reception.waitForResponse(
+        (response) =>
+          response.url() === `${api}${org}/patients` && response.request().method() === 'POST',
+      );
+    const duplicateWarning = registrationResult();
+    await reception.getByRole('button', { name: 'Register patient', exact: true }).click();
+    const duplicate = await duplicateWarning;
+    expect(duplicate.status()).toBe(409);
+    expect((await duplicate.json()).code).toBe('POSSIBLE_DUPLICATE');
+    const warning = reception.getByRole('alertdialog', {
+      name: 'Possible duplicate patients',
+      exact: true,
+    });
+    await check(warning).toBeVisible();
+    const patientLink = reception.getByRole('link', { name: `Open existing ${mrn}`, exact: true });
+    const existing = warning.getByRole('listitem').filter({ has: patientLink });
+    await check(existing).toBeVisible();
+    await check(existing).toContainText(mrn);
+    await check(existing.getByRole('link')).toHaveAttribute(
+      'href',
+      `/o/${slug}/patients/${patientId}`,
     );
+    const acknowledged = registrationResult();
+    await warning.getByRole('button', { name: 'Create anyway' }).click();
+    const secondPatient = await acknowledged;
+    expect(secondPatient.request().postDataJSON()).toMatchObject({ acknowledgeDuplicates: true });
+    expect(secondPatient.status()).toBe(201);
+    const { id: secondPatientId, mrn: secondMrn }: { id: string; mrn: string } =
+      await secondPatient.json();
+    expect(secondPatientId).not.toBe(patientId);
+    await check(reception.getByRole('heading', { name: secondMrn })).toBeVisible();
+
+    step = 'race two single bookings for the same slot';
+    const second = new Date(starts.getTime() + 7 * day);
+    const competingBookings = await Promise.all(
+      [patientId, secondPatientId].map((id) =>
+        reception.request.post(`${api}${org}/appointments`, {
+          data: {
+            branchId,
+            doctorId,
+            patientId: id,
+            visitMode: 'in_person',
+            startsAt: second.toISOString(),
+          },
+          headers: { ...writeHeaders, 'Idempotency-Key': randomUUID() },
+        }),
+      ),
+    );
+    const [blocker, slotConflict] = competingBookings.sort((a, b) => a.status() - b.status());
+    expect(competingBookings.map((response) => response.status())).toEqual([201, 409]);
+    expect((await slotConflict.json()).code).toBe('SLOT_TAKEN');
     const { id: blockerId }: { id: string } = await blocker.json();
+
+    step = 'reject a series with an occupied second occurrence';
     await calendar(reception, date);
     const rejected = await seriesDialog(reception, mrn, starts, timezone);
     const conflictResponse = reception.waitForResponse(

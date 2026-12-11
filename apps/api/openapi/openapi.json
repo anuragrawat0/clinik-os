@@ -2741,6 +2741,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "APPOINTMENT_IN_PAST"
           }
         },
         "security": [

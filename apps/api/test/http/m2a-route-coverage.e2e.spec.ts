@@ -40,6 +40,8 @@ it('exposes exactly the M2a routes with the oracle permissions in Express and Op
     return { method, path: prefix + path, permission };
   });
   const controllers = collectControllerRoutes(app).filter(({ path }) => m2aPath.test(path));
+  for (const { controller } of controllers)
+    expect(Reflect.getMetadata(HIDE_FROM_PLATFORM_ADMIN, controller)).toBe(true);
   const key = ({ method, path }: { method: string; path: string }) => method + ' ' + path;
   const byKey = <T extends { method: string; path: string }>(routes: T[]) =>
     routes.sort((a, b) => key(a).localeCompare(key(b)));

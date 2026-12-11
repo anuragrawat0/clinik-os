@@ -8,3 +8,7 @@ A patient email address is required to enqueue a notice. Appointment payloads co
 
 - [Outbox handler](../../apps/api/src/modules/notifications/appointment-outbox.ts)
 - [Outbox rows and payload tests](../../apps/api/test/http/m2c-appointments.e2e.spec.ts)
+
+## Amended 2026-12-07
+
+Every successful reschedule with a patient email address queues one immediate `appointment.rescheduled` notice for the new version, including moves into the next 24 hours. It uses the same payload fields as the other individual appointment notices and records the new branch-local date and time. Delivery uses that recorded time for each version. The previous reminder is cancelled and a replacement is queued only when its 24-hour delivery time is still in the future.

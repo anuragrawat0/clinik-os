@@ -16,9 +16,11 @@ const messages: Readonly<Record<string, string>> = {
   APPOINTMENT_IN_PAST: 'Choose a start time in the future.',
   SERIES_CONFLICT: 'The series could not be booked. Review the conflicting dates.',
   INVALID_TRANSITION: 'This appointment cannot move to the selected status.',
+  VERSION_REQUIRED: 'Reopen the appointment to load its current details, then try again.',
   VERSION_CONFLICT: 'This appointment changed. Review the current details and try again.',
   IDEMPOTENCY_KEY_REUSED:
     'This booking was already submitted. Reopen the booking dialog to start a new one.',
+  IDEMPOTENCY_KEY_REQUIRED: 'Reopen the booking dialog and submit the booking again.',
   PATIENT_INACTIVE: 'Choose an active patient.',
   INVALID_AVAILABILITY_HOURS: 'Enter an end time after the start time for each block.',
   INVALID_EXCEPTION_LOCAL_TIME:
