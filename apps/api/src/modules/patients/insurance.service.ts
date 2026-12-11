@@ -108,6 +108,7 @@ export class InsuranceService {
         actorUserId: userId,
         resourceId: policy.id,
         resourceType: 'insurance_policy',
+        patientId: policy.patientId,
         outcome: 'success',
         changedFields,
       },

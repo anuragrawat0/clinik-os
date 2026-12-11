@@ -12,3 +12,5 @@ Booking uses the organization's existing mutation lock to coordinate with role a
 
 - [Appointment service](../../apps/api/src/modules/scheduling/appointment.service.ts)
 - [Booking and lifecycle tests](../../apps/api/test/http/m2c-appointments.e2e.spec.ts)
+
+**2026-12-07 replay note.** The service checks the key under the organization lock before evaluating availability. The successful response is stored as the last write in the booking transaction.

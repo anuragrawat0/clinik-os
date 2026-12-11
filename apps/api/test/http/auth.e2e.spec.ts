@@ -1327,10 +1327,15 @@ describe('provisioning and tenant access', () => {
     const roles = (await get('/me').set('Cookie', target.cookie).expect(200)).body.memberships[0]
       .roles;
     expect([[adminRole, doctorRole], [receptionistRole]]).toContainEqual(roles);
-    await assertAuditActions([
+    const expectedAudits: [string, string][] = [
       ['member.roles_replaced', organizationA],
       ['member.roles_replaced', organizationA],
-    ]);
+    ];
+    if (roles.some(({ role }: { role: string }) => role === 'doctor')) {
+      // The receptionist replacement committed first. Regranting doctor creates the profile.
+      expectedAudits.push(['doctor.profile.created', organizationA]);
+    }
+    await assertAuditActions(expectedAudits);
   });
 
   it('transfers ownership exactly once under concurrency and leaves password lockout alone', async () => {

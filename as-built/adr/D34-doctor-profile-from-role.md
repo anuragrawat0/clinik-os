@@ -20,3 +20,7 @@ Migration 0004 materializes doctor profiles for active memberships with existing
 - [Transactional event bus](../../apps/api/src/core/events/index.ts)
 - [Doctor profile handler](../../apps/api/src/modules/scheduling/doctor.service.ts)
 - [Doctor lifecycle, authorization and rollback tests](../../apps/api/test/http/m2a-doctors.e2e.spec.ts)
+
+## Catalogue note · 2026-12-07
+
+The current permission catalogue has 40 actions. See [AS_BUILT.md](../AS_BUILT.md#m1).

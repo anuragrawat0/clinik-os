@@ -26,6 +26,7 @@ const systemCodes = new Set([
   'EADDRNOTAVAIL',
   'ECONNREFUSED',
   'ECONNRESET',
+  'EAI_AGAIN',
   'EHOSTUNREACH',
   'ENETUNREACH',
   'ENOTFOUND',
@@ -47,6 +48,11 @@ export function errorCode(error: unknown): string | undefined {
   if (error instanceof DatabaseError)
     return /^[A-Z0-9]{5}$/.test(error.code) ? error.code : undefined;
   return /^[A-Z][A-Z0-9_]{1,31}$/.test(error.code) ? error.code : undefined;
+}
+
+export function systemErrorCode(error: unknown): string | undefined {
+  const code = errorCode(error);
+  return code && systemCodes.has(code) ? code : undefined;
 }
 
 export function errorConstraint(error: unknown): string | undefined {

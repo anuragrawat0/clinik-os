@@ -500,7 +500,7 @@ describe('M2c staff appointments', () => {
       .send({ reasonCode: 'other' })
       .expect(200);
     const final = await notices();
-    expect(final).toHaveLength(4);
+    expect(final).toHaveLength(5);
     expect(final).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ dedupe_key: `reminder24h:${id}:2`, status: 'cancelled' }),

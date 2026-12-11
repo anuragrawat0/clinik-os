@@ -3685,6 +3685,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["SeriesConflictProblemDto"];
                 };
             };
+            /** @description APPOINTMENT_IN_PAST */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     AppointmentSeriesController_cancel: {

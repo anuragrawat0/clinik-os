@@ -1,6 +1,6 @@
 # Local development notes
 
-These notes supplement [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md) for M1.
+These notes supplement [LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md) for M1.
 
 ## Create a platform administrator
 
@@ -34,7 +34,7 @@ Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and
 ## Start and rebuild
 
 - After pulling, run the migrate step before `start:dev`. PostgreSQL error `42P01` means a missing migration in this startup path. With `MIGRATOR_DATABASE_URL` set to the local `clinic_migrator` connection, run `pnpm --filter @clinik/api build`, then `pnpm db:migrate`, then `pnpm --filter @clinik/api start:dev`.
-- Use `docker compose up --build -d` for local startup so service images reflect the checkout. The CI startup follows the same rebuild rule. [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md#start-the-stack), [ci.yml:69](../.github/workflows/ci.yml#L69)
+- Use `docker compose up --build -d` for local startup so service images reflect the checkout. The CI startup follows the same rebuild rule. [LOCAL_DEVELOPMENT.md](../docs/LOCAL_DEVELOPMENT.md#start-the-stack), [ci.yml:69](../.github/workflows/ci.yml#L69)
 - Inside Compose, set `SMTP_HOST=mailpit`. The API container's loopback reaches the API container itself. Shell variables take precedence over `.env` for Compose interpolation. Clear a stale shell override before relying on the file. [docker-compose.yml:47](../docker-compose.yml#L47), [docker-compose.yml:82](../docker-compose.yml#L82), [.env.example:24](../.env.example#L24), [M1 audit:9](audits/2026-11-28-m1-audit.md#L9)
 - Before `pnpm build`, unset an inherited `NODE_ENV`. In PowerShell use `Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue`. The root build calls the API and Next build scripts. [package.json:10](../package.json#L10), [apps/web/package.json:10](../apps/web/package.json#L10)
 - Mailpit loses messages when its container is recreated because the service has no persistence volume. [docker-compose.yml:47](../docker-compose.yml#L47)
@@ -44,3 +44,83 @@ Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and
 ## Swagger
 
 Swagger exposure is disabled by default. Set `ENABLE_SWAGGER=true` or `1` in the API process environment to enable `/api/docs` and `/api/docs-json`. Use `false` or `0` to disable it. The values are case-insensitive, and any other value fails config validation. A shell export alone does not forward this flag to the Compose API service because the checked-in service environment does not pass it through. Generating the OpenAPI snapshot works with the routes disabled. [config.ts:10](../apps/api/src/core/config/config.ts#L10), [http-app.ts:51](../apps/api/src/http-app.ts#L51), [generate.ts:8](../apps/api/src/core/openapi/generate.ts#L8), [docker-compose.yml:68](../docker-compose.yml#L68)
+
+## M2 migration checksum recovery · 2026-12-11
+
+The owner reported successful role logins, Compose credentials matching `.env`, zero `FATAL` matches, and 0001–0007 recorded in `clinik_meta.schema_migrations`. The runner hashes the UTF-8 up file, a NUL byte, and the UTF-8 down file. It preserves line endings in both inputs. The pair digests below are from the working tree and local `master` (`5e1f7e6`). [Migrator](../apps/api/src/core/db/migrate.ts)
+
+| Migration                      | Stored SHA-256                                                     | Current SHA-256                                                             | Last local `master` file change      |
+| ------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------ |
+| `0001_foundations`             | `4b27411556d484aa2d017492777dac85d637eccb00f22e9ec9b41ef4feef4f6d` | Match                                                                       | `30678b6`                            |
+| `0002_m1a_identity_tenancy`    | `4fc85eee0b8b8de3c4ba0639c2092ff00346e7ae31436d2136953677e90f96cd` | Match                                                                       | `6835d2f`                            |
+| `0003_v12_alignment`           | `155892f557b867d62a06ac4b914e0fefda9f24117eb994e41989b364bbf8bb37` | Match                                                                       | `5ac239e`                            |
+| `0004_m2a_doctors_patients`    | `2091e96b79eb2036b9b7d2a88e41eecc3e93a62bb71466504f36640b24b8a35d` | Match                                                                       | `d6b52f0`                            |
+| `0005_m2b_availability`        | `a14980a9db346cf7763d1d40e0d0c5c11405fffc0f4592a87e769bf10f666cba` | Match                                                                       | `67fc4e4`                            |
+| `0006_canonical_time_zones`    | `5ab694f4460ea6c13b82e24eabc20638b470807aa0842d4f704c699d0e599a38` | Match                                                                       | `67fc4e4`                            |
+| `0007_m2c_appointments`        | `8696bd849a563f10ad0a511f903996b42e04d9139c863952a307340219c18480` | Mismatch `c4e74d7f55ed7e11dfb527a63b51f900692d9333808d0f1a753471c4fd1622dc` | `862a2b1`, which introduced the pair |
+| `0008_m2d_notification_worker` | Pending                                                            | `6d340b6503b21b385414d2e9142bce7546ea4195d1ac816bd33df303b4cf54c5`          | `ea05a9b`                            |
+
+Using the end of each date in Asia/Kolkata and the first-parent history of local `master`, the checks found these exact pair digests in the snapshots below. Later migration pairs were absent at the corresponding cutoff.
+
+- 2026-11-21 (`5ac239e`), 0001–0003.
+- 2026-11-29 (`ab22cf4`), 0001–0004.
+- 2026-11-30 (`43111bd`), 0001–0004.
+- 2026-12-04 (`a766611`), 0001–0006.
+
+Both 0007 files at `862a2b1` have the same bytes as the current LF pair. Converting both to CRLF reproduces the exact stored digest. The Git history shows no later edit to either file. The runner connects, checks the non-superuser `clinic_migrator` role, acquires its advisory lock, reads and sorts migration pairs, and loads history before comparing the digest for 0007. That comparison throws before the 0008 migration body runs. The current up path ignores history names absent from the local file list and has no separate gap check. The down path checks the latest history row against its local pair.
+
+### Owner recovery · DATA KEPT
+
+Before restarting migration services, run this once. It verifies the checkout's pair digest and updates only the known 0007 checksum. The transaction aborts if 0008 is already recorded or the expected old checksum is absent.
+
+```powershell
+Set-Location C:\dev\c-project
+$checksum = @'
+const { readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const base = 'apps/api/migrations/0007_m2c_appointments';
+console.log(createHash('sha256').update(readFileSync(base + '.up.sql', 'utf8'))
+  .update('\0').update(readFileSync(base + '.down.sql', 'utf8')).digest('hex'));
+'@ | node
+if ($LASTEXITCODE -ne 0 -or $checksum -cne 'c4e74d7f55ed7e11dfb527a63b51f900692d9333808d0f1a753471c4fd1622dc') {
+    throw 'Unexpected migration 0007 file checksum'
+}
+@'
+BEGIN;
+SELECT pg_advisory_xact_lock(1947120026);
+DO $repair$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM clinik_meta.schema_migrations
+    WHERE name = '0008_m2d_notification_worker'
+  ) THEN
+    RAISE EXCEPTION 'Expected 0008 to be pending';
+  END IF;
+  UPDATE clinik_meta.schema_migrations
+  SET checksum = 'c4e74d7f55ed7e11dfb527a63b51f900692d9333808d0f1a753471c4fd1622dc'
+  WHERE name = '0007_m2c_appointments'
+    AND checksum = '8696bd849a563f10ad0a511f903996b42e04d9139c863952a307340219c18480';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Expected the 0007 CRLF checksum';
+  END IF;
+END;
+$repair$;
+COMMIT;
+'@ | docker compose -p clinik-os exec -T postgres psql -X -U postgres -d clinik_os -v ON_ERROR_STOP=1
+if ($LASTEXITCODE -ne 0) { throw 'Checksum repair failed' }
+```
+
+### Owner rebuild · DATA KEPT (PostgreSQL)
+
+```powershell
+docker compose -p clinik-os up -d --build
+if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed' }
+docker compose -p clinik-os ps -a
+docker compose -p clinik-os exec -T postgres psql -X -U postgres -d clinik_os -c 'SELECT name FROM clinik_meta.schema_migrations ORDER BY name'
+```
+
+This recovery retains the PostgreSQL volume and changes only migration metadata before 0008 runs. Existing Mailpit messages depend on the lifetime of the Mailpit container.
+
+### Proposed CI guard
+
+Compare against the trusted PR base SHA with `git diff --exit-code --no-renames --diff-filter=MDT "$BASE_SHA" HEAD -- apps/api/migrations`. Use the base revision from the PR event and retain the checkout of that revision. This rejects modifications, deletions, and type changes to merged files, including the deleted side of a rename. New migration pairs can still be added. Keep the migration up/down/up test in CI to verify new pairs.

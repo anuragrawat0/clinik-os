@@ -7,7 +7,7 @@ import { appointments, notifications } from '../../core/db/schema/m2c';
 import { DomainEventBus, type DomainEvents, type EventContext } from '../../core/events';
 
 type AppointmentEvent = DomainEvents['appointment.booked'];
-type Notice = 'confirmation' | 'reminder_24h' | 'cancellation';
+type Notice = 'confirmation' | 'reminder_24h' | 'cancellation' | 'rescheduled';
 
 function reminderKey(id: string, version: number) {
   return `reminder24h:${id}:${version}`;
@@ -26,18 +26,40 @@ class AppointmentOutbox implements OnModuleInit {
   constructor(@Inject(DomainEventBus) private readonly events: DomainEventBus) {}
 
   onModuleInit() {
+    this.events.subscribe('patient.inactivated', ({ orgId, patientId }, { tx }) =>
+      this.cancelPatientReminders(tx, orgId, patientId),
+    );
     this.events.subscribe('appointment.booked', (event, { tx }) =>
       this.enqueue(event, tx, event.series ? ['reminder_24h'] : ['confirmation', 'reminder_24h']),
     );
     this.events.subscribe('appointment.rescheduled', async (event, { tx }) => {
       await this.cancelReminder(event, tx, event.previousVersion);
-      await this.enqueue(event, tx, ['reminder_24h']);
+      await this.enqueue(event, tx, ['rescheduled', 'reminder_24h']);
     });
     this.events.subscribe('appointment.cancelled', async (event, { tx }) => {
       await this.cancelReminder(event, tx, event.version);
       if (!event.seriesCancellation || event.seriesCancellation.appointmentIds)
         await this.enqueue(event, tx, ['cancellation'], event.seriesCancellation);
     });
+  }
+
+  private async cancelPatientReminders(tx: EventContext['tx'], orgId: string, patientId: string) {
+    const patientAppointments = tx
+      .select({ id: appointments.id })
+      .from(appointments)
+      .where(and(eq(appointments.organizationId, orgId), eq(appointments.patientId, patientId)));
+    await tx
+      .update(notifications)
+      .set({ status: 'cancelled', lastError: 'PATIENT_INACTIVE', sentAt: null })
+      .where(
+        and(
+          eq(notifications.organizationId, orgId),
+          eq(notifications.template, 'appointment.reminder_24h'),
+          eq(notifications.relatedType, 'appointment'),
+          inArray(notifications.status, ['pending', 'sending']),
+          inArray(notifications.relatedId, patientAppointments),
+        ),
+      );
   }
 
   private async cancelReminder(event: AppointmentEvent, tx: EventContext['tx'], version: number) {

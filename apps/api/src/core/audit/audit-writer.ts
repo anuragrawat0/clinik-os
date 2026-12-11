@@ -15,6 +15,7 @@ export interface AuditEvent {
   organizationId?: string | null;
   resourceType: string;
   resourceId?: string | null;
+  patientId?: string | null;
   requestId?: string | null;
   ip?: string | null;
   userAgent?: string | null;
@@ -64,6 +65,7 @@ export class AuditWriter {
         action: event.action,
         resourceType: event.resourceType,
         resourceId: event.resourceId ?? null,
+        patientId: event.patientId ?? null,
         outcome: event.outcome,
         requestId: event.requestId ?? null,
         ip: event.ip && isIP(event.ip) !== 0 ? event.ip : null,
