@@ -152,6 +152,10 @@ export function inputProblem(code: string): Error {
   return new ApiProblem(problemMessage({ code }), code, 400);
 }
 
+export function unconfirmedPrescriptionSave(): Error {
+  return new ApiProblem('The server did not confirm the prescription save.');
+}
+
 export function checkResponse(response: Response, error: unknown): void {
   if (!response.ok) {
     throw new ApiProblem(

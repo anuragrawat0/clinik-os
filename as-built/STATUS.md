@@ -261,7 +261,7 @@ Baseline `06b980d4e82286e5eb2729a9d153cba46ea0fc86`.
 | Encounter lifecycle and clinical features in the original 3a run | Partial                | Local HTTP tests covered encounter start and concurrency, verification, completion gating, clinical record writes and allowed-read auditing. The separate review table credits Opus for the additional lifecycle checks. [HTTP suite](../apps/api/test/http/m3a-emr.e2e.spec.ts)                                                  |
 | Workspace, chart and access panel                                | Verified               | Chromium fixture tests exercised autosave, signing, amendments, accessible completion feedback, chart and allergy editing, and owner access. A separate live Chromium walkthrough used a built Next app, the real API and a disposable Testcontainers database. [Chromium suite](../apps/web/test/unit/ui-accessibility.spec.tsx) |
 | WF-2 via CI Compose smoke                                        | Implemented-unverified | WF-2 is discoverable in Playwright. The local guardrails reserve Compose smoke for CI. [Workflow](../.github/workflows/ci.yml)                                                                                                                                                                                                    |
-| WF-3                                                             | Partial                | The CI spec covers the 3a visit, chart and access-audit workflow. Labs, results and Synthea history are 3b. Live Compose results are pending. [Workflow](../.github/workflows/ci.yml)                                                                                                                                             |
+| WF-3                                                             | Partial                | The 3a visit, chart and access-audit workflow passed live on `clinik-smoke` on 2026-12-13. Labs, results and Synthea history are 3b. [Live run](#m3a--wf-3-compose-smoke-fix--2026-12-13)                                                                                                                                         |
 | M3b                                                              | Missing                | Lab orders and results, observations, files, seed and summary management belong to the next slice. [Backlog](BACKLOG.md)                                                                                                                                                                                                          |
 
 #### Owner browser checks
@@ -372,6 +372,46 @@ Each targeted test exited with status 1 after the named mutation. Original and r
 ?? as-built/adr/D47-diagnosis-codes.md
 ?? packages/shared/src/diagnosis.ts
 ```
+
+### M3a · WF-3 Compose smoke fix · 2026-12-13
+
+The WF-3 diagnosis timeout came from an exact text lookup at line 205 of the previous spec. The diagnosis text and the author's correction buttons render in the same list item, so Playwright sees the combined text. The revised smoke test checks the 201 response, the visible workspace row, and the same diagnosis ID and visible label in the second doctor's chart. [Encounter rendering](../apps/web/src/features/emr/encounter-orders.tsx#L69) · [WF-3](../apps/web/test/wf3-compose-smoke.spec.ts#L211)
+
+The earlier prescription attempt has no request trace that identifies its original failure. The previous save handler accepted any defined success body and closed the editor before refetching. The shared handler also closed the editor after status transitions. The editor now stays open on a rejected or unconfirmed write and shows a message from `problems.ts` beside the controls. A confirmed draft updates the list directly from the returned record, so its display does not depend on another GET. The smoke test also checks that the draft response contains two saved items and both are visible before signing. [Prescription save](../apps/web/src/features/emr/encounter-orders.tsx#L329) · [WF-3 draft assertion](../apps/web/test/wf3-compose-smoke.spec.ts#L233)
+
+#### Test changes
+
+| File and line                                                                         | Before                                                                                      | After                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [wf3-compose-smoke.spec.ts:211](../apps/web/test/wf3-compose-smoke.spec.ts#L211)      | Clicked Add diagnosis, then used exact text matching on a row that includes action buttons. | Verifies HTTP 201, the ICD-10 code and encounter, and the visible diagnosis row with its author control.                                                                                                                   |
+| [wf3-compose-smoke.spec.ts:233](../apps/web/test/wf3-compose-smoke.spec.ts#L233)      | Clicked Save prescription draft and proceeded to Sign prescription.                         | Verifies HTTP 201, draft state and both persisted items, then signs from that visible draft.                                                                                                                               |
+| [wf3-compose-smoke.spec.ts:271](../apps/web/test/wf3-compose-smoke.spec.ts#L271)      | The second doctor's chart check covered medication and owner access.                        | Also verifies the saved diagnosis by ID and its exact rendered chart label.                                                                                                                                                |
+| [ui-accessibility.spec.tsx:633](../apps/web/test/unit/ui-accessibility.spec.tsx#L633) | No Chromium regression covered rejected or unconfirmed prescription saves.                  | Exercises a 409 problem response, a 201 response missing the saved items, and a confirmed multi-item 201. Checks that the form and values survive both failures and that the valid draft renders without a follow-up read. |
+
+#### Prescription spot-revert
+
+Temporarily accepting an unconfirmed write caused the new Chromium test to exit 1 at the alert assertion. The original and restored SHA-256 values match byte for byte.
+
+| Original SHA-256                                                   | Mutated SHA-256                                                    | Restored SHA-256                                                   | Failing output                                                                                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `a01e6a41455ed049499ab18c4e9a18bf728b371e6a6093580ff6a21d2ea19c43` | `3de50fa5ba64075e4f6d852f4378304a4463a4ea2b41499ef7babf5703aabf4d` | `a01e6a41455ed049499ab18c4e9a18bf728b371e6a6093580ff6a21d2ea19c43` | `Expected: "The server did not confirm the prescription save."` and `Error: element(s) not found` |
+
+#### Live verification
+
+**Verified** with fresh `clinik-smoke` volumes and the checkout's production build mounted into cached API and web runtime images. The worker and web proxy reached readiness, and migration `0009_m3a_emr` rolled back and reapplied before the Playwright tests. The tests ran sequentially with one Playwright worker in CI order.
+
+```text
+[1/1] apps\web\test\wf2-compose-smoke.spec.ts:208:1 › WF-2 receptionist books and moves a series, then the doctor completes the visit
+  1 passed (42.1s)
+[1/1] apps\web\test\wf3-compose-smoke.spec.ts:79:1 › WF-3 doctors document and complete a visit, then the owner verifies chart access
+  1 passed (22.4s)
+```
+
+`docker compose -p clinik-smoke down -v --rmi local` removed the smoke containers, volumes and network. All Compose writes and migration commands targeted `clinik-smoke`.
+
+Both full `pnpm test` runs passed with `VITEST_MAX_WORKERS=4`. Each run passed 712 API tests across 59 files and 119 web tests across 11 files. The M3a review probes retain the bytes in the branch baseline.
+
+Lint, typecheck, boundary check, production build and `git diff --check` passed. OpenAPI and the TypeScript client regenerated byte-identically. Plain `pnpm format:check` flagged the pre-existing ignored `guardModernizeDelegation.mjs`. Formatting passed with the generated hook directory's existing `.gitignore` alongside the two root ignore files.
 
 ### M3a review fixes · 2026-12-12
 

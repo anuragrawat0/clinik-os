@@ -630,6 +630,108 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     ]);
   });
 
+  it('retains prescription draft fields until a write confirms the saved items', async () => {
+    await account('doctor');
+    await mockVisit('appointment-1');
+    const endpoint = `${api}/encounters/encounter-1/prescriptions`;
+    const item = {
+      medicationCode: null,
+      medicationCodeSystem: null,
+      route: null,
+      frequency: null,
+      durationDays: null,
+      quantity: null,
+      refills: 0,
+      instructions: null,
+    };
+    const saved = {
+      id: '00000000-0000-4000-8000-000000000010',
+      status: 'draft',
+      signedAt: null,
+      notes: 'Synthetic draft instruction',
+      items: [
+        {
+          ...item,
+          id: '00000000-0000-4000-8000-000000000011',
+          medicationDisplay: 'Synthetic medicine one',
+          dose: 'Synthetic dose',
+        },
+        {
+          ...item,
+          id: '00000000-0000-4000-8000-000000000012',
+          medicationDisplay: 'Synthetic medicine two',
+          dose: null,
+        },
+      ],
+    };
+    const submissions: unknown[] = [];
+    let reads = 0;
+    await page.route(`**${endpoint}`, (route) => {
+      if (route.request().method() === 'GET') {
+        reads++;
+        return route.fulfill({ json: [] });
+      }
+      submissions.push(route.request().postDataJSON());
+      if (submissions.length === 1) {
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: {
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail: 'The request could not be completed.',
+            instance: endpoint,
+            code: 'INVALID_TRANSITION',
+            requestId: 'synthetic-request',
+          },
+        });
+      }
+      return route.fulfill({
+        status: 201,
+        json: submissions.length === 2 ? { ...saved, items: [] } : saved,
+      });
+    });
+
+    await mount(`${clinic}/appointments/appointment-1/encounter`);
+    await expect(page.getByText('No prescriptions recorded.')).toBeVisible();
+    await page.getByRole('button', { name: 'New prescription' }).click();
+    const form = page.getByRole('form', { name: 'Prescription draft' });
+    const first = form.getByRole('group', { name: 'Medication 1' });
+    await first.getByLabel('Medication', { exact: true }).fill(saved.items[0].medicationDisplay);
+    await first.getByLabel('Dose', { exact: true }).fill(saved.items[0].dose!);
+    await form.getByRole('button', { name: 'Add medication' }).click();
+    const second = form.getByRole('group', { name: 'Medication 2' });
+    await second.getByLabel('Medication', { exact: true }).fill(saved.items[1].medicationDisplay);
+    await form.getByLabel('Prescription notes').fill(saved.notes);
+    const submit = form.getByRole('button', { name: 'Save prescription draft' });
+    await submit.click();
+    await expect(form.getByRole('alert')).toHaveText(
+      'This record cannot move to the selected status.',
+    );
+    await submit.click();
+    await expect(form.getByRole('alert')).toHaveText(
+      'The server did not confirm the prescription save.',
+    );
+    await expect(first.getByLabel('Medication', { exact: true })).toHaveValue(
+      saved.items[0].medicationDisplay,
+    );
+    await expect(first.getByLabel('Dose', { exact: true })).toHaveValue(saved.items[0].dose!);
+    await expect(second.getByLabel('Medication', { exact: true })).toHaveValue(
+      saved.items[1].medicationDisplay,
+    );
+    await expect(form.getByLabel('Prescription notes')).toHaveValue(saved.notes);
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    const draft = page.getByRole('region', { name: 'Prescription draft' });
+    await expect(draft.getByText(saved.items[0].medicationDisplay)).toBeVisible();
+    await expect(draft.getByText(saved.items[1].medicationDisplay)).toBeVisible();
+    expect(submissions).toHaveLength(3);
+    expect(submissions[1]).toEqual(submissions[0]);
+    expect(submissions[2]).toEqual(submissions[0]);
+    expect(reads).toBe(1);
+  }, 15_000);
+
   it('loads the owner access panel without issuing a clinical chart request', async () => {
     let chartReads = 0;
     const actions: (string | null)[] = [];

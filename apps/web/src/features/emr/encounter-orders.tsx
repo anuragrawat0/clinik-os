@@ -1,7 +1,7 @@
 'use client';
 
 import { commonIcd10Diagnoses } from '@clinik/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { LoadError, ReadError, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
-import { resourceData } from '@/lib/api-client/problems';
+import { resourceData, unconfirmedPrescriptionSave } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { DiagnosisActions } from './diagnosis-actions';
 import {
@@ -136,11 +136,13 @@ function PrescriptionForm({
   onSave,
   onCancel,
   busy,
+  error,
 }: {
   initial?: Prescription;
   onSave: (body: PrescriptionInput) => void;
   onCancel: () => void;
   busy: boolean;
+  error?: unknown;
 }) {
   const hydrated = useHydrated();
   const [rows, setRows] = useState<{ key: number; item?: Item }[]>(
@@ -254,6 +256,7 @@ function PrescriptionForm({
           />
         )}
       </FormField>
+      {error != null && <LoadError error={error} />}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -314,9 +317,11 @@ export function Prescriptions({
   const params = clinicalParams(orgId, id);
   const hydrated = useHydrated();
   const run = useSingleFlightSubmit();
+  const cache = useQueryClient();
+  const queryKey = [...emrKey(orgId), id, 'prescriptions'];
   const [editing, setEditing] = useState<Prescription | 'new'>();
   const query = useQuery({
-    queryKey: [...emrKey(orgId), id, 'prescriptions'],
+    queryKey,
     gcTime: 0,
     queryFn: async ({ signal }) =>
       resourceData(await apiClient.GET(`${encounterPath}/prescriptions`, { params, signal })),
@@ -324,26 +329,51 @@ export function Prescriptions({
   const change = useMutation({
     gcTime: 0,
     mutationFn: async (input: RxAction) => {
-      if ('action' in input)
-        return resourceData(
+      if ('action' in input) {
+        resourceData(
           await apiClient.POST(`${encounterPath}/prescriptions/{prescriptionId}/{action}`, {
             params: { path: { ...params.path, prescriptionId: input.id, action: input.action } },
           }),
         );
-      if (input.id)
-        return resourceData(
-          await apiClient.PATCH(`${encounterPath}/prescriptions/{prescriptionId}`, {
+        return null;
+      }
+      const response = input.id
+        ? await apiClient.PATCH(`${encounterPath}/prescriptions/{prescriptionId}`, {
             params: { path: { ...params.path, prescriptionId: input.id } },
             body: input.body,
-          }),
-        );
-      return resourceData(
-        await apiClient.POST(`${encounterPath}/prescriptions`, { params, body: input.body }),
-      );
+          })
+        : await apiClient.POST(`${encounterPath}/prescriptions`, { params, body: input.body });
+      const draft = resourceData(response);
+      if (
+        response.response.status !== (input.id ? 200 : 201) ||
+        typeof draft?.id !== 'string' ||
+        !draft.id ||
+        (input.id && draft.id !== input.id) ||
+        draft.status !== 'draft' ||
+        draft.signedAt !== null ||
+        !Array.isArray(draft.items) ||
+        draft.items.length !== input.body.items.length ||
+        draft.items.some(
+          (item) =>
+            typeof item?.id !== 'string' || !item.id || typeof item.medicationDisplay !== 'string',
+        )
+      ) {
+        throw unconfirmedPrescriptionSave();
+      }
+      return draft;
     },
-    onSuccess: async () => {
+    onSuccess: async (draft) => {
+      if (!draft) {
+        await query.refetch();
+        return;
+      }
+      await cache.cancelQueries({ queryKey, exact: true });
+      cache.setQueryData<Prescription[]>(queryKey, (previous = []) =>
+        previous.some(({ id }) => id === draft.id)
+          ? previous.map((item) => (item.id === draft.id ? draft : item))
+          : [draft, ...previous],
+      );
       setEditing(undefined);
-      await query.refetch();
     },
   });
   const transition = (rxId: string, action: RxTransition) =>
@@ -371,7 +401,10 @@ export function Prescriptions({
                   type="button"
                   tone="quiet"
                   disabled={change.isPending || !!editing}
-                  onClick={() => setEditing(rx)}
+                  onClick={() => {
+                    change.reset();
+                    setEditing(rx);
+                  }}
                 >
                   Edit draft
                 </Button>
@@ -407,7 +440,7 @@ export function Prescriptions({
           )}
         </section>
       ))}
-      {change.isError && <LoadError error={change.error} />}
+      {!editing && change.isError && <LoadError error={change.error} />}
       {canAuthor &&
         open &&
         (editing ? (
@@ -415,6 +448,7 @@ export function Prescriptions({
             key={editing === 'new' ? 'new' : editing.id}
             initial={editing === 'new' ? undefined : editing}
             busy={change.isPending}
+            error={change.error}
             onCancel={() => {
               change.reset();
               setEditing(undefined);
@@ -430,7 +464,11 @@ export function Prescriptions({
             type="button"
             tone="quiet"
             className="justify-self-start"
-            onClick={() => setEditing('new')}
+            disabled={!hydrated || change.isPending}
+            onClick={() => {
+              change.reset();
+              setEditing('new');
+            }}
           >
             New prescription
           </Button>

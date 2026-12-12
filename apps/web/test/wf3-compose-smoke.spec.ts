@@ -199,11 +199,27 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   await doctor.getByRole('button', { name: 'Sign SOAP note' }).click();
   await check(doctor.getByRole('heading', { name: 'Signed note · Version 1' })).toBeVisible();
 
+  const visitResponse = await doctor.request.get(
+    `${api}${org}/appointments/${appointmentId}/encounter`,
+  );
+  expect(visitResponse.status()).toBe(200);
+  const visit: Schema['WorkspaceDto'] = await visitResponse.json();
+  const visitApi = `${api}${org}/encounters/${visit.id}`;
+  const diagnosisLabel = 'Essential (primary) hypertension (I10)';
   await doctor.getByLabel('ICD-10 diagnosis').selectOption('I10');
+  const diagnosisWrite = doctor.waitForResponse(
+    (response) =>
+      response.url() === `${visitApi}/diagnoses` && response.request().method() === 'POST',
+  );
   await doctor.getByRole('button', { name: 'Add diagnosis' }).click();
-  await check(
-    doctor.getByText('Essential (primary) hypertension (I10)', { exact: true }),
-  ).toBeVisible();
+  const writtenDiagnosis = await diagnosisWrite;
+  expect(writtenDiagnosis.status()).toBe(201);
+  const diagnosis: Schema['DiagnosisDto'] = await writtenDiagnosis.json();
+  expect(diagnosis).toMatchObject({ code: 'I10', encounterId: visit.id });
+  const diagnosisRow = doctor.getByRole('listitem').filter({ hasText: diagnosisLabel });
+  await check(diagnosisRow).toHaveCount(1);
+  await check(diagnosisRow).toBeVisible();
+  await check(diagnosisRow.getByRole('button', { name: 'Resolve diagnosis' })).toBeVisible();
   await doctor.getByRole('button', { name: 'New prescription' }).click();
   await doctor
     .getByRole('group', { name: 'Medication 1' })
@@ -214,17 +230,24 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
     .getByRole('group', { name: 'Medication 2' })
     .getByLabel('Medication', { exact: true })
     .fill('Synthetic WF3 second medicine');
+  const prescriptionWrite = doctor.waitForResponse(
+    (response) =>
+      response.url() === `${visitApi}/prescriptions` && response.request().method() === 'POST',
+  );
   await doctor.getByRole('button', { name: 'Save prescription draft' }).click();
-  await doctor.getByRole('button', { name: 'Sign prescription' }).click();
+  const writtenPrescription = await prescriptionWrite;
+  expect(writtenPrescription.status()).toBe(201);
+  const prescription: Schema['PrescriptionDto'] = await writtenPrescription.json();
+  expect(prescription.status).toBe('draft');
+  expect(prescription.items).toHaveLength(2);
+  const draft = doctor.getByRole('region', { name: 'Prescription draft', exact: true });
+  await check(draft.getByText('Synthetic WF3 medicine', { exact: true })).toBeVisible();
+  await check(draft.getByText('Synthetic WF3 second medicine', { exact: true })).toBeVisible();
+  await draft.getByRole('button', { name: 'Sign prescription' }).click();
   await check(
     doctor.getByRole('region', { name: 'Prescription active', exact: true }),
   ).toBeVisible();
 
-  const visitResponse = await doctor.request.get(
-    `${api}${org}/appointments/${appointmentId}/encounter`,
-  );
-  expect(visitResponse.status()).toBe(200);
-  const visit: Schema['WorkspaceDto'] = await visitResponse.json();
   const refused = await write(
     doctor,
     'PATCH',
@@ -245,8 +268,22 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   await check(doctor.getByText('Visit completed')).toBeVisible();
 
   const chart = `${clinic}/patients/${patientId}/chart`;
+  const chartRead = reader.waitForResponse(
+    (response) =>
+      response.url() === `${api}${org}/patients/${patientId}/chart` &&
+      response.request().method() === 'GET',
+  );
   await reader.goto(chart);
+  const readChart = await chartRead;
+  expect(readChart.status()).toBe(200);
+  const clinicalChart: Schema['ChartDto'] = await readChart.json();
+  expect(clinicalChart.problems).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: diagnosis.id, code: 'I10', encounterId: visit.id }),
+    ]),
+  );
   await check(reader.getByRole('heading', { name: 'Patient chart' })).toBeVisible();
+  await check(reader.getByText(`${diagnosisLabel} · active`, { exact: true })).toBeVisible();
   await check(reader.getByText('Synthetic WF3 medicine', { exact: true })).toBeVisible();
   expect((await owner.request.get(`${api}${org}/patients/${patientId}/chart`)).status()).toBe(403);
   await owner.goto(chart);
