@@ -55,7 +55,8 @@ export type Role = StaffRole | 'platform_admin' | 'patient';
  *     diagnosis.write                               | clinical.write
  *     allergy.write                                 | clinical.allergy.write
  *     prescription.read                            | clinical.released.read
- *     prescription.draft / sign / cancel             | clinical.write
+ *     M3a staff encounter diagnosis/Rx reads        | clinical.read
+ *     prescription.draft / sign / cancel / complete  | clinical.write
  *     lab_order.create / cancel                     | clinical.write
  *     lab_order.read                                | lab.order.read
  *     lab_result.enter                              | clinical.write

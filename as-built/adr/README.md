@@ -22,3 +22,6 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D42](D42-wf2-acceptance.md)                 | WF-2 acceptance evidence                        | Accepted, implemented | DEVELOPMENT_ROADMAP §0.1                                 |
 | [D43](D43-notification-delivery.md)          | Notification delivery                           | Accepted, implemented | ARCHITECTURE §3.7 and DATABASE_DESIGN §11.3              |
 | [D44](D44-audit-patient-link.md)             | Patient links in audit events                   | Accepted, implemented | DATABASE_DESIGN §9                                       |
+| [D45](D45-encounter-lifecycle.md)            | Encounter lifecycle and SOAP completion         | Accepted, implemented | D38, D40 and DATABASE_DESIGN §7                          |
+| [D46](D46-clinical-read-audit.md)            | Clinical-read audit                             | Accepted, implemented | ARCHITECTURE §5 D2 and DATABASE_DESIGN §9                |
+| [D47](D47-diagnosis-codes.md)                | Diagnosis code validation and picker            | Accepted, implemented | DATABASE_DESIGN §7                                       |

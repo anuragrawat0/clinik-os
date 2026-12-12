@@ -30,6 +30,7 @@ import {
   useRefreshAppointments,
 } from './appointment-data';
 import { initialSlotSelection, SlotPicker, useSlotsForSelection } from './slot-picker';
+import { VisitAction } from './visit-action';
 
 const cancellationOptions: Record<CancellationCode, string> = {
   patient_request: 'Patient request',
@@ -182,6 +183,7 @@ function ActionPanel({
   return (
     <>
       <div className="flex flex-wrap gap-2">
+        <VisitAction appointment={appointment} own={own} />
         {actionNames
           .filter((value) => authorized[value])
           .map((value) => (

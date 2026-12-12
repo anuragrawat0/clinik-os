@@ -41,6 +41,10 @@ Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and
 - Run WF-1 in CI through the `compose-smoke` job. This is the supported WF-1 verification path. [.github/workflows/ci.yml:56](../.github/workflows/ci.yml#L56), [.github/workflows/ci.yml:151](../.github/workflows/ci.yml#L151)
 - After moving the repo, run `pnpm install` from the new root to refresh local workspace links. [pnpm-workspace.yaml](../pnpm-workspace.yaml), [package.json:4](../package.json#L4)
 
+## Host-run worker
+
+A host-run worker (`pnpm worker:dev`) needs `SMTP_HOST=127.0.0.1`. The hostname `mailpit` resolves inside Compose. Run one reminder worker at a time.
+
 ## Swagger
 
 Swagger exposure is disabled by default. Set `ENABLE_SWAGGER=true` or `1` in the API process environment to enable `/api/docs` and `/api/docs-json`. Use `false` or `0` to disable it. The values are case-insensitive, and any other value fails config validation. A shell export alone does not forward this flag to the Compose API service because the checked-in service environment does not pass it through. Generating the OpenAPI snapshot works with the routes disabled. [config.ts:10](../apps/api/src/core/config/config.ts#L10), [http-app.ts:51](../apps/api/src/http-app.ts#L51), [generate.ts:8](../apps/api/src/core/openapi/generate.ts#L8), [docker-compose.yml:68](../docker-compose.yml#L68)

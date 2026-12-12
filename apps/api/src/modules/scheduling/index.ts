@@ -21,5 +21,9 @@ import { DoctorService } from './doctor.service';
     AppointmentSeriesController,
   ],
   providers: [DoctorService, AvailabilityService, AppointmentRules, AppointmentService],
+  exports: [AppointmentService],
 })
 export class SchedulingModule {}
+
+export { AppointmentService };
+export { BookingResultDto } from './appointment.dto';

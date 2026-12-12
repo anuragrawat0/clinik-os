@@ -21,6 +21,7 @@ import {
   startDatabaseHarness,
 } from '../db/harness';
 import { matrixScopesFor, matrixStaffRanks } from '../fixtures/rbac-matrix';
+import { blankSoap } from '../helpers/m3a-visit';
 import {
   collectControllerRoutes,
   collectMountedRoutes,
@@ -1385,6 +1386,12 @@ interface RouteFixture {
   policyId: string;
   appointments: Record<string, string>;
   appointmentSeriesId: string;
+  clinicalPatientId: string;
+  encounterId: string;
+  clinicalAppointments: Record<'GET' | 'POST', string>;
+  prescriptionId: string;
+  diagnosisId: string;
+  allergyId: string;
   bookingTime: number;
 }
 
@@ -1403,6 +1410,7 @@ interface RouteCase {
 const platform = 'platform.org.manage';
 const appointmentPath = `${orgPrefix}/appointments`;
 const seriesPath = `${orgPrefix}/appointment-series`;
+const rxFixture = { items: [{ medicationDisplay: 'Synthetic medication' }] };
 const appointmentActions = [
   'get',
   'confirm',
@@ -1635,6 +1643,114 @@ const routeCases: Record<string, RouteCase> = {
     resourceKeys: ['policyId'],
     body: () => ({ planName: 'Test plan' }),
   },
+  [`POST ${orgPrefix}/appointments/:id/encounter`]: {
+    permission: 'clinical.write',
+    status: 201,
+    resourceKeys: ['clinicalAppointments'],
+    branchScoped: true,
+  },
+  [`GET ${orgPrefix}/appointments/:id/encounter`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['clinicalAppointments'],
+  },
+  [`GET ${orgPrefix}/encounters/:id`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['encounterId'],
+  },
+  [`POST ${orgPrefix}/encounters/:id/close`]: {
+    permission: 'clinical.write',
+    status: 200,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+  },
+  [`GET ${orgPrefix}/encounters/:id/soap-notes`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['encounterId'],
+  },
+  [`PATCH ${orgPrefix}/encounters/:id/soap-note`]: {
+    permission: 'clinical.write',
+    status: 200,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+    body: () => blankSoap,
+  },
+  [`POST ${orgPrefix}/encounters/:id/soap-note/sign`]: {
+    permission: 'clinical.write',
+    status: 200,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+  },
+  [`POST ${orgPrefix}/encounters/:id/soap-note/amend`]: {
+    permission: 'clinical.write',
+    status: 201,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+    body: () => ({ reason: 'Synthetic correction' }),
+  },
+  [`GET ${orgPrefix}/encounters/:id/diagnoses`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['encounterId'],
+  },
+  [`POST ${orgPrefix}/encounters/:id/diagnoses`]: {
+    permission: 'clinical.write',
+    status: 201,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+    body: () => ({ codeSystem: 'icd10', code: 'I10', display: 'Synthetic diagnosis' }),
+  },
+  [`PATCH ${orgPrefix}/encounters/:id/diagnoses/:diagnosisId`]: {
+    permission: 'clinical.write',
+    status: 200,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+    body: () => ({ clinicalStatus: 'resolved' }),
+  },
+  [`GET ${orgPrefix}/encounters/:id/prescriptions`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['encounterId'],
+  },
+  [`POST ${orgPrefix}/encounters/:id/prescriptions`]: {
+    permission: 'clinical.write',
+    status: 201,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+    body: () => rxFixture,
+  },
+  [`PATCH ${orgPrefix}/encounters/:id/prescriptions/:prescriptionId`]: {
+    permission: 'clinical.write',
+    status: 200,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+    body: () => rxFixture,
+  },
+  [`POST ${orgPrefix}/encounters/:id/prescriptions/:prescriptionId/:action`]: {
+    permission: 'clinical.write',
+    status: 200,
+    resourceKeys: ['encounterId'],
+    branchScoped: true,
+  },
+  [`GET ${orgPrefix}/patients/:id/chart`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['clinicalPatientId'],
+  },
+  [`POST ${orgPrefix}/patients/:id/allergies`]: {
+    permission: 'clinical.allergy.write',
+    status: 201,
+    resourceKeys: ['clinicalPatientId'],
+    body: () => ({ substanceDisplay: 'Synthetic allergen' }),
+  },
+  [`PATCH ${orgPrefix}/patients/:id/allergies/:allergyId`]: {
+    permission: 'clinical.allergy.write',
+    status: 200,
+    resourceKeys: ['clinicalPatientId'],
+    body: () => ({ substanceDisplay: 'Synthetic edit' }),
+  },
   [`GET ${orgPrefix}`]: { permission: 'org.read', status: 200 },
   [`PATCH ${orgPrefix}`]: {
     permission: 'org.update',
@@ -1829,6 +1945,51 @@ async function makeRouteFixture(
     );
     appointmentIds[action] = id;
   }
+  const clinicalPatientId = randomUUID();
+  const encounterId = randomUUID();
+  const clinicalAppointments = { GET: randomUUID(), POST: randomUUID() };
+  const prescriptionId = randomUUID();
+  const diagnosisId = randomUUID();
+  const allergyId = randomUUID();
+  await harness.adminPool.query(
+    `INSERT INTO patients (id, organization_id, mrn, first_name, last_name, date_of_birth, verification_status, verified_at)
+     VALUES ($1, $2, 'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0'), 'Synthetic', 'Clinical', '1988-01-01', 'verified', now())`,
+    [clinicalPatientId, orgId],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO appointments (id, organization_id, branch_id, doctor_id, patient_id, status, visit_mode, starts_at, ends_at, booking_channel, booked_by)
+     VALUES ($1, $3, $4, $5, $6, 'in_progress', 'in_person', '2025-01-02T09:00Z', '2025-01-02T09:30Z', 'staff', $7),
+            ($2, $3, $4, $5, $6, 'checked_in', 'in_person', '2025-01-02T10:00Z', '2025-01-02T10:30Z', 'staff', $7)`,
+    [
+      clinicalAppointments.GET,
+      clinicalAppointments.POST,
+      orgId,
+      branchId,
+      doctorId,
+      clinicalPatientId,
+      candidate.id,
+    ],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO encounters (id, organization_id, branch_id, doctor_id, patient_id, appointment_id, encounter_type, started_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'in_person', now())`,
+    [encounterId, orgId, branchId, doctorId, clinicalPatientId, clinicalAppointments.GET],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO prescriptions (id, organization_id, patient_id, encounter_id, prescriber_doctor_id)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [prescriptionId, orgId, clinicalPatientId, encounterId, doctorId],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO diagnoses (id, organization_id, patient_id, encounter_id, recorded_by_doctor_id, code_system, code, display)
+     VALUES ($1, $2, $3, $4, $5, 'icd10', 'I10', 'Synthetic diagnosis')`,
+    [diagnosisId, orgId, clinicalPatientId, encounterId, doctorId],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO allergies (id, organization_id, patient_id, substance_display)
+     VALUES ($1, $2, $3, 'Synthetic allergen')`,
+    [allergyId, orgId, clinicalPatientId],
+  );
   for (const offset of [0, 7, 14]) {
     await harness.adminPool.query(
       `INSERT INTO availability_exceptions (organization_id, doctor_id, branch_id, kind, starts_at, ends_at, created_by)
@@ -1861,6 +2022,12 @@ async function makeRouteFixture(
     policyId,
     appointments: appointmentIds,
     appointmentSeriesId,
+    clinicalPatientId,
+    encounterId,
+    clinicalAppointments,
+    prescriptionId,
+    diagnosisId,
+    allergyId,
     bookingTime,
   };
 }
@@ -1874,13 +2041,25 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
     .replace(':doctorId', fixture.doctorId)
     .replace(':branchId', fixture.branchId)
     .replace(':policyId', fixture.policyId)
+    .replace(':prescriptionId', fixture.prescriptionId)
+    .replace(':diagnosisId', fixture.diagnosisId)
+    .replace(':allergyId', fixture.allergyId)
+    .replace(':action', 'sign')
     .replace(
       ':id',
       pattern.startsWith(seriesPath)
         ? fixture.appointmentSeriesId
-        : pattern.startsWith(`${appointmentPath}/`)
-          ? fixture.appointments[pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!]
-          : ':id',
+        : pattern.endsWith('/appointments/:id/encounter')
+          ? fixture.clinicalAppointments[verb === 'GET' ? 'GET' : 'POST']
+          : pattern.includes('/encounters/')
+            ? fixture.encounterId
+            : pattern.includes('/patients/:id/')
+              ? fixture.clinicalPatientId
+              : pattern.startsWith(`${appointmentPath}/`)
+                ? fixture.appointments[
+                    pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
+                  ]
+                : ':id',
     )
     .replace(
       ':patientId',
@@ -1905,6 +2084,8 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
   const test = call(verb.toLowerCase() as Method, path, cookie);
   if (verb === 'POST' && pattern === appointmentPath) test.set('Idempotency-Key', randomUUID());
   if (pattern.endsWith('/reschedule')) test.set('If-Match', '1');
+  if (pattern.endsWith('/soap-note') || pattern.endsWith('/soap-note/sign'))
+    test.set('If-Match', '"1-1"');
   if (pattern.endsWith('/audit-logs'))
     test.query({ actorId: fixture.actorId, patientId: fixture.patientId });
   const query = routeCases[key].query?.(fixture);
@@ -1994,6 +2175,12 @@ describe('D25 M1 authorization acceptance', () => {
             ? otherBranch
             : foreignBranch;
       const fixture = await makeRouteFixture(orgId, branchId);
+      if (role === 'doctor') {
+        await harness.adminPool.query(
+          "INSERT INTO doctors (organization_id, user_id, display_name) VALUES ($1, $2, 'Synthetic D25 doctor')",
+          [organizationA, user.id],
+        );
+      }
       // A successful transfer removes the owner's grant used by the registration scenario.
       const routes = enumerateAccessRoutes();
       const isTransfer = ({ key }: { key: string }) => key.endsWith('/ownership-transfer');
@@ -2086,11 +2273,18 @@ describe('D25 M1 authorization acceptance', () => {
     const local = await makeRouteFixture(organizationA, branchA);
     const foreign = await makeRouteFixture(organizationB, foreignBranch);
     const completingDoctor = await member({ orgId: organizationA, roles: [doctorA] });
+    await harness.adminPool.query(
+      "INSERT INTO doctors (organization_id, user_id, display_name) VALUES ($1, $2, 'Synthetic D25 doctor')",
+      [organizationA, completingDoctor.id],
+    );
     const tenantRoutes = enumerateAccessRoutes().filter(({ key }) => key.includes(orgPrefix));
     expect(tenantRoutes.length).toBeGreaterThan(0);
     for (const { key, scenario } of tenantRoutes) {
       const cookie =
-        key === `POST ${appointmentPath}/:id/complete` ? completingDoctor.cookie : owner.cookie;
+        key === `POST ${appointmentPath}/:id/complete` ||
+        scenario.permission.startsWith('clinical.')
+          ? completingDoctor.cookie
+          : owner.cookie;
       const crossOrg = await exerciseRoute(key, cookie, foreign);
       expect(crossOrg.status, key).toBe(404);
       expect(crossOrg.body.code, key).toBe('NOT_FOUND');

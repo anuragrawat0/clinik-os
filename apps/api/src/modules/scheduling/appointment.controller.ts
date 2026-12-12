@@ -174,7 +174,7 @@ export class AppointmentController {
   @HttpCode(200)
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
   @ApiOkResponse({ type: BookingResultDto })
-  @ApiResponse({ status: 409, description: 'INVALID_TRANSITION' })
+  @ApiResponse({ status: 409, description: 'ENCOUNTER_NOT_SIGNED or INVALID_TRANSITION' })
   complete(@CurrentTenant() actor: TenantOperation, @Param('id') id: string, @Req() req: Request) {
     return this.appointments.transition(
       actor,

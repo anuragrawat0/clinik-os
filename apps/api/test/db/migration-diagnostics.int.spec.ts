@@ -4,13 +4,19 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { runMigrationCommand } from '../../src/core/db/migrate';
 import { logger } from '../../src/core/logging/logger';
-import { createM2cMigrationFixture, startDatabaseHarness, type DatabaseHarness } from './harness';
+import {
+  createM2cMigrationFixture,
+  createM2dMigrationFixture,
+  startDatabaseHarness,
+  type DatabaseHarness,
+} from './harness';
 
 const seventh = '0007_m2c_appointments';
 const eighth = '0008_m2d_notification_worker';
 const crlfChecksum = '8696bd849a563f10ad0a511f903996b42e04d9139c863952a307340219c18480';
 const lfChecksum = 'c4e74d7f55ed7e11dfb527a63b51f900692d9333808d0f1a753471c4fd1622dc';
 let harness: DatabaseHarness;
+let m2d: Awaited<ReturnType<typeof createM2dMigrationFixture>>;
 
 beforeAll(async () => {
   const fixture = await createM2cMigrationFixture();
@@ -20,6 +26,7 @@ beforeAll(async () => {
       await writeFile(file, (await readFile(file, 'utf8')).replace(/\r?\n/g, '\r\n'));
     }
     harness = await startDatabaseHarness(fixture.directory);
+    m2d = await createM2dMigrationFixture();
   } finally {
     await fixture.dispose();
   }
@@ -27,6 +34,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await harness?.stop();
+  await m2d?.dispose();
 });
 
 it('identifies the CRLF checksum mismatch before applying the pending migration', async () => {
@@ -39,7 +47,7 @@ it('identifies the CRLF checksum mismatch before applying the pending migration'
   expect(before.rows.at(-1)).toEqual({ name: seventh, checksum: crlfChecksum });
   const fatal = vi.spyOn(logger, 'fatal').mockImplementation(() => undefined);
   try {
-    expect(await runMigrationCommand(databaseUrl, 'up')).toBe(1);
+    expect(await runMigrationCommand(databaseUrl, 'up', m2d.directory)).toBe(1);
     expect(fatal.mock.calls).toEqual([
       [
         {
@@ -63,11 +71,11 @@ it('identifies the CRLF checksum mismatch before applying the pending migration'
     [lfChecksum, seventh, crlfChecksum],
   );
   expect(normalized.rowCount).toBe(1);
-  expect(await runMigrationCommand(databaseUrl, 'up')).toBe(0);
+  expect(await runMigrationCommand(databaseUrl, 'up', m2d.directory)).toBe(0);
   expect((await readHistory()).rows.at(-1)?.name).toBe(eighth);
-  expect(await runMigrationCommand(databaseUrl, 'down')).toBe(0);
+  expect(await runMigrationCommand(databaseUrl, 'down', m2d.directory)).toBe(0);
   expect((await readHistory()).rows.at(-1)).toEqual({ name: seventh, checksum: lfChecksum });
-  expect(await runMigrationCommand(databaseUrl, 'up')).toBe(0);
+  expect(await runMigrationCommand(databaseUrl, 'up', m2d.directory)).toBe(0);
   expect((await readHistory()).rows.at(-1)?.name).toBe(eighth);
 });
 

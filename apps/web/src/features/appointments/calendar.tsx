@@ -37,6 +37,7 @@ import {
 } from './appointment-data';
 import { AppointmentDrawer } from './appointment-drawer';
 import { BookingDialog } from './booking-dialog';
+import { VisitAction } from './visit-action';
 
 type Branch = { id: string; name: string; timezone: string };
 
@@ -162,6 +163,7 @@ function TodayRow({
         <Badge>{statusLabel[item.status]}</Badge>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <VisitAction appointment={item} own={own} />
         {actionNames
           .filter((action) => allowed[action])
           .map((action) => (

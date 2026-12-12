@@ -162,6 +162,9 @@ jobs:
       - name: Run WF-2 scheduling and reminder smoke test
         run: pnpm exec playwright test apps/web/test/wf2-compose-smoke.spec.ts --workers=1
 
+      - name: Run WF-3 clinical records smoke test
+        run: pnpm exec playwright test apps/web/test/wf3-compose-smoke.spec.ts --workers=1
+
       - name: Upload WF-1 failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

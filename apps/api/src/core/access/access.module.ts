@@ -11,6 +11,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { database } from '../../app.wiring';
+import { AuditModule } from '../audit/audit.module';
 import { DATABASE, DatabaseConnection } from '../db/database.module';
 import { organizationMembers, organizations, staffRoleAssignments } from '../db/schema/m1a';
 import { withTenantTransaction } from '../db/transaction-context';
@@ -26,6 +27,12 @@ import {
   PLATFORM_ADMIN,
   REQUIRED_PERMISSION,
 } from './access';
+import {
+  CLINICAL_READ_RESOURCE,
+  ClinicalReadAccess,
+  type ClinicalReadRequest,
+  type ClinicalReadResource,
+} from './clinical-read-access';
 
 const orgIdInput = z.guid().transform((id) => id.toLowerCase());
 
@@ -109,7 +116,10 @@ export class TenantGuard implements CanActivate {
 
 @Injectable()
 export class PermissionGuard implements CanActivate {
-  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
+  constructor(
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(ClinicalReadAccess) private readonly clinicalReads: ClinicalReadAccess,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const permission = this.reflector.getAllAndOverride<Permission | Permission[]>(
@@ -117,7 +127,13 @@ export class PermissionGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
     if (!permission) return true;
-    const req = context.switchToHttp().getRequest<TenantRequest>();
+    const req = context.switchToHttp().getRequest<ClinicalReadRequest>();
+    if (permission === 'clinical.read') {
+      return this.clinicalReads.authorize(
+        req,
+        this.reflector.get<ClinicalReadResource>(CLINICAL_READ_RESOURCE, context.getHandler()),
+      );
+    }
     const permissions = typeof permission === 'string' ? [permission] : permission;
     if (req.tenant?.roles.some(({ role }) => permissions.some((p) => rolePermissions[role][p])))
       return true;
@@ -127,12 +143,14 @@ export class PermissionGuard implements CanActivate {
 }
 
 @Module({
-  imports: [database],
+  imports: [database, AuditModule.register(database)],
   providers: [
     { provide: APP_GUARD, useClass: PlatformAdminGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: TenantTransactionInterceptor },
+    ClinicalReadAccess,
   ],
+  exports: [ClinicalReadAccess],
 })
 export class AccessModule {}

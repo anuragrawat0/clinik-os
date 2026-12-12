@@ -11,7 +11,7 @@ import {
   notificationQueue,
   NotificationWorker,
 } from '../../src/modules/notifications/notification-worker';
-import { organizationA, organizationB } from './harness';
+import { createM2dMigrationFixture, organizationA, organizationB } from './harness';
 import { FakeClock } from '../helpers/fake-clock';
 import {
   foreignBranch,
@@ -29,6 +29,7 @@ const firstStartsAt = '2026-03-23T09:00:00.000Z';
 const newStart = '2026-03-23T09:30:00.000Z';
 const sendMail = vi.fn<(message: SendMailOptions) => Promise<unknown>>();
 let http: M2aHttp;
+let m2d: Awaited<ReturnType<typeof createM2dMigrationFixture>>;
 const bosses: PgBoss[] = [];
 const pools: Pool[] = [];
 const workers: NotificationWorker[] = [];
@@ -95,7 +96,8 @@ async function statuses() {
 
 describe('M2d worker and notification lifecycle', () => {
   beforeAll(async () => {
-    http = await startM2aHttp(clock);
+    m2d = await createM2dMigrationFixture();
+    http = await startM2aHttp(clock, m2d.directory);
     const connectionString = http.harness.connectionString('clinic_worker');
     for (let index = 0; index < 2; index++) {
       const pool = new Pool({ connectionString, statement_timeout: 2_000 });
@@ -125,6 +127,7 @@ describe('M2d worker and notification lifecycle', () => {
     await Promise.all(bosses.map((boss) => boss.stop()));
     await Promise.all(pools.map((pool) => pool.end()));
     await http?.close();
+    await m2d?.dispose();
   });
 
   beforeEach(async () => {
@@ -137,7 +140,7 @@ describe('M2d worker and notification lifecycle', () => {
   it('applies, rolls back and reapplies only the worker grants and policies', async () => {
     const { workerPool, connectionString } = http.harness;
     const migrator = connectionString('clinic_migrator');
-    await runMigrations(migrator, 'down');
+    await runMigrations(migrator, 'down', m2d.directory);
     try {
       await expect(workerPool.query('SELECT id FROM notifications')).rejects.toMatchObject({
         code: '42501',
@@ -146,7 +149,7 @@ describe('M2d worker and notification lifecycle', () => {
         code: '42501',
       });
     } finally {
-      await runMigrations(migrator, 'up');
+      await runMigrations(migrator, 'up', m2d.directory);
     }
     const { rows } = await workerPool.query<{ polname: string }>(
       "SELECT polname FROM pg_policy WHERE polrelid = 'notifications'::regclass ORDER BY polname",

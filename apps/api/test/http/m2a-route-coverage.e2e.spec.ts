@@ -4,7 +4,7 @@ import type { OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { HIDE_FROM_PLATFORM_ADMIN } from '../../src/core/access/access';
-import { m2aRouteRows, m2bRouteRows, m2cRouteRows } from '../fixtures/rbac-matrix';
+import { m2aRouteRows, m2bRouteRows, m2cRouteRows, m3aRouteRows } from '../fixtures/rbac-matrix';
 import {
   collectControllerRoutes,
   collectMountedRoutes,
@@ -30,11 +30,14 @@ afterAll(async () => {
   await app?.close();
 });
 
-it('exposes exactly the M2a routes with the oracle permissions in Express and OpenAPI', () => {
+it('exposes exactly the M2a and patient EMR routes with the oracle permissions in Express and OpenAPI', () => {
   const prefix = '/api/v1/orgs/:orgId';
   const m2aPath =
     /\/orgs\/:orgId\/(?:doctors(?:\/:doctorId)?$|patients(?:\/|$)|insurance-policies(?:\/|$))/;
-  const expected = m2aRouteRows.map((row) => {
+  const expected = [
+    ...m2aRouteRows,
+    ...m3aRouteRows.filter(({ row }) => row.includes(' /patients/')),
+  ].map((row) => {
     const [method, path] = row.row.split(' ');
     const permission = 'routePermissions' in row ? row.routePermissions : row.permission;
     return { method, path: prefix + path, permission };
@@ -111,10 +114,13 @@ it('documents the successful replacement and the branch-local effective date err
   });
 });
 
-it('exposes exactly the M2c routes with oracle permissions in Express and OpenAPI', () => {
+it('exposes exactly the appointment routes with oracle permissions in Express and OpenAPI', () => {
   const prefix = '/api/v1/orgs/:orgId';
   const pathPattern = /\/(?:appointments|appointment-series)(?:\/|$)/;
-  const expected = m2cRouteRows
+  const expected = [
+    ...m2cRouteRows,
+    ...m3aRouteRows.filter(({ row }) => row.includes(' /appointments/')),
+  ]
     .map(({ row, permission }) => {
       const [method, path] = row.split(' ');
       return { key: `${method} ${prefix}${path}`, permission };

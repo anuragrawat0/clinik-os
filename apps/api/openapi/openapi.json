@@ -2526,7 +2526,7 @@
             "description": "Resource unavailable"
           },
           "409": {
-            "description": "INVALID_TRANSITION"
+            "description": "ENCOUNTER_NOT_SIGNED or INVALID_TRANSITION"
           }
         },
         "security": [
@@ -2831,6 +2831,933 @@
         ],
         "tags": [
           "appointment series"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/appointments/{id}/encounter": {
+      "post": {
+        "operationId": "EmrController_open",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncounterOpenedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "ENCOUNTER_ALREADY_EXISTS or INVALID_TRANSITION"
+          },
+          "422": {
+            "description": "PATIENT_NOT_VERIFIED"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      },
+      "get": {
+        "operationId": "EmrController_fromAppointment",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}": {
+      "get": {
+        "operationId": "EmrController_workspace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/close": {
+      "post": {
+        "operationId": "EmrController_close",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "ENCOUNTER_NOT_SIGNED or INVALID_TRANSITION"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/soap-notes": {
+      "get": {
+        "operationId": "EmrController_history",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SoapNoteDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/soap-note": {
+      "patch": {
+        "operationId": "EmrController_saveNote",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the current SOAP draft, including quotes",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoapFieldsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoapNoteDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, NOTE_NOT_DRAFT, or INVALID_TRANSITION"
+          },
+          "428": {
+            "description": "VERSION_REQUIRED"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/soap-note/sign": {
+      "post": {
+        "operationId": "EmrController_signNote",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the current SOAP draft, including quotes",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoapNoteDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, NOTE_NOT_DRAFT, or INVALID_TRANSITION"
+          },
+          "428": {
+            "description": "VERSION_REQUIRED"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/soap-note/amend": {
+      "post": {
+        "operationId": "EmrController_amend",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmendmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoapNoteDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/diagnoses": {
+      "get": {
+        "operationId": "EmrController_diagnoses",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiagnosisDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      },
+      "post": {
+        "operationId": "EmrController_addDiagnosis",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosisInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosisDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/diagnoses/{diagnosisId}": {
+      "patch": {
+        "operationId": "EmrController_updateDiagnosis",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosisUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosisDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/prescriptions": {
+      "get": {
+        "operationId": "EmrController_prescriptions",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PrescriptionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      },
+      "post": {
+        "operationId": "EmrController_draftPrescription",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescriptionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/prescriptions/{prescriptionId}": {
+      "patch": {
+        "operationId": "EmrController_editPrescription",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescriptionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/encounters/{id}/prescriptions/{prescriptionId}/{action}": {
+      "post": {
+        "operationId": "EmrController_changePrescription",
+        "parameters": [
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "sign",
+                "cancel",
+                "complete"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescriptionStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION or ENCOUNTER_CLOSED"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/patients/{id}/chart": {
+      "get": {
+        "operationId": "EmrController_chart",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/patients/{id}/allergies": {
+      "post": {
+        "operationId": "EmrController_addAllergy",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllergyInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllergyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/patients/{id}/allergies/{allergyId}": {
+      "patch": {
+        "operationId": "EmrController_editAllergy",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllergyInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllergyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
         ]
       }
     },
@@ -5308,6 +6235,848 @@
         "required": [
           "id",
           "cancelledCount"
+        ]
+      },
+      "EncounterOpenedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "patientId"
+        ]
+      },
+      "SoapNoteDto": {
+        "type": "object",
+        "properties": {
+          "subjective": {
+            "type": "string",
+            "nullable": true
+          },
+          "objective": {
+            "type": "string",
+            "nullable": true
+          },
+          "assessment": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "signed"
+            ]
+          },
+          "amendmentReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subjective",
+          "objective",
+          "assessment",
+          "plan",
+          "id",
+          "version",
+          "status",
+          "amendmentReason",
+          "signedAt",
+          "updatedAt",
+          "etag"
+        ]
+      },
+      "WorkspaceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "appointmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "encounterType": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video",
+              "imported"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "entered_in_error"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          },
+          "mrn": {
+            "type": "string"
+          },
+          "canAuthor": {
+            "type": "boolean"
+          },
+          "draft": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SoapNoteDto"
+              }
+            ]
+          },
+          "currentNote": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SoapNoteDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "doctorId",
+          "branchId",
+          "appointmentId",
+          "encounterType",
+          "status",
+          "startedAt",
+          "endedAt",
+          "closedAt",
+          "timezone",
+          "mrn",
+          "canAuthor",
+          "draft",
+          "currentNote"
+        ]
+      },
+      "SoapFieldsDto": {
+        "type": "object",
+        "properties": {
+          "subjective": {
+            "type": "string",
+            "nullable": true
+          },
+          "objective": {
+            "type": "string",
+            "nullable": true
+          },
+          "assessment": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "subjective",
+          "objective",
+          "assessment",
+          "plan"
+        ]
+      },
+      "AmendmentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DiagnosisDto": {
+        "type": "object",
+        "properties": {
+          "codeSystem": {
+            "type": "string",
+            "enum": [
+              "icd10",
+              "snomed"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "abatementDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "clinicalStatus": {
+            "type": "string",
+            "enum": [
+              "active",
+              "recurrence",
+              "remission",
+              "resolved",
+              "inactive"
+            ]
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "provisional",
+              "confirmed",
+              "refuted",
+              "entered_in_error"
+            ]
+          }
+        },
+        "required": [
+          "codeSystem",
+          "code",
+          "display",
+          "id",
+          "encounterId",
+          "abatementDate",
+          "clinicalStatus",
+          "verificationStatus"
+        ]
+      },
+      "DiagnosisInputDto": {
+        "type": "object",
+        "properties": {
+          "codeSystem": {
+            "type": "string",
+            "enum": [
+              "icd10",
+              "snomed"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "codeSystem",
+          "code",
+          "display"
+        ]
+      },
+      "DiagnosisUpdateDto": {
+        "type": "object",
+        "properties": {
+          "clinicalStatus": {
+            "type": "string",
+            "enum": [
+              "active",
+              "recurrence",
+              "remission",
+              "resolved",
+              "inactive"
+            ],
+            "description": "Set to resolved to resolve a diagnosis"
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "provisional",
+              "confirmed",
+              "refuted",
+              "entered_in_error"
+            ],
+            "description": "Set to entered_in_error to correct a diagnosis"
+          },
+          "abatementDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Optional when resolving a diagnosis"
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "incorrect_diagnosis",
+              "wrong_patient",
+              "duplicate",
+              "other"
+            ],
+            "description": "Required when marking entered_in_error"
+          }
+        }
+      },
+      "MedicationDto": {
+        "type": "object",
+        "properties": {
+          "medicationDisplay": {
+            "type": "string"
+          },
+          "medicationCodeSystem": {
+            "type": "string",
+            "enum": [
+              "rxnorm",
+              "other"
+            ],
+            "nullable": true
+          },
+          "medicationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dose": {
+            "type": "string",
+            "nullable": true
+          },
+          "route": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "refills": {
+            "type": "integer"
+          },
+          "instructions": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "medicationDisplay",
+          "refills",
+          "id"
+        ]
+      },
+      "PrescriptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "completed",
+              "cancelled",
+              "entered_in_error"
+            ]
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MedicationDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "signedAt",
+          "notes",
+          "items"
+        ]
+      },
+      "MedicationInputDto": {
+        "type": "object",
+        "properties": {
+          "medicationDisplay": {
+            "type": "string"
+          },
+          "medicationCodeSystem": {
+            "type": "string",
+            "enum": [
+              "rxnorm",
+              "other"
+            ],
+            "nullable": true
+          },
+          "medicationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dose": {
+            "type": "string",
+            "nullable": true
+          },
+          "route": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "refills": {
+            "type": "integer"
+          },
+          "instructions": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "medicationDisplay"
+        ]
+      },
+      "PrescriptionInputDto": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MedicationInputDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PrescriptionStateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "completed",
+              "cancelled",
+              "entered_in_error"
+            ]
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "signedAt"
+        ]
+      },
+      "AllergyDto": {
+        "type": "object",
+        "properties": {
+          "substanceDisplay": {
+            "type": "string"
+          },
+          "substanceCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "substanceCodeSystem": {
+            "type": "string",
+            "enum": [
+              "snomed",
+              "rxnorm",
+              "other"
+            ],
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "medication",
+              "environment",
+              "biologic"
+            ],
+            "nullable": true
+          },
+          "criticality": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high",
+              "unable_to_assess"
+            ],
+            "nullable": true
+          },
+          "reaction": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "resolved",
+              "entered_in_error"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "substanceDisplay",
+          "status",
+          "id"
+        ]
+      },
+      "ChartDiagnosisDto": {
+        "type": "object",
+        "properties": {
+          "codeSystem": {
+            "type": "string",
+            "enum": [
+              "icd10",
+              "snomed"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "encounterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "abatementDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "clinicalStatus": {
+            "type": "string",
+            "enum": [
+              "active",
+              "recurrence",
+              "remission",
+              "resolved",
+              "inactive"
+            ]
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "provisional",
+              "confirmed",
+              "refuted",
+              "entered_in_error"
+            ]
+          },
+          "canCorrect": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "codeSystem",
+          "code",
+          "display",
+          "id",
+          "encounterId",
+          "abatementDate",
+          "clinicalStatus",
+          "verificationStatus",
+          "canCorrect"
+        ]
+      },
+      "EncounterDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "appointmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "encounterType": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video",
+              "imported"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "entered_in_error"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "doctorId",
+          "branchId",
+          "appointmentId",
+          "encounterType",
+          "status",
+          "startedAt",
+          "endedAt",
+          "closedAt",
+          "timezone"
+        ]
+      },
+      "ChartDto": {
+        "type": "object",
+        "properties": {
+          "mrn": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "allergies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllergyDto"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartDiagnosisDto"
+            }
+          },
+          "medications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescriptionDto"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EncounterDto"
+            }
+          }
+        },
+        "required": [
+          "mrn",
+          "timezone",
+          "allergies",
+          "problems",
+          "medications",
+          "timeline"
+        ]
+      },
+      "AllergyInputDto": {
+        "type": "object",
+        "properties": {
+          "substanceDisplay": {
+            "type": "string"
+          },
+          "substanceCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "substanceCodeSystem": {
+            "type": "string",
+            "enum": [
+              "snomed",
+              "rxnorm",
+              "other"
+            ],
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "medication",
+              "environment",
+              "biologic"
+            ],
+            "nullable": true
+          },
+          "criticality": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high",
+              "unable_to_assess"
+            ],
+            "nullable": true
+          },
+          "reaction": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "resolved",
+              "entered_in_error"
+            ]
+          }
+        },
+        "required": [
+          "substanceDisplay"
         ]
       },
       "PatientSearchDto": {

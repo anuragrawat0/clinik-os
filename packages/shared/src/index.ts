@@ -16,3 +16,4 @@ export {
   timeZoneOptions,
 } from './time-zone.js';
 export * from './patient.js';
+export * from './diagnosis.js';

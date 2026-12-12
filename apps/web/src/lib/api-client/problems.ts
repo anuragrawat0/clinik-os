@@ -15,9 +15,14 @@ const messages: Readonly<Record<string, string>> = {
   OUTSIDE_AVAILABILITY: 'Pick a time from the doctor’s current availability.',
   APPOINTMENT_IN_PAST: 'Choose a start time in the future.',
   SERIES_CONFLICT: 'The series could not be booked. Review the conflicting dates.',
-  INVALID_TRANSITION: 'This appointment cannot move to the selected status.',
-  VERSION_REQUIRED: 'Reopen the appointment to load its current details, then try again.',
-  VERSION_CONFLICT: 'This appointment changed. Review the current details and try again.',
+  INVALID_TRANSITION: 'This record cannot move to the selected status.',
+  VERSION_REQUIRED: 'Reopen the record to load its current version, then try again.',
+  VERSION_CONFLICT: 'This record changed. Review the current version before trying again.',
+  ENCOUNTER_ALREADY_EXISTS: 'A visit is already open for this appointment.',
+  ENCOUNTER_NOT_SIGNED: 'Start the visit and sign its SOAP note before completing it.',
+  ENCOUNTER_CLOSED: 'Prescriptions can only be signed during an open visit.',
+  PATIENT_NOT_VERIFIED: 'Verify the patient before starting the visit.',
+  NOTE_NOT_DRAFT: 'This SOAP note is signed. Start an amendment to make a correction.',
   IDEMPOTENCY_KEY_REUSED:
     'This booking was already submitted. Reopen the booking dialog to start a new one.',
   IDEMPOTENCY_KEY_REQUIRED: 'Reopen the booking dialog and submit the booking again.',
@@ -145,6 +150,10 @@ export function problemMessage(
 
 export function inputProblem(code: string): Error {
   return new ApiProblem(problemMessage({ code }), code, 400);
+}
+
+export function unconfirmedPrescriptionSave(): Error {
+  return new ApiProblem('The server did not confirm the prescription save.');
 }
 
 export function checkResponse(response: Response, error: unknown): void {
