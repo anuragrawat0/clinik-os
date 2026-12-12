@@ -192,6 +192,94 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     return detail;
   }
 
+  async function mockVisit(appointmentId: string, onComplete = () => {}) {
+    const mrn = patient.mrn;
+    const opened = '2026-12-12T14:00:00.000Z';
+    const workspace = `**${api}/appointments/${appointmentId}/encounter`;
+    const visit = `**${api}/encounters/encounter-1`;
+    const fields = { subjective: null, objective: null, assessment: null, plan: null };
+    function note(version: number, reason: string | null = null) {
+      return {
+        ...fields,
+        id: `note-${version}`,
+        version,
+        status: 'draft',
+        signedAt: null as string | null,
+        updatedAt: opened,
+        etag: `"${version}-1"`,
+        amendmentReason: reason,
+      };
+    }
+    let draft: ReturnType<typeof note> | null = note(1);
+    let current: ReturnType<typeof note> | null = null;
+    const signed: ReturnType<typeof note>[] = [];
+    let status = 'open';
+    let starts = 0;
+    let writes = 0;
+    let simultaneous = 0;
+    let maximum = 0;
+    await page.route(workspace, async (route) => {
+      if (route.request().method() === 'POST') {
+        starts++;
+        await route.fulfill({ status: 201, json: { id: 'encounter-1', patientId: patient.id } });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          id: 'encounter-1',
+          patientId: patient.id,
+          appointmentId,
+          mrn,
+          timezone: 'Asia/Kolkata',
+          startedAt: opened,
+          status,
+          canAuthor: true,
+          draft,
+          currentNote: current,
+        },
+      });
+    });
+    await page.route(`${visit}/soap-note`, async (route) => {
+      if (!draft || route.request().headers()['if-match'] !== draft.etag) {
+        await route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } });
+        return;
+      }
+      simultaneous++;
+      maximum = Math.max(maximum, simultaneous);
+      const version = draft.version;
+      const body = route.request().postDataJSON();
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      ++writes;
+      draft = { ...draft, ...body, etag: `"${version}-${writes + 1}"` };
+      simultaneous--;
+      await route.fulfill({ json: draft });
+    });
+    await page.route(`${visit}/soap-note/sign`, async (route) => {
+      if (!draft || route.request().headers()['if-match'] !== draft.etag) {
+        await route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } });
+        return;
+      }
+      current = { ...draft, status: 'signed', signedAt: opened };
+      signed.unshift(current);
+      draft = null;
+      await route.fulfill({ json: current });
+    });
+    await page.route(`${visit}/soap-note/amend`, (route) => {
+      const { reason } = route.request().postDataJSON() as { reason: string };
+      draft = { ...current, ...note(2, reason) };
+      return route.fulfill({ status: 201, json: draft });
+    });
+    await page.route(`${visit}/soap-notes`, (route) => route.fulfill({ json: signed }));
+    await page.route(`${visit}/diagnoses`, (route) => route.fulfill({ json: [] }));
+    await page.route(`${visit}/prescriptions`, (route) => route.fulfill({ json: [] }));
+    await page.route(`${visit}/close`, (route) => {
+      status = 'closed';
+      onComplete();
+      return route.fulfill({ json: { id: appointmentId, status: 'completed', version: 1 } });
+    });
+    return { starts: () => starts, writes: () => writes, maximum: () => maximum };
+  }
+
   async function openBooking() {
     await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Book appointment' });
@@ -372,17 +460,215 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
         ],
       }),
     );
-    await page.route(`**${api}/appointments/${detail.id}/complete`, (route) => {
+    const visit = await mockVisit(detail.id, () => {
       completed = true;
-      return route.fulfill({ json: { id: detail.id, status: 'completed', version: 1 } });
     });
     await mount(`${clinic}/today`);
     await expect(page.getByRole('heading', { name: 'Colleague Doctor' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Check in', exact: true })).toHaveCount(1);
-    await page.getByRole('button', { name: 'Complete', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Start visit', exact: true })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Start visit', exact: true }).click();
+    const encounter = `${clinic}/appointments/${detail.id}/encounter`;
+    await expect(page).toHaveURL(origin + encounter);
+    await mount(encounter);
+    await page.getByRole('button', { name: 'Sign SOAP note' }).click();
+    await page.getByRole('button', { name: 'Complete visit' }).click();
+    await expect(page.getByText('Visit completed', { exact: true })).toBeVisible();
+    expect(visit.starts()).toBe(1);
+    await mount(`${clinic}/today`);
     await expect(page.getByText('Completed', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Complete', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Start visit', exact: true })).toHaveCount(0);
+  });
+
+  it('autosaves SOAP single-flight, explains disabled completion, and signs an amendment', async () => {
+    await account('doctor');
+    const visit = await mockVisit('appointment-1');
+    await mount(`${clinic}/appointments/appointment-1/encounter`);
+    const complete = page.getByRole('button', { name: 'Complete visit' });
+    await expect(complete).toBeDisabled();
+    await expect(complete).toHaveAccessibleDescription(
+      'Sign the SOAP note before completing the visit.',
+    );
+    await expect(page).toHaveTitle(patient.mrn);
+    await expect(page.getByText(/7:30 PM/)).toBeVisible();
+    const subjective = page.getByLabel('Subjective');
+    await subjective.fill('Synthetic draft first edit');
+    await expect(page.getByRole('status')).toHaveText('Saving draft…');
+    await subjective.fill('Synthetic final draft text');
+    await page.getByRole('button', { name: 'Sign SOAP note' }).click();
+    await expect(page.getByRole('region', { name: 'Signed SOAP note' })).toContainText(
+      'Synthetic final draft text',
+    );
+    expect(visit.writes()).toBe(2);
+    expect(visit.maximum()).toBe(1);
+    await expect(subjective).toHaveCount(0);
+    await expect(complete).toBeEnabled();
+    await page.getByRole('button', { name: 'Amend note' }).click();
+    const amend = page.getByRole('dialog', { name: 'Amend SOAP note' });
+    await amend.getByLabel('Amendment reason').fill('Synthetic correction reason');
+    await amend.getByRole('button', { name: 'Create amendment draft' }).click();
+    await expect(complete).toBeDisabled();
+    await page.getByLabel('Plan').fill('Synthetic plan amendment');
+    await page.getByRole('button', { name: 'Sign SOAP note' }).click();
+    await expect(page.getByRole('heading', { name: 'Signed note · Version 2' })).toBeVisible();
+    await page.getByRole('button', { name: 'Version history' }).click();
+    await expect(page.getByText(/^Version 1/)).toBeVisible();
+    await expect(complete).toBeEnabled();
+    const stored = await page.evaluate(() => JSON.stringify({ localStorage, sessionStorage }));
+    expect(stored).not.toContain('Synthetic');
+    expect(page.url()).not.toContain('Synthetic');
+  });
+
+  it('shows the doctor chart and allergy editing with branch-local times', async () => {
+    await account('doctor');
+    const chart = `**${api}/patients/${patient.id}/chart`;
+    let allergen = 'Synthetic allergen';
+    await page.route(chart, (route) =>
+      route.fulfill({
+        json: {
+          mrn: patient.mrn,
+          timezone: 'UTC',
+          allergies: [
+            { id: 'allergy-1', substanceDisplay: allergen, status: 'active', criticality: 'high' },
+          ],
+          problems: [
+            {
+              id: 'diagnosis-1',
+              display: 'Synthetic problem',
+              code: 'I10',
+              clinicalStatus: 'active',
+            },
+          ],
+          medications: [
+            { id: 'rx-1', items: [{ id: 'item-1', medicationDisplay: 'Synthetic item' }] },
+          ],
+          timeline: [
+            {
+              id: 'encounter-1',
+              startedAt: '2026-12-12T14:00:00Z',
+              timezone: 'Asia/Kolkata',
+              status: 'closed',
+              encounterType: 'in_person',
+            },
+          ],
+        },
+      }),
+    );
+    await page.route(`**${api}/patients/${patient.id}/allergies/allergy-1`, (route) => {
+      allergen = (route.request().postDataJSON() as { substanceDisplay: string }).substanceDisplay;
+      return route.fulfill({ json: { id: 'allergy-1', substanceDisplay: allergen } });
+    });
+    await mount(`${clinic}/patients/${patient.id}/chart`);
+    await expect(page.getByLabel('Allergy banner')).toContainText('Synthetic allergen');
+    await expect(page.getByText('Synthetic problem (I10) · active')).toBeVisible();
+    await expect(page.getByText('Synthetic item', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /7:30 PM/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit allergy' }).click();
+    await page.getByLabel('Allergen').fill('Synthetic revised allergen');
+    await page.getByRole('button', { name: 'Save allergy' }).click();
+    await expect(page.getByLabel('Allergy banner')).toContainText('Synthetic revised allergen');
+  });
+
+  it('resolves a diagnosis in the workspace and corrects it from the chart with a reason', async () => {
+    await account('doctor');
+    await mockVisit('appointment-1');
+    const workspace = `${clinic}/appointments/appointment-1/encounter`;
+    const chart = `${clinic}/patients/${patient.id}/chart`;
+    const diagnoses = `**${api}/encounters/encounter-1/diagnoses`;
+    const problem = {
+      id: 'diagnosis-1',
+      encounterId: 'encounter-1',
+      canCorrect: true,
+      display: 'Synthetic correction target',
+      code: 'I10',
+      clinicalStatus: 'active',
+      verificationStatus: 'confirmed',
+    };
+    await page.route(diagnoses, (route) => route.fulfill({ json: [problem] }));
+    const submissions: unknown[] = [];
+    await page.route(`${diagnoses}/diagnosis-1`, (route) => {
+      const body = route.request().postDataJSON() as {
+        clinicalStatus?: string;
+        verificationStatus?: string;
+      };
+      submissions.push(body);
+      if (body.clinicalStatus) problem.clinicalStatus = body.clinicalStatus;
+      if (body.verificationStatus) problem.verificationStatus = body.verificationStatus;
+      return route.fulfill({ json: problem });
+    });
+    await page.route(`**${api}/patients/${patient.id}/chart`, (route) =>
+      route.fulfill({
+        json: {
+          mrn: patient.mrn,
+          timezone: 'UTC',
+          allergies: [],
+          medications: [],
+          timeline: [],
+          problems: problem.verificationStatus === 'entered_in_error' ? [] : [problem],
+        },
+      }),
+    );
+
+    await mount(workspace);
+    await page.getByRole('button', { name: 'Resolve diagnosis' }).click();
+    await expect(page.getByText(/Synthetic correction target.*Resolved/)).toBeVisible();
+    await mount(chart);
+    await expect(page.getByText(/Synthetic correction target.*Resolved/)).toBeVisible();
+    await page.getByRole('button', { name: 'Mark entered in error' }).click();
+    const confirm = page.getByRole('button', { name: 'Confirm correction' });
+    await expect(confirm).toBeDisabled();
+    await page.getByLabel('Correction reason').selectOption('incorrect_diagnosis');
+    await confirm.click();
+    await expect(page.getByText('No problems recorded.')).toBeVisible();
+    await mount(workspace);
+    await expect(page.getByText(/Synthetic correction target.*Entered in error/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mark entered in error' })).toHaveCount(0);
+    expect(submissions).toEqual([
+      { clinicalStatus: 'resolved' },
+      { verificationStatus: 'entered_in_error', reasonCode: 'incorrect_diagnosis' },
+    ]);
+  });
+
+  it('loads the owner access panel without issuing a clinical chart request', async () => {
+    let chartReads = 0;
+    const actions: (string | null)[] = [];
+    await page.route(`**${api}/patients/${patient.id}/chart`, (route) => {
+      chartReads++;
+      return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } });
+    });
+    await page.route(`**${api}/audit-logs?*`, (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      expect(query.get('patientId')).toBe(patient.id);
+      actions.push(query.get('action'));
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: '1',
+              actorName:
+                query.get('action') === 'clinical.read.denied'
+                  ? 'Synthetic Denied Actor'
+                  : 'Synthetic Doctor',
+              resourceType: 'chart',
+              occurredAt: '2026-12-12T14:00:00Z',
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    });
+    await mount(`${clinic}/patients/${patient.id}/chart`);
+    const panel = page.getByLabel('Who accessed this record');
+    await expect(panel.getByText('Synthetic Doctor')).toBeVisible();
+    await expect(panel.getByText('Patient chart')).toBeVisible();
+    await expect(panel.getByText('Clinic time zone · Asia/Kolkata')).toBeVisible();
+    await panel.getByLabel('Clinical access filter').selectOption('clinical.read.denied');
+    await expect(panel.getByText('Synthetic Denied Actor')).toBeVisible();
+    expect(actions).toEqual(['clinical.read', 'clinical.read.denied']);
+    await expect(page).toHaveTitle(patient.mrn);
+    await expect(page.getByLabel('Allergy banner')).toHaveCount(0);
+    expect(chartReads).toBe(0);
   });
 
   it('announces why booking is disabled next to its submit button', async () => {

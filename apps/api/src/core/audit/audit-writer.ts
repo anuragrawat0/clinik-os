@@ -11,6 +11,7 @@ export interface AuditEvent {
   action: string;
   outcome: AuditOutcome;
   actorUserId?: string | null;
+  actorRoles?: string[];
   /** NULL for authentication events. */
   organizationId?: string | null;
   resourceType: string;
@@ -61,6 +62,7 @@ export class AuditWriter {
       await executor.insert(auditLogs).values({
         organizationId: event.organizationId ?? null,
         actorUserId: event.actorUserId ?? null,
+        actorRoles: event.actorRoles,
         actorType: event.actorType ?? 'user',
         action: event.action,
         resourceType: event.resourceType,

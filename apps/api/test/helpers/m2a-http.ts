@@ -24,8 +24,8 @@ export interface Assignment {
   branchId: string | null;
 }
 
-export async function startM2aHttp(clock?: Clock) {
-  const harness = await startDatabaseHarness();
+export async function startM2aHttp(clock?: Clock, migrationsDirectory?: string) {
+  const harness = await startDatabaseHarness(migrationsDirectory);
   let app: INestApplication | undefined;
   try {
     process.env.DATABASE_URL = harness.connectionString('clinic_app');

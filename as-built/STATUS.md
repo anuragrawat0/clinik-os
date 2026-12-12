@@ -250,3 +250,261 @@ This round changed the [migrator](../apps/api/src/core/db/migrate.ts), the [shar
 - [wf2-compose-smoke.spec.ts:8](../apps/web/test/wf2-compose-smoke.spec.ts#L8) uses `WF2_WEB_URL` and `WF2_MAILPIT_URL` when supplied. The original hard-coded URLs remain the CI defaults.
 - [wf2-compose-smoke.spec.ts:328](../apps/web/test/wf2-compose-smoke.spec.ts#L328) replaces the `dialog` role lookup and whole-dialog MRN text check with an exact `alertdialog` lookup, visibility, and a visible list item containing the live MRN. Its existing-patient link must target the first patient's ID.
 - [wf2-compose-smoke.spec.ts:344](../apps/web/test/wf2-compose-smoke.spec.ts#L344) adds an assertion for `acknowledgeDuplicates: true` in the request and a distinct patient ID in the response. The existing `201` and second profile assertions still run.
+
+### M3a · Encounters, SOAP, prescriptions and clinical reads · 2026-12-12
+
+Baseline `06b980d4e82286e5eb2729a9d153cba46ea0fc86`.
+
+| Area                                                             | Status                 | Evidence                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration 0009, R2, R3, R5, R6, authorship and tenant RLS        | Verified               | Local Testcontainers migration round trip, clinical triggers, tenant isolation and worker grants passed. [Database suite](../apps/api/test/db/m3a-emr.int.spec.ts)                                                                                                                                                                |
+| Encounter lifecycle and clinical features in the original 3a run | Partial                | Local HTTP tests covered encounter start and concurrency, verification, completion gating, clinical record writes and allowed-read auditing. The separate review table credits Opus for the additional lifecycle checks. [HTTP suite](../apps/api/test/http/m3a-emr.e2e.spec.ts)                                                  |
+| Workspace, chart and access panel                                | Verified               | Chromium fixture tests exercised autosave, signing, amendments, accessible completion feedback, chart and allergy editing, and owner access. A separate live Chromium walkthrough used a built Next app, the real API and a disposable Testcontainers database. [Chromium suite](../apps/web/test/unit/ui-accessibility.spec.tsx) |
+| WF-2 via CI Compose smoke                                        | Implemented-unverified | WF-2 is discoverable in Playwright. The local guardrails reserve Compose smoke for CI. [Workflow](../.github/workflows/ci.yml)                                                                                                                                                                                                    |
+| WF-3                                                             | Partial                | The CI spec covers the 3a visit, chart and access-audit workflow. Labs, results and Synthea history are 3b. Live Compose results are pending. [Workflow](../.github/workflows/ci.yml)                                                                                                                                             |
+| M3b                                                              | Missing                | Lab orders and results, observations, files, seed and summary management belong to the next slice. [Backlog](BACKLOG.md)                                                                                                                                                                                                          |
+
+#### Owner browser checks
+
+The live run signed in as the assigned doctor, checked in and started a visit, saved and signed SOAP, added a diagnosis, signed a two-item prescription, confirmed the signed note rejected editing, signed an amendment and completed the visit. A second doctor from a different branch opened the chart. The owner signed in separately, received 403 from the chart API, and saw the second doctor's read in the access panel with the MRN as the browser title. A storage check found no test clinical text in local or session storage.
+
+> PASS live Chromium: visit check-in, start, autosave, sign, diagnosis, two-item Rx, amendment, completion, second doctor chart, owner audit panel and chart denial.
+
+#### Existing tests and probes
+
+| File and line                                                                                                                                                                                                                                                                         | Before                                                                 | After                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [harness.ts:22](../apps/api/test/db/harness.ts#L22), [m2a-http.ts:27](../apps/api/test/helpers/m2a-http.ts#L27)                                                                                                                                                                       | Common harness had M2c or latest migration helpers only.               | Added the M2d fixture and an optional directory for HTTP suites. Other callers still default to the latest schema.                                                            |
+| [m2-audit-migrate.int.spec.ts:25](../apps/api/test/db/m2-audit-migrate.int.spec.ts#L25), [m2d-notifications.int.spec.ts:99](../apps/api/test/db/m2d-notifications.int.spec.ts#L99), [migration-diagnostics.int.spec.ts:29](../apps/api/test/db/migration-diagnostics.int.spec.ts#L29) | Tests used latest migrations to exercise the 0008 upgrade or rollback. | Applied, rolled back or reapplied the pinned 0008 fixture. Original grants, diagnostics, SQLSTATE and migration-history assertions remain.                                    |
+| [m2c-appointments.e2e.spec.ts:410](../apps/api/test/http/m2c-appointments.e2e.spec.ts#L410)                                                                                                                                                                                           | Completed immediately after check-in.                                  | Checks 409 before starting, verifies the existing fixture patient, then opens and signs via the shared helper before the original completion assertion.                       |
+| [m2c-appointments.e2e.spec.ts:422](../apps/api/test/http/m2c-appointments.e2e.spec.ts#L422)                                                                                                                                                                                           | Used SQL to set `in_progress` before completion.                       | Opens and signs through the shared helper before the original completion assertion.                                                                                           |
+| [m2-audit.e2e.spec.ts:178](../apps/api/test/http/m2-audit.e2e.spec.ts#L178)                                                                                                                                                                                                           | The doctor completed after the manager's 403.                          | Keeps the 403, verifies the fixture patient and opens and signs before the doctor's original successful completion.                                                           |
+| [rbac-matrix.ts:203](../apps/api/test/fixtures/rbac-matrix.ts#L203), [m2a-route-coverage.e2e.spec.ts:37](../apps/api/test/http/m2a-route-coverage.e2e.spec.ts#L37), [m2a-route-coverage.e2e.spec.ts:120](../apps/api/test/http/m2a-route-coverage.e2e.spec.ts#L120)                   | Oracle and prefix checks ended at M2.                                  | Added the exact M3a role grants and the new patient and appointment routes to their existing prefix expectations.                                                             |
+| [access-review.e2e.spec.ts:630](../apps/api/test/http/access-review.e2e.spec.ts#L630), [tenancy-slice2-review.e2e.spec.ts:1645](../apps/api/test/http/tenancy-slice2-review.e2e.spec.ts#L1645)                                                                                        | The route allowlist and D25 scenarios ended at M2.                     | Added all 17 M3a routes, their clinical fixtures, path and header parameters, expected role scopes and cross-tenant cases.                                                    |
+| [ui-accessibility-fixture.tsx:80](../apps/web/test/unit/ui-accessibility-fixture.tsx#L80), [ui-accessibility.spec.tsx:463](../apps/web/test/unit/ui-accessibility.spec.tsx#L463)                                                                                                      | The assigned doctor used Today to complete directly.                   | Today opens a mocked visit, signs and completes. The colleague permissions and completed status assertions remain. Added the three Chromium workspace, chart and owner cases. |
+| [wf2-compose-smoke.spec.ts:438](../apps/web/test/wf2-compose-smoke.spec.ts#L438), [wf2-compose-smoke.spec.ts:449](../apps/web/test/wf2-compose-smoke.spec.ts#L449)                                                                                                                    | Doctor completed the checked-in appointment directly from Today.       | Receptionist still cannot start the visit. The doctor starts, signs and completes, then verifies the same completed status on Today.                                          |
+| [tsconfig.json:20](../apps/web/tsconfig.json#L20)                                                                                                                                                                                                                                     | Included the WF-2 smoke spec.                                          | Also typechecks the new WF-3 smoke spec.                                                                                                                                      |
+
+#### Local runs
+
+- First `pnpm test` run reported 672 API tests passed, 6 failed and 4 skipped across 56 files. The run stopped before web tests. The failures identified older completion setup, migration fixture boundaries, EMR route expectations and a missing clinician membership in the new database fixture.
+- Focused rerun passed 57 API tests in six files after the fixture and route fixes. The standalone web suite passed 117 tests in 11 files.
+- First passing full `pnpm test` run passed 682 API tests in 56 files and 117 web tests in 11 files with four Vitest workers.
+- Second passing full `pnpm test` run passed 682 API tests in 56 files and 117 web tests in 11 files with four Vitest workers.
+- Lint, source typecheck, dependency boundaries, production build and `git diff --check` passed. Regeneration was byte-identical for OpenAPI (`441fd20180bdf868e784819b9ceabf12786b1a4e8de2fe2c26c716370ae1cf7e`) and the typed client (`e522db61f1fed186a9496c237d8f0205c2bb098d0fa6a65e69db0e14722c96f2`).
+- The full repository format check found a pre-existing ignored hook at `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`. The format check passed with the hook directory's existing ignore file and both root ignore files, as recorded in the M2 baseline.
+- The completed test and browser logs contained zero matches for the synthetic patient identifiers and clinical text used by the M3a checks. The full HTTP workflow also checked the audit metadata and notification payloads.
+
+#### Spot-revert proofs
+
+Each targeted test exited with status 1 after the named mutation. Original and restored hashes match byte for byte.
+
+| Guard removed or bypassed    | Original SHA-256                                                   | Mutated SHA-256                                                    | Restored SHA-256                                                   | Failing output                                          |
+| ---------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| R2 SOAP immutability trigger | `3529442f745a880ae651b729cbe4685a325232cc941bf74fa94ad7725197cbc6` | `c35132f7a58649dcfc6f29e4ffdfeb8a3ff7f974dc75ba37bb453db1f9804b79` | `3529442f745a880ae651b729cbe4685a325232cc941bf74fa94ad7725197cbc6` | `Expected SQLSTATE 23514, but the statement succeeded.` |
+| `ENCOUNTER_NOT_SIGNED` check | `dbaaf14774f5202992065c788d49cf826954ff204b3eb6eba2d94df3c4dfa187` | `bae152d8c591a8367a4b8883d30d2cea0ff74cbb97fb900801393fe181a84ddc` | `dbaaf14774f5202992065c788d49cf826954ff204b3eb6eba2d94df3c4dfa187` | `expected 409 "Conflict", got 200 "OK"`                 |
+| Clinical-read audit gate     | `2c88cfab2043e9a08d62bdc63f54a09046ff4fbf28565f216081315f07a4b409` | `08406949215c1ac34e41ce3613620ea9fa874b258b4f833a003e2acc480ccf8d` | `2c88cfab2043e9a08d62bdc63f54a09046ff4fbf28565f216081315f07a4b409` | `expected 500 "Internal Server Error", got 200 "OK"`    |
+| Encounter authorship check   | `dbaaf14774f5202992065c788d49cf826954ff204b3eb6eba2d94df3c4dfa187` | `a6107677f2e5a407af23f77b0cec0d77e0e4a27389495f81483e1bc02067beeb` | `dbaaf14774f5202992065c788d49cf826954ff204b3eb6eba2d94df3c4dfa187` | `expected 403 "Forbidden", got 200 "OK"`                |
+
+#### Changed paths
+
+```text
+ M .github/workflows/ci.yml
+ M apps/api/openapi/openapi.json
+ M apps/api/src/app.module.ts
+ M apps/api/src/core/events/index.ts
+ M apps/api/src/modules/scheduling/appointment.controller.ts
+ M apps/api/src/modules/scheduling/appointment.service.ts
+ M apps/api/src/modules/scheduling/index.ts
+ M apps/api/test/db/harness.ts
+ M apps/api/test/db/m2-audit-migrate.int.spec.ts
+ M apps/api/test/db/m2d-notifications.int.spec.ts
+ M apps/api/test/db/migration-diagnostics.int.spec.ts
+ M apps/api/test/fixtures/rbac-matrix.ts
+ M apps/api/test/helpers/m2a-http.ts
+ M apps/api/test/http/access-review.e2e.spec.ts
+ M apps/api/test/http/m2-audit.e2e.spec.ts
+ M apps/api/test/http/m2a-route-coverage.e2e.spec.ts
+ M apps/api/test/http/m2c-appointments.e2e.spec.ts
+ M apps/api/test/http/tenancy-slice2-review.e2e.spec.ts
+ M apps/web/src/features/appointments/appointment-data.ts
+ M apps/web/src/features/appointments/appointment-drawer.tsx
+ M apps/web/src/features/appointments/calendar.tsx
+ M apps/web/src/features/patients/profile.tsx
+ M apps/web/src/lib/api-client/problems.ts
+ M apps/web/src/lib/api-client/schema.d.ts
+ M apps/web/test/unit/ui-accessibility-fixture.tsx
+ M apps/web/test/unit/ui-accessibility.spec.tsx
+ M apps/web/test/wf2-compose-smoke.spec.ts
+ M apps/web/tsconfig.json
+ M as-built/AS_BUILT.md
+ M as-built/BACKLOG.md
+ M as-built/LOCAL_DEV_NOTES.md
+ M as-built/STATUS.md
+ M as-built/adr/README.md
+ M packages/shared/src/index.ts
+ M packages/shared/src/rbac.ts
+?? apps/api/migrations/0009_m3a_emr.down.sql
+?? apps/api/migrations/0009_m3a_emr.up.sql
+?? apps/api/src/core/db/schema/m3a.ts
+?? apps/api/src/modules/emr/clinical-read.interceptor.ts
+?? apps/api/src/modules/emr/clinical-records.service.ts
+?? apps/api/src/modules/emr/emr-input.ts
+?? apps/api/src/modules/emr/emr.controller.ts
+?? apps/api/src/modules/emr/emr.dto.ts
+?? apps/api/src/modules/emr/encounter.service.ts
+?? apps/api/src/modules/emr/index.ts
+?? apps/api/test/db/m3a-emr.int.spec.ts
+?? apps/api/test/helpers/m3a-visit.ts
+?? apps/api/test/http/m3a-emr.e2e.spec.ts
+?? apps/web/src/app/(workspace)/o/[orgSlug]/appointments/[appointmentId]/encounter/page.tsx
+?? apps/web/src/app/(workspace)/o/[orgSlug]/encounters/[encounterId]/page.tsx
+?? apps/web/src/app/(workspace)/o/[orgSlug]/patients/[patientId]/chart/page.tsx
+?? apps/web/src/features/appointments/visit-action.tsx
+?? apps/web/src/features/emr/emr-data.ts
+?? apps/web/src/features/emr/encounter-orders.tsx
+?? apps/web/src/features/emr/encounter-workspace.tsx
+?? apps/web/src/features/emr/patient-chart.tsx
+?? apps/web/src/features/emr/soap-editor.tsx
+?? apps/web/test/wf3-compose-smoke.spec.ts
+?? as-built/adr/D45-encounter-lifecycle.md
+?? as-built/adr/D46-clinical-read-audit.md
+?? as-built/adr/D47-diagnosis-codes.md
+?? packages/shared/src/diagnosis.ts
+```
+
+### M3a review fixes · 2026-12-12
+
+| Finding                                  | Status   | Evidence                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1 diagnosis corrections                 | Verified | HTTP tests cover resolve, entered in error with a fixed reason code, invalid transitions, the encounter doctor's ownership, cross-tenant isolation and chart visibility. Chromium covers resolve from the workspace and correction from the chart. [HTTP](../apps/api/test/http/m3a-emr.e2e.spec.ts#L448) · [Chromium](../apps/web/test/unit/ui-accessibility.spec.tsx#L573)             |
+| F2 denial audit and F3 read scope        | Verified | HTTP tests check all six read routes, tenant-scoped patient links, roles, after-rollback checkout order and 503 on denial-audit failure. The original allowed-read failure tests and the new scope guard still apply. [HTTP](../apps/api/test/http/m3a-emr.e2e.spec.ts#L601) · [Scope tests](../apps/api/test/unit/clinical-read-access.spec.ts) · [D46](adr/D46-clinical-read-audit.md) |
+| F4 closed-encounter prescription signing | Verified | R3a-14 verifies `409 ENCOUNTER_CLOSED`, the unchanged unsigned draft and its items, and successful cancellation. [R3a-14](../apps/api/test/http/m3a-review.e2e.spec.ts#L432) · [D45](adr/D45-encounter-lifecycle.md)                                                                                                                                                                     |
+| F6 and F7 schema follow-ups              | Partial  | Diagnosis authorship and unsigned-cancel transitions are service checks under OD-3 and §10. The SQL observations from R3a-D3 and R3a-D4 are recorded in AS_BUILT and BACKLOG. [AS_BUILT](AS_BUILT.md) · [Backlog](BACKLOG.md)                                                                                                                                                            |
+| F8 access-panel zone                     | Verified | The panel labels the clinic time zone and switches between allowed and denied reads. Chromium verifies the filter and zone without calling the chart API as an owner. [Chromium](../apps/web/test/unit/ui-accessibility.spec.tsx#L633)                                                                                                                                                   |
+| F9 open-encounter role veto              | Verified | The original isolated test sets the appointment to completed in the fixture and verifies the open encounter still vetoes role removal. The review records why the D38 check can also block the normal in-progress path. [HTTP](../apps/api/test/http/m3a-emr.e2e.spec.ts) · [Review](audits/2026-12-12-m3a-review.md#3-findings)                                                         |
+
+The following lifecycle checks were first verified by Opus. Evidence for these checks comes from the named probes.
+
+| Check                                                                                   | Status   | Evidence                                                              |
+| --------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------- |
+| Stale-revision sign and double sign                                                     | Verified | [R3a-1](../apps/api/test/http/m3a-review.e2e.spec.ts#L110)            |
+| Completion rollback, shared close and complete, and post-start cancel/no-show rejection | Verified | [R3a-3 through R3a-5](../apps/api/test/http/m3a-review.e2e.spec.ts)   |
+| Role removal after closure and owner-plus-doctor read                                   | Verified | [R3a-6 and R3a-7](../apps/api/test/http/m3a-review.e2e.spec.ts)       |
+| Real database audit failure and allowed-read checkout count                             | Verified | [R3a-9 and R3a-10](../apps/api/test/http/m3a-review.e2e.spec.ts#L301) |
+| Populated 0008 upgrade and identical catalog on rollback and reapply                    | Verified | [R3a-D1](../apps/api/test/db/m3a-review.int.spec.ts#L140)             |
+
+#### Existing-test and probe changes
+
+| File and line                                                                                                                                                                                                                                                       | Before                                                                 | After                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [m3a-review.e2e.spec.ts:432](../apps/api/test/http/m3a-review.e2e.spec.ts#L432)                                                                                                                                                                                     | R3a-14 expected 200 when signing a draft after closure.                | Authorized exception. Expects 409 `ENCOUNTER_CLOSED`, checks SQL state is still draft with null `signed_at`, compares all draft items with the initial response, and verifies cancellation succeeds. The original case name and preceding checks are preserved. |
+| [m3a-emr.e2e.spec.ts:424](../apps/api/test/http/m3a-emr.e2e.spec.ts#L424)                                                                                                                                                                                           | Allowed-read enumeration expected exactly `resource` and `resourceId`. | Expects the added `actorRoles` metadata and keeps all route, patient and resource assertions. Added HTTP tests for diagnosis corrections and denial auditing.                                                                                                   |
+| [rbac-matrix.ts:239](../apps/api/test/fixtures/rbac-matrix.ts#L239), [access-review.e2e.spec.ts:640](../apps/api/test/http/access-review.e2e.spec.ts#L640), [tenancy-slice2-review.e2e.spec.ts:1705](../apps/api/test/http/tenancy-slice2-review.e2e.spec.ts#L1705) | Oracle, access allowlist and D25 sweep covered 17 clinical routes.     | Added the diagnosis PATCH as an Own write, with a fixture diagnosis and the corresponding path parameter. R3a-8 keeps Opus's original assertions.                                                                                                               |
+| [ui-accessibility.spec.tsx:573](../apps/web/test/unit/ui-accessibility.spec.tsx#L573), [ui-accessibility.spec.tsx:633](../apps/web/test/unit/ui-accessibility.spec.tsx#L633)                                                                                        | The browser suite covered chart display and the owner's allowed reads. | Added diagnosis resolve and correction. The owner test checks both audit filters and the labeled time zone while retaining its chart-request and chart-content checks.                                                                                          |
+
+OD-4 uses a short signed note and visit completion for early departures. A dedicated abandon-visit workflow is in BACKLOG. [D45](adr/D45-encounter-lifecycle.md) · [Backlog](BACKLOG.md)
+
+#### Probe results and spot-reverts
+
+All 21 Opus probes passed on the restored source. R3a-14 uses the authorized assertions above. The HTTP probe file's bytes before and after the authorized block match the original, and the database probe file retained SHA-256 `26c5c519afb2b0bed40a1805a8634378c4b38889dd595b6fa9f2f79d445db7d9`. The HTTP file changed from `01945f6a051e200d9de6afd3ffa172e3f4adf82585f7f88480944ed18c1a76c9` to `ff7c16a334e369dc8dca205f5e14d02374cf5d8de22bc82d2f6a00b8f9204f49`.
+
+| Guard temporarily removed        | Original SHA-256                                                   | Mutated SHA-256                                                    | Restored SHA-256                                                   | Failing output                                                       |
+| -------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| F1 repeat-resolution check       | `9b86cc8166b3a2820893e19f2a704a713230ab54a850ebb701616169f0c5fd3c` | `4146842be37c771c8e4c8dba1cc215dc4e2257794c7689fdcebe6411d54fcba5` | `9b86cc8166b3a2820893e19f2a704a713230ab54a850ebb701616169f0c5fd3c` | `expected 409 "Conflict", got 200 "OK"`                              |
+| F2 denial-audit registration     | `725df8c3ed11ec8cc521ac14bdbfad2aad8e99bb36e23be146b4839cfc933bdc` | `4a28e43e75a309a60105ec317da09aee2cafc1d152f8edcc2977249d2f450fe9` | `725df8c3ed11ec8cc521ac14bdbfad2aad8e99bb36e23be146b4839cfc933bdc` | `expected [] to deeply equal [ { …(4) }, { …(4) }, { …(4) }, …(3) ]` |
+| OD-2 closed encounter sign check | `9b86cc8166b3a2820893e19f2a704a713230ab54a850ebb701616169f0c5fd3c` | `746da0cbef70c577d2b9e5975e8bb780457e9ed70a0b360beca501cece466bc3` | `9b86cc8166b3a2820893e19f2a704a713230ab54a850ebb701616169f0c5fd3c` | `expected 200 to be 409 // Object.is equality`                       |
+
+Each mutation run exited 1 and the original bytes were restored before the full test runs.
+
+#### Files changed in the review round
+
+- API scope and auditing in `core/access/access.ts`, `access.module.ts`, `clinical-read-access.ts`, and `core/audit/audit-writer.ts`.
+- EMR validation, correction and clinical-read routing in `clinical-records.service.ts`, `clinical-read.interceptor.ts`, `emr.controller.ts`, `emr.dto.ts`, `emr-input.ts`, and `index.ts`. The correction reason codes are in `packages/shared/src/diagnosis.ts`.
+- Web controls in `diagnosis-actions.tsx`, `encounter-orders.tsx`, `encounter-workspace.tsx`, and `patient-chart.tsx`. The prescription problem message is in `problems.ts`. OpenAPI and the client types were regenerated.
+- Tests and fixtures are listed above. The new read-scope unit test is `clinical-read-access.spec.ts`.
+- D45 and D46, AS_BUILT, BACKLOG and STATUS document the owner decisions and evidence.
+
+#### Local verification
+
+- Full `pnpm test` run 1 passed 712 API tests in 59 files and 118 web tests in 11 files.
+- Full `pnpm test` run 2 passed 712 API tests in 59 files and 118 web tests in 11 files.
+- Lint, typecheck, dependency boundaries, production build and `git diff --check` passed. The plain format check flags the pre-existing ignored agent hook. Formatting passed with its nested ignore file and both root ignore files.
+- The regenerated OpenAPI and client outputs matched the build artifacts byte for byte. SHA-256 was `c77c76deb28f2d0b56913598f6b6e71ee5671caf3233ea80b95ef8221a71d6b0` for OpenAPI and `a88af16f494d00dff06ffd917a327c74be845bb40aca2e9d874cf3ae246c1ab2` for the client.
+- The targeted Chromium suite passed 49 tests. PostgreSQL verification used disposable Testcontainers.
+
+#### Git status
+
+```text
+ M .github/workflows/ci.yml
+ M apps/api/openapi/openapi.json
+ M apps/api/src/app.module.ts
+ M apps/api/src/core/access/access.module.ts
+ M apps/api/src/core/access/access.ts
+ M apps/api/src/core/audit/audit-writer.ts
+ M apps/api/src/core/events/index.ts
+ M apps/api/src/modules/scheduling/appointment.controller.ts
+ M apps/api/src/modules/scheduling/appointment.service.ts
+ M apps/api/src/modules/scheduling/index.ts
+ M apps/api/test/db/harness.ts
+ M apps/api/test/db/m2-audit-migrate.int.spec.ts
+ M apps/api/test/db/m2d-notifications.int.spec.ts
+ M apps/api/test/db/migration-diagnostics.int.spec.ts
+ M apps/api/test/fixtures/rbac-matrix.ts
+ M apps/api/test/helpers/m2a-http.ts
+ M apps/api/test/http/access-review.e2e.spec.ts
+ M apps/api/test/http/m2-audit.e2e.spec.ts
+ M apps/api/test/http/m2a-route-coverage.e2e.spec.ts
+ M apps/api/test/http/m2c-appointments.e2e.spec.ts
+ M apps/api/test/http/tenancy-slice2-review.e2e.spec.ts
+ M apps/web/src/features/appointments/appointment-data.ts
+ M apps/web/src/features/appointments/appointment-drawer.tsx
+ M apps/web/src/features/appointments/calendar.tsx
+ M apps/web/src/features/patients/profile.tsx
+ M apps/web/src/lib/api-client/problems.ts
+ M apps/web/src/lib/api-client/schema.d.ts
+ M apps/web/test/unit/ui-accessibility-fixture.tsx
+ M apps/web/test/unit/ui-accessibility.spec.tsx
+ M apps/web/test/wf2-compose-smoke.spec.ts
+ M apps/web/tsconfig.json
+ M as-built/AS_BUILT.md
+ M as-built/BACKLOG.md
+ M as-built/LOCAL_DEV_NOTES.md
+ M as-built/STATUS.md
+ M as-built/adr/README.md
+ M packages/shared/src/index.ts
+ M packages/shared/src/rbac.ts
+?? apps/api/migrations/0009_m3a_emr.down.sql
+?? apps/api/migrations/0009_m3a_emr.up.sql
+?? apps/api/src/core/access/clinical-read-access.ts
+?? apps/api/src/core/db/schema/m3a.ts
+?? apps/api/src/modules/emr/clinical-read.interceptor.ts
+?? apps/api/src/modules/emr/clinical-records.service.ts
+?? apps/api/src/modules/emr/emr-input.ts
+?? apps/api/src/modules/emr/emr.controller.ts
+?? apps/api/src/modules/emr/emr.dto.ts
+?? apps/api/src/modules/emr/encounter.service.ts
+?? apps/api/src/modules/emr/index.ts
+?? apps/api/test/db/m3a-emr.int.spec.ts
+?? apps/api/test/db/m3a-review.int.spec.ts
+?? apps/api/test/helpers/m3a-visit.ts
+?? apps/api/test/http/m3a-emr.e2e.spec.ts
+?? apps/api/test/http/m3a-review.e2e.spec.ts
+?? apps/api/test/unit/clinical-read-access.spec.ts
+?? apps/web/src/app/(workspace)/o/[orgSlug]/appointments/[appointmentId]/encounter/page.tsx
+?? apps/web/src/app/(workspace)/o/[orgSlug]/encounters/[encounterId]/page.tsx
+?? apps/web/src/app/(workspace)/o/[orgSlug]/patients/[patientId]/chart/page.tsx
+?? apps/web/src/features/appointments/visit-action.tsx
+?? apps/web/src/features/emr/diagnosis-actions.tsx
+?? apps/web/src/features/emr/emr-data.ts
+?? apps/web/src/features/emr/encounter-orders.tsx
+?? apps/web/src/features/emr/encounter-workspace.tsx
+?? apps/web/src/features/emr/patient-chart.tsx
+?? apps/web/src/features/emr/soap-editor.tsx
+?? apps/web/test/wf3-compose-smoke.spec.ts
+?? as-built/adr/D45-encounter-lifecycle.md
+?? as-built/adr/D46-clinical-read-audit.md
+?? as-built/adr/D47-diagnosis-codes.md
+?? as-built/audits/2026-12-12-m3a-review.md
+?? packages/shared/src/diagnosis.ts
+```

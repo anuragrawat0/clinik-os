@@ -13,6 +13,7 @@ import { SessionService } from '../../src/modules/identity/core';
 import { NotificationDelivery } from '../../src/modules/notifications/notification-delivery';
 import { organizationA, organizationB } from '../db/harness';
 import { FakeClock } from '../helpers/fake-clock';
+import { openAndSignVisit } from '../helpers/m3a-visit';
 import {
   foreignBranch,
   type M2aHttp,
@@ -174,6 +175,10 @@ describe('M2 audit probes', () => {
     const { body } = await book(manager.cookie, booking({ startsAt: slot(60) })).expect(201);
     await http.call('post', `${appointments}/${body.id}/check-in`, manager.cookie).expect(200);
     await http.call('post', `${appointments}/${body.id}/complete`, manager.cookie).expect(403);
+    await http
+      .call('post', `${orgPath()}/patients/${patientId}/verify`, manager.cookie)
+      .expect(200);
+    await openAndSignVisit(http.call, `${appointments}/${body.id}`, doctor.cookie);
     await http.call('post', `${appointments}/${body.id}/complete`, doctor.cookie).expect(200);
     const { rows } = await http.harness.adminPool.query<{ status: string }>(
       'SELECT status FROM appointments ORDER BY starts_at',

@@ -29,6 +29,18 @@ export function tenantResourceId(value: string): string {
   return result.success ? result.data : notFound();
 }
 
+export function canReadClinicalRecord(
+  actor: RequestTenant,
+  patient: { organizationId: string; id: string | null },
+): boolean {
+  return (
+    actor.orgId === patient.organizationId &&
+    actor.roles.some(
+      ({ role }) => role === 'doctor' && hasScope(rolePermissions[role]['clinical.read'], 'O'),
+    )
+  );
+}
+
 export function coversBranch(
   tenant: RequestTenant,
   permission: Permission,

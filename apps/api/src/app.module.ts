@@ -7,6 +7,7 @@ import { ClockModule } from './core/clock/clock';
 import { EventsModule } from './core/events';
 import { HealthController } from './core/health/health.controller';
 import { IdentityHttpModule } from './modules/identity/identity-http.module';
+import { EmrModule } from './modules/emr';
 import { PatientsModule } from './modules/patients';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { SchedulingModule } from './modules/scheduling';
@@ -27,6 +28,7 @@ export { database, identityCore };
     TenancyModule,
     PlatformAdminModule,
     SchedulingModule,
+    EmrModule,
     PatientsModule,
   ],
   controllers: [HealthController],

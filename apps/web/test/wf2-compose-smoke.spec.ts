@@ -435,7 +435,7 @@ test('WF-2 receptionist books and moves a series, then the doctor completes the 
     await move.getByRole('button', { name: 'Save new time', exact: true }).click();
     await check(move).toBeHidden();
     await check(detail).toContainText(clockLabel(next, timezone));
-    await check(detail.getByRole('button', { name: 'Complete', exact: true })).toHaveCount(0);
+    await check(detail.getByRole('button', { name: 'Start visit', exact: true })).toHaveCount(0);
     await detail.getByRole('button', { name: 'Check in', exact: true }).click();
     await check(detail.getByText(/^Checked in/)).toBeVisible();
 
@@ -446,7 +446,12 @@ test('WF-2 receptionist books and moves a series, then the doctor completes the 
       has: doctor.getByRole('button', { name: patientName, exact: true }),
     });
     await check(visit.getByText('Checked in', { exact: true })).toBeVisible();
-    await visit.getByRole('button', { name: 'Complete', exact: true }).click();
+    await visit.getByRole('button', { name: 'Start visit', exact: true }).click();
+    await check(doctor.getByRole('heading', { name: 'Encounter workspace' })).toBeVisible();
+    await doctor.getByRole('button', { name: 'Sign SOAP note' }).click();
+    await doctor.getByRole('button', { name: 'Complete visit' }).click();
+    await check(doctor.getByText('Visit completed', { exact: true })).toBeVisible();
+    await doctor.getByRole('link', { name: 'Today', exact: true }).click();
     await check(visit.getByText('Completed', { exact: true })).toBeVisible();
   } catch (cause) {
     throw new Error(`WF-2 failed while trying to ${step}.`, { cause });

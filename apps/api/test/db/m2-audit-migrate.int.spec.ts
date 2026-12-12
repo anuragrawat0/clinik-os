@@ -2,20 +2,27 @@ import { PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { runMigrationCommand } from '../../src/core/db/migrate';
 import { logger } from '../../src/core/logging/logger';
-import { createM2cMigrationFixture, organizationA, startDatabaseHarness } from './harness';
+import {
+  createM2cMigrationFixture,
+  createM2dMigrationFixture,
+  organizationA,
+  startDatabaseHarness,
+} from './harness';
 import type { DatabaseHarness } from './harness';
 
 // M2 audit probe: replay the owner's upgrade path. The database reached 0007 first, then
 // pg-boss 12.38.2 created its schema as clinic_worker and notifications were written,
-// and only afterwards is 0008 applied from the full migrations directory.
+// and only afterwards is 0008 applied.
 const seventh = '0007_m2c_appointments';
 const eighth = '0008_m2d_notification_worker';
 let harness: DatabaseHarness;
+let m2d: Awaited<ReturnType<typeof createM2dMigrationFixture>>;
 
 beforeAll(async () => {
   const fixture = await createM2cMigrationFixture();
   try {
     harness = await startDatabaseHarness(fixture.directory);
+    m2d = await createM2dMigrationFixture();
   } finally {
     await fixture.dispose();
   }
@@ -23,6 +30,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await harness?.stop();
+  await m2d?.dispose();
 });
 
 it('applies 0008 to a 0007 database that already holds a pg-boss schema and notifications', async () => {
@@ -69,7 +77,11 @@ it('applies 0008 to a 0007 database that already holds a pg-boss schema and noti
 
   const fatal = vi.spyOn(logger, 'fatal').mockImplementation(() => undefined);
   try {
-    const exitCode = await runMigrationCommand(harness.connectionString('clinic_migrator'), 'up');
+    const exitCode = await runMigrationCommand(
+      harness.connectionString('clinic_migrator'),
+      'up',
+      m2d.directory,
+    );
     expect(fatal.mock.calls).toEqual([]);
     expect(exitCode).toBe(0);
   } finally {
@@ -82,8 +94,12 @@ it('applies 0008 to a 0007 database that already holds a pg-boss schema and noti
   );
   expect(Number(due.rows[0].count)).toBe(3);
 
-  expect(await runMigrationCommand(harness.connectionString('clinic_migrator'), 'down')).toBe(0);
+  expect(
+    await runMigrationCommand(harness.connectionString('clinic_migrator'), 'down', m2d.directory),
+  ).toBe(0);
   expect((await history()).rows.at(-1)?.name).toBe(seventh);
-  expect(await runMigrationCommand(harness.connectionString('clinic_migrator'), 'up')).toBe(0);
+  expect(
+    await runMigrationCommand(harness.connectionString('clinic_migrator'), 'up', m2d.directory),
+  ).toBe(0);
   expect((await history()).rows.at(-1)?.name).toBe(eighth);
 }, 120_000);

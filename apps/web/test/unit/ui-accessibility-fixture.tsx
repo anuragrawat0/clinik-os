@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Calendar, Today } from '@/features/appointments/calendar';
 import { Doctors } from '@/features/doctors/list';
 import { DoctorProfile } from '@/features/doctors/profile';
+import { EncounterWorkspace } from '@/features/emr/encounter-workspace';
+import { PatientChart } from '@/features/emr/patient-chart';
 import { Branches } from '@/features/m1/branches';
 import { ClinicShell } from '@/features/m1/shell';
 import { Confirm, FormDialog } from '@/features/m1/ui';
@@ -75,11 +77,16 @@ function Fixture() {
 
 function RegistryFixture() {
   const path = window.location.pathname.split('/').slice(3);
-  const [section, detail] = path;
+  const [section, detail, view] = path;
   let screen;
   if (section === 'doctors') screen = detail ? <DoctorProfile doctorId={detail} /> : <Doctors />;
   else if (section === 'calendar') screen = <Calendar />;
   else if (section === 'today') screen = <Today />;
+  else if (section === 'encounters' && detail) screen = <EncounterWorkspace id={detail} />;
+  else if (section === 'appointments' && detail && view === 'encounter')
+    screen = <EncounterWorkspace id={detail} fromAppointment />;
+  else if (section === 'patients' && detail && view === 'chart')
+    screen = <PatientChart patientId={detail} />;
   else if (section === 'settings' && detail === 'branches') screen = <Branches />;
   else if (detail === 'new') screen = <RegisterPatient />;
   else if (detail === 'verification-queue') screen = <VerificationQueue />;

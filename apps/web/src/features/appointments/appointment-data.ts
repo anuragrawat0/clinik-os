@@ -183,7 +183,6 @@ export const simpleActions = {
   confirm: '/api/v1/orgs/{orgId}/appointments/{id}/confirm',
   'check-in': '/api/v1/orgs/{orgId}/appointments/{id}/check-in',
   'no-show': '/api/v1/orgs/{orgId}/appointments/{id}/no-show',
-  complete: '/api/v1/orgs/{orgId}/appointments/{id}/complete',
 } as const;
 
 export type SimpleAction = keyof typeof simpleActions;
@@ -191,7 +190,6 @@ export const actionLabels: Record<SimpleAction, string> = {
   confirm: 'Confirm',
   'check-in': 'Check in',
   'no-show': 'Mark no-show',
-  complete: 'Complete',
 };
 export const actionNames = Object.keys(actionLabels) as SimpleAction[];
 
@@ -208,9 +206,6 @@ export function appointmentActions(
     confirm: manage && appointment.status === 'scheduled',
     'check-in': attendance && movable,
     'no-show': attendance && movable && Date.parse(appointment.startsAt) < now,
-    complete:
-      (appointment.status === 'checked_in' || appointment.status === 'in_progress') &&
-      mayAct(roles, 'appointment.complete', appointment.branchId, own),
     reschedule: manage && movable,
     cancel: manage && movable,
     cancelSeries:

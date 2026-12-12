@@ -2,6 +2,13 @@
 
 ## Backlog
 
+- **F6 diagnosis authorship.** Revisit a composite encounter authorship foreign key if a future diagnosis writer cannot enforce ownership in the service. OD-3 keeps the §7 schema and service enforcement for M3a. [Review](audits/2026-12-12-m3a-review.md#3-findings)
+- **F7 unsigned cancelled prescriptions.** Consider a forward migration to make unsigned cancellation terminal at the database boundary if a future writer bypasses the transition service. DATABASE_DESIGN §10 assigns transition checks to the service in this slice. [Review](audits/2026-12-12-m3a-review.md#3-findings)
+- **Abandon visit.** Revisit a dedicated workflow if early-departure handling needs one. For M3a, OD-4 uses a short signed SOAP note and visit completion. [D45](adr/D45-encounter-lifecycle.md)
+
+- M3b covers lab orders and results, observations, files and MinIO, the Synthea seed, and patient-summary write and release. These tasks are scheduled for the next M3 slice. [M3 roadmap](../docs/DEVELOPMENT_ROADMAP.md#m3--electronic-medical-records--synthea-seed-m--instruction-3)
+- Record the live WF-2 and WF-3 results from the CI `compose-smoke` job. `AGENTS.md` keeps local verification on the test suites and reserves Compose smoke for CI. [CI workflow](../.github/workflows/ci.yml)
+
 - Future appointments of a deactivated patient stay booked; decide whether deactivation cancels them.
 
 - Add a test-file typecheck for the API and web tests under OD-5. The current M2 audit round keeps the existing source typecheck. [API test coverage](../apps/api/test/README.md)

@@ -200,6 +200,79 @@ export const m2cRouteRows = [
   },
 ] satisfies readonly MatrixRow[];
 
+export const m3aRouteRows = [
+  {
+    row: 'POST /appointments/:id/encounter',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  { row: 'GET /appointments/:id/encounter', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  { row: 'GET /encounters/:id', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  { row: 'POST /encounters/:id/close', permission: 'clinical.write', scopes: { doctor: 'Own' } },
+  { row: 'GET /encounters/:id/soap-notes', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  {
+    row: 'PATCH /encounters/:id/soap-note',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/soap-note/sign',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/soap-note/amend',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'GET /encounters/:id/diagnoses',
+    permission: 'clinical.read',
+    scopes: { doctor: 'O' },
+  },
+  {
+    row: 'POST /encounters/:id/diagnoses',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'PATCH /encounters/:id/diagnoses/:diagnosisId',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'GET /encounters/:id/prescriptions',
+    permission: 'clinical.read',
+    scopes: { doctor: 'O' },
+  },
+  {
+    row: 'POST /encounters/:id/prescriptions',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'PATCH /encounters/:id/prescriptions/:prescriptionId',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/prescriptions/:prescriptionId/:action',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  { row: 'GET /patients/:id/chart', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  {
+    row: 'POST /patients/:id/allergies',
+    permission: 'clinical.allergy.write',
+    scopes: { doctor: 'O' },
+  },
+  {
+    row: 'PATCH /patients/:id/allergies/:allergyId',
+    permission: 'clinical.allergy.write',
+    scopes: { doctor: 'O' },
+  },
+] satisfies readonly MatrixRow[];
+
 export const matrixRows: readonly MatrixRow[] = [
   // 3.1 Platform & organization
   {
@@ -589,6 +662,7 @@ export const matrixRows: readonly MatrixRow[] = [
   ...m2aRouteRows,
   ...m2bRouteRows,
   ...m2cRouteRows,
+  ...m3aRouteRows,
 ];
 
 export const matrixRoles: readonly Role[] = [

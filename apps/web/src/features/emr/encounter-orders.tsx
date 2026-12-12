@@ -1,0 +1,440 @@
+'use client';
+
+import { commonIcd10Diagnoses } from '@clinik/shared';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useHydrated } from '@/components/auth/use-hydrated';
+import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { LoadError, ReadError, textField } from '@/features/m1/ui';
+import { apiClient } from '@/lib/api-client/client';
+import { resourceData } from '@/lib/api-client/problems';
+import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
+import { DiagnosisActions } from './diagnosis-actions';
+import {
+  clinicalParams,
+  emrKey,
+  encounterPath,
+  type Prescription,
+  type PrescriptionInput,
+} from './emr-data';
+
+export function Diagnoses({
+  orgId,
+  id,
+  canAuthor,
+  open,
+}: {
+  orgId: string;
+  id: string;
+  canAuthor: boolean;
+  open: boolean;
+}) {
+  const params = clinicalParams(orgId, id);
+  const hydrated = useHydrated();
+  const run = useSingleFlightSubmit();
+  const [code, setCode] = useState('');
+  const query = useQuery({
+    queryKey: [...emrKey(orgId), id, 'diagnoses'],
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      resourceData(await apiClient.GET(`${encounterPath}/diagnoses`, { params, signal })),
+  });
+  const save = useMutation({
+    gcTime: 0,
+    mutationFn: async (entry: (typeof commonIcd10Diagnoses)[number]) =>
+      resourceData(
+        await apiClient.POST(`${encounterPath}/diagnoses`, {
+          params,
+          body: { codeSystem: 'icd10', code: entry[0], display: entry[1] },
+        }),
+      ),
+    onSuccess: () => {
+      setCode('');
+      void query.refetch();
+    },
+  });
+  return (
+    <Card className="grid gap-3">
+      <CardTitle>Diagnoses</CardTitle>
+      {query.isPending && <LoadingSkeleton label="Loading diagnoses" />}
+      {query.isError && <ReadError error={query.error} />}
+      {query.data?.length === 0 && <p>No diagnoses recorded.</p>}
+      {!!query.data?.length && (
+        <ul className="list-disc pl-5">
+          {query.data.map((item) => (
+            <li key={item.id}>
+              {item.display} ({item.code})
+              {item.verificationStatus === 'entered_in_error'
+                ? ' · Entered in error'
+                : item.clinicalStatus === 'resolved' && ' · Resolved'}
+              {canAuthor && (
+                <DiagnosisActions
+                  orgId={orgId}
+                  encounterId={id}
+                  diagnosis={item}
+                  reload={query.refetch}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canAuthor && open && (
+        <form
+          method="post"
+          autoComplete="off"
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const entry = commonIcd10Diagnoses.find(([candidate]) => candidate === code);
+            if (hydrated && entry) void run(() => save.mutateAsync(entry));
+          }}
+        >
+          <FormField label="ICD-10 diagnosis">
+            {(props) => (
+              <Select
+                {...props}
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                required
+              >
+                <option value="">Choose a diagnosis</option>
+                {commonIcd10Diagnoses.map(([value, display]) => (
+                  <option key={value} value={value}>
+                    {value} · {display}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
+          <Button type="submit" disabled={!hydrated || !code || save.isPending}>
+            Add diagnosis
+          </Button>
+        </form>
+      )}
+      {save.isError && <LoadError error={save.error} />}
+    </Card>
+  );
+}
+
+type Item = Prescription['items'][number];
+const itemFields = [
+  ['medicationDisplay', 'Medication', 300],
+  ['dose', 'Dose', 100],
+  ['route', 'Route', 50],
+  ['frequency', 'Frequency', 100],
+  ['instructions', 'Instructions', 1000],
+] as const;
+
+function PrescriptionForm({
+  initial,
+  onSave,
+  onCancel,
+  busy,
+}: {
+  initial?: Prescription;
+  onSave: (body: PrescriptionInput) => void;
+  onCancel: () => void;
+  busy: boolean;
+}) {
+  const hydrated = useHydrated();
+  const [rows, setRows] = useState<{ key: number; item?: Item }[]>(
+    () => initial?.items.map((item, key) => ({ key, item })) ?? [{ key: 0 }],
+  );
+  const next = useRef(rows.length);
+  return (
+    <form
+      method="post"
+      autoComplete="off"
+      aria-label="Prescription draft"
+      className="grid gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!hydrated || busy) return;
+        const data = new FormData(event.currentTarget);
+        const items = rows.map(({ key, item }) => {
+          const durationDays = textField(data, `durationDays-${key}`);
+          return {
+            medicationDisplay: textField(data, `medicationDisplay-${key}`),
+            medicationCode: item?.medicationCode,
+            medicationCodeSystem: item?.medicationCodeSystem,
+            dose: textField(data, `dose-${key}`) || null,
+            route: textField(data, `route-${key}`) || null,
+            frequency: textField(data, `frequency-${key}`) || null,
+            instructions: textField(data, `instructions-${key}`) || null,
+            quantity: textField(data, `quantity-${key}`) || null,
+            durationDays: durationDays ? Number(durationDays) : null,
+            refills: Number(textField(data, `refills-${key}`) || '0'),
+          };
+        });
+        onSave({ notes: textField(data, 'notes') || null, items });
+      }}
+    >
+      {rows.map(({ key, item }, index) => (
+        <fieldset
+          className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2"
+          key={key}
+          disabled={busy}
+        >
+          <legend className="px-1 font-semibold">Medication {index + 1}</legend>
+          {itemFields.map(([name, label, limit]) => (
+            <FormField key={name} label={label}>
+              {(props) => (
+                <Input
+                  {...props}
+                  name={`${name}-${key}`}
+                  defaultValue={item?.[name] ?? ''}
+                  maxLength={limit}
+                  required={name === 'medicationDisplay'}
+                />
+              )}
+            </FormField>
+          ))}
+          <FormField label="Duration in days">
+            {(props) => (
+              <Input
+                {...props}
+                type="number"
+                min={1}
+                max={32767}
+                name={`durationDays-${key}`}
+                defaultValue={item?.durationDays ?? ''}
+              />
+            )}
+          </FormField>
+          <FormField label="Quantity">
+            {(props) => (
+              <Input
+                {...props}
+                type="number"
+                min="0.01"
+                max="99999999.99"
+                step="0.01"
+                name={`quantity-${key}`}
+                defaultValue={item?.quantity ?? ''}
+              />
+            )}
+          </FormField>
+          <FormField label="Refills">
+            {(props) => (
+              <Input
+                {...props}
+                type="number"
+                min={0}
+                max={12}
+                name={`refills-${key}`}
+                defaultValue={item?.refills ?? 0}
+              />
+            )}
+          </FormField>
+          {rows.length > 1 && (
+            <Button
+              type="button"
+              tone="quiet"
+              onClick={() => setRows(rows.filter((row) => row.key !== key))}
+            >
+              Remove medication {index + 1}
+            </Button>
+          )}
+        </fieldset>
+      ))}
+      <FormField label="Prescription notes">
+        {(props) => (
+          <Input
+            {...props}
+            name="notes"
+            maxLength={2000}
+            defaultValue={initial?.notes ?? ''}
+            disabled={busy}
+          />
+        )}
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          tone="quiet"
+          disabled={busy || rows.length >= 50}
+          onClick={() => {
+            const key = next.current++;
+            setRows([...rows, { key }]);
+          }}
+        >
+          Add medication
+        </Button>
+        <Button type="submit" disabled={!hydrated || busy}>
+          Save prescription draft
+        </Button>
+        <Button type="button" tone="quiet" disabled={busy} onClick={onCancel}>
+          Discard form
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function MedicationList({ items }: { items: Item[] }) {
+  return (
+    <ul className="list-disc pl-5">
+      {items.map((item) => (
+        <li key={item.id} className="break-words">
+          <strong>{item.medicationDisplay}</strong>
+          {[item.dose, item.route, item.frequency, item.durationDays && `${item.durationDays} days`]
+            .filter(Boolean)
+            .map((value, index) => (
+              <span key={index}> · {value}</span>
+            ))}
+          {item.quantity && <span> · Quantity {item.quantity}</span>}
+          {item.refills > 0 && <span> · Refills {item.refills}</span>}
+          {item.instructions && <p>{item.instructions}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type RxTransition = 'sign' | 'cancel' | 'complete';
+type RxAction = { id: string; action: RxTransition } | { id?: string; body: PrescriptionInput };
+
+export function Prescriptions({
+  orgId,
+  id,
+  canAuthor,
+  open,
+}: {
+  orgId: string;
+  id: string;
+  canAuthor: boolean;
+  open: boolean;
+}) {
+  const params = clinicalParams(orgId, id);
+  const hydrated = useHydrated();
+  const run = useSingleFlightSubmit();
+  const [editing, setEditing] = useState<Prescription | 'new'>();
+  const query = useQuery({
+    queryKey: [...emrKey(orgId), id, 'prescriptions'],
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      resourceData(await apiClient.GET(`${encounterPath}/prescriptions`, { params, signal })),
+  });
+  const change = useMutation({
+    gcTime: 0,
+    mutationFn: async (input: RxAction) => {
+      if ('action' in input)
+        return resourceData(
+          await apiClient.POST(`${encounterPath}/prescriptions/{prescriptionId}/{action}`, {
+            params: { path: { ...params.path, prescriptionId: input.id, action: input.action } },
+          }),
+        );
+      if (input.id)
+        return resourceData(
+          await apiClient.PATCH(`${encounterPath}/prescriptions/{prescriptionId}`, {
+            params: { path: { ...params.path, prescriptionId: input.id } },
+            body: input.body,
+          }),
+        );
+      return resourceData(
+        await apiClient.POST(`${encounterPath}/prescriptions`, { params, body: input.body }),
+      );
+    },
+    onSuccess: async () => {
+      setEditing(undefined);
+      await query.refetch();
+    },
+  });
+  const transition = (rxId: string, action: RxTransition) =>
+    void run(() => change.mutateAsync({ id: rxId, action }));
+
+  return (
+    <Card className="grid gap-3">
+      <CardTitle>Prescriptions</CardTitle>
+      {query.isPending && <LoadingSkeleton label="Loading prescriptions" />}
+      {query.isError && <ReadError error={query.error} />}
+      {query.data?.length === 0 && <p>No prescriptions recorded.</p>}
+      {query.data?.map((rx) => (
+        <section
+          key={rx.id}
+          className="grid gap-2 rounded-md border border-border p-3"
+          aria-label={`Prescription ${rx.status}`}
+        >
+          <h3 className="font-semibold capitalize">{rx.status}</h3>
+          <MedicationList items={rx.items} />
+          {rx.notes && <p className="whitespace-pre-wrap break-words">{rx.notes}</p>}
+          {canAuthor && (rx.status === 'draft' || rx.status === 'active') && (
+            <div className="flex flex-wrap gap-2">
+              {rx.status === 'draft' && open && (
+                <Button
+                  type="button"
+                  tone="quiet"
+                  disabled={change.isPending || !!editing}
+                  onClick={() => setEditing(rx)}
+                >
+                  Edit draft
+                </Button>
+              )}
+              {rx.status === 'draft' && open && (
+                <Button
+                  type="button"
+                  disabled={!hydrated || change.isPending || !!editing}
+                  onClick={() => transition(rx.id, 'sign')}
+                >
+                  Sign prescription
+                </Button>
+              )}
+              {rx.status === 'active' && (
+                <Button
+                  type="button"
+                  tone="quiet"
+                  disabled={!hydrated || change.isPending || !!editing}
+                  onClick={() => transition(rx.id, 'complete')}
+                >
+                  Mark prescription completed
+                </Button>
+              )}
+              <Button
+                type="button"
+                tone="quiet"
+                disabled={!hydrated || change.isPending || !!editing}
+                onClick={() => transition(rx.id, 'cancel')}
+              >
+                Cancel prescription
+              </Button>
+            </div>
+          )}
+        </section>
+      ))}
+      {change.isError && <LoadError error={change.error} />}
+      {canAuthor &&
+        open &&
+        (editing ? (
+          <PrescriptionForm
+            key={editing === 'new' ? 'new' : editing.id}
+            initial={editing === 'new' ? undefined : editing}
+            busy={change.isPending}
+            onCancel={() => {
+              change.reset();
+              setEditing(undefined);
+            }}
+            onSave={(body) =>
+              void run(() =>
+                change.mutateAsync({ body, id: editing === 'new' ? undefined : editing.id }),
+              )
+            }
+          />
+        ) : (
+          <Button
+            type="button"
+            tone="quiet"
+            className="justify-self-start"
+            onClick={() => setEditing('new')}
+          >
+            New prescription
+          </Button>
+        ))}
+    </Card>
+  );
+}

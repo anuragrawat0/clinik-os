@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SessionService } from '../../src/modules/identity/core';
 import { organizationA } from '../db/harness';
 import { FakeClock } from '../helpers/fake-clock';
+import { openAndSignVisit } from '../helpers/m3a-visit';
 import {
   type M2aHttp,
   orgPath,
@@ -406,6 +407,11 @@ describe('M2c staff appointments', () => {
     await action(id, 'no-show', receptionist.cookie).expect(409);
     await action(id, 'confirm', owner.cookie).expect(200);
     await action(id, 'check-in', receptionist.cookie).expect(200);
+    await action(id, 'complete', doctorCookie).expect(409);
+    await http
+      .call('post', `${orgPath()}/patients/${patientId}/verify`, receptionist.cookie)
+      .expect(200);
+    await openAndSignVisit(http.call, `${path}/${id}`, doctorCookie);
     await action(id, 'complete', doctorCookie).expect(200);
     await action(id, 'cancel', owner.cookie).send({ reasonCode: 'other' }).expect(409);
     await action(booked2.body.id, 'cancel', owner.cookie)
@@ -413,10 +419,7 @@ describe('M2c staff appointments', () => {
       .expect(200);
     await action(booked2.body.id, 'check-in', doctorCookie).expect(409);
     await action(booked3.body.id, 'check-in', doctorCookie).expect(200);
-    await http.harness.adminPool.query(
-      "UPDATE appointments SET status = 'in_progress' WHERE id = $1",
-      [booked3.body.id],
-    );
+    await openAndSignVisit(http.call, `${path}/${booked3.body.id}`, doctorCookie);
     await action(booked3.body.id, 'complete', doctorCookie).expect(200);
     await action(booked4.body.id, 'confirm', doctorCookie).expect(200);
     await action(booked5.body.id, 'confirm', owner.cookie).expect(200);

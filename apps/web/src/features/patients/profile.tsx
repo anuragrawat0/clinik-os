@@ -164,6 +164,14 @@ export function PatientProfileContent({
   return (
     <>
       <Heading title={patient.mrn} />
+      {(hasPermission(roles, 'clinical.read') || hasPermission(roles, 'audit.read')) && (
+        <Link
+          className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
+          href={`${clinic}/patients/${patient.id}/chart`}
+        >
+          {hasPermission(roles, 'clinical.read') ? 'Patient chart' : 'Who accessed this record'}
+        </Link>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <strong>{patientName(patient)}</strong>
         <RegistryBadge value={patient.status} />

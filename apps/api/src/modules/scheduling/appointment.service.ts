@@ -43,6 +43,7 @@ const dayMs = 86_400_000;
 const transitionRules = {
   confirmed: { from: ['scheduled'], action: 'confirmed', permission: appointmentManage },
   checked_in: { from: movableStatuses, action: 'checked_in', permission: 'appointment.check_in' },
+  in_progress: { from: ['checked_in'], action: 'started', permission: 'clinical.write' },
   no_show: { from: movableStatuses, action: 'no_show', permission: 'appointment.check_in' },
   completed: {
     from: ['checked_in', 'in_progress'],
@@ -361,13 +362,31 @@ export class AppointmentService {
         { orgId, appointmentId: row.id, version: row.version, now, seriesCancellation },
         { ...meta, tx, actorUserId: userId },
       );
+    if (to === 'completed')
+      await this.events.emit(
+        'appointment.completed',
+        { orgId, appointmentId: row.id, version: row.version, now },
+        { ...meta, tx, actorUserId: userId },
+      );
     return result(row);
+  }
+
+  async startVisit(actor: TenantOperation, id: string, meta: RequestMeta) {
+    const locked = await this.organization.lockForMember(actor, 'clinical.write');
+    const entry = await this.load(locked, id);
+    requireAppointmentScope(locked, 'clinical.write', this.selectionTarget(entry));
+    if (entry.appointment.status === 'in_progress')
+      throw new HttpException({ code: 'ENCOUNTER_ALREADY_EXISTS' }, 409);
+    const now = this.clock.now();
+    assertStatus(entry.appointment.status, transitionRules.in_progress.from);
+    await this.changeStatus(locked, entry.appointment, 'in_progress', meta, now);
+    return { appointment: entry.appointment, now };
   }
 
   async transition(
     actor: TenantOperation,
     id: string,
-    to: keyof typeof transitionRules,
+    to: Exclude<keyof typeof transitionRules, 'in_progress'>,
     meta: RequestMeta,
     reasonCode?: CancellationCode,
   ) {
