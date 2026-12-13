@@ -65,7 +65,7 @@ class FileStatusDto {
 @ApiResponse({ status: 400, description: 'INVALID_REQUEST' })
 @ApiResponse({ status: 403, description: 'FORBIDDEN' })
 @ApiResponse({ status: 404, description: 'NOT_FOUND' })
-@ApiResponse({ status: 503, description: 'SERVICE_UNAVAILABLE' })
+@ApiResponse({ status: 503, description: 'STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE' })
 @HideFromPlatformAdmin()
 @UseInterceptors(ClinicalReadInterceptor)
 @Controller('orgs/:orgId')

@@ -23,7 +23,13 @@ import {
   CurrentTenant,
   type TenantOperation,
 } from '../../core/tenancy-context/request-transaction';
-import { correctionInput, labOrderInput, labResultInput, summaryInput } from './lab-input';
+import {
+  correctionInput,
+  labOrderInput,
+  labResultInput,
+  parseLabResult,
+  summaryInput,
+} from './lab-input';
 import {
   CorrectionInputDto,
   LabOrderDto,
@@ -144,6 +150,10 @@ export class LabController {
   @Require('clinical.write')
   @ApiBody({ type: LabResultInputDto })
   @ApiCreatedResponse({ type: ObservationDto })
+  @ApiResponse({
+    status: 400,
+    description: 'INVALID_REQUEST with fieldErrors for invalid result fields',
+  })
   @ApiResponse({ status: 409, description: 'INVALID_TRANSITION or FILE_NOT_AVAILABLE' })
   enter(
     @CurrentTenant() actor: TenantOperation,
@@ -156,7 +166,7 @@ export class LabController {
       tenantResourceId(p.id),
       tenantResourceId(p.orderId),
       tenantResourceId(p.testId),
-      parseInput(labResultInput, body),
+      parseLabResult(labResultInput, body),
       meta(req),
     );
   }
@@ -169,6 +179,10 @@ export class LabController {
   @Require('clinical.write')
   @ApiBody({ type: CorrectionInputDto })
   @ApiCreatedResponse({ type: ObservationDto })
+  @ApiResponse({
+    status: 400,
+    description: 'INVALID_REQUEST with fieldErrors for invalid result fields',
+  })
   @ApiResponse({ status: 409, description: 'INVALID_TRANSITION or FILE_NOT_AVAILABLE' })
   correct(
     @CurrentTenant() actor: TenantOperation,
@@ -182,7 +196,7 @@ export class LabController {
       tenantResourceId(p.orderId),
       tenantResourceId(p.testId),
       tenantResourceId(p.resultId),
-      parseInput(correctionInput, body),
+      parseLabResult(correctionInput, body),
       meta(req),
     );
   }

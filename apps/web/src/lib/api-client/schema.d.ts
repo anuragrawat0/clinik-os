@@ -5911,7 +5911,7 @@ export interface operations {
                     "application/json": components["schemas"]["ObservationDto"];
                 };
             };
-            /** @description INVALID_REQUEST */
+            /** @description INVALID_REQUEST with fieldErrors for invalid result fields */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5975,7 +5975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ObservationDto"];
                 };
             };
-            /** @description INVALID_REQUEST */
+            /** @description INVALID_REQUEST with fieldErrors for invalid result fields */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6330,7 +6330,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description SERVICE_UNAVAILABLE */
+            /** @description STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6386,7 +6386,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description SERVICE_UNAVAILABLE */
+            /** @description STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6442,7 +6442,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description SERVICE_UNAVAILABLE */
+            /** @description STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE */
             503: {
                 headers: {
                     [name: string]: unknown;

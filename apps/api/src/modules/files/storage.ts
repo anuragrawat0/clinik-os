@@ -10,7 +10,11 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { fileTypes, type files } from '../../core/db/schema/m3b';
-import { StartupFailure } from '../../core/logging/startup-failure';
+import {
+  StorageFailure,
+  storageErrorName,
+  storageHttpStatus,
+} from '../../core/logging/startup-failure';
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const FILE_STORAGE = Symbol('FILE_STORAGE');
@@ -62,11 +66,6 @@ function relativeUrl(url: string) {
   return `/storage${signed.pathname}${signed.search}`;
 }
 
-function statusCode(error: unknown) {
-  return (error as { $metadata?: { httpStatusCode?: number } } | undefined)?.$metadata
-    ?.httpStatusCode;
-}
-
 export class S3Storage implements FileStorage {
   private readonly bucket: string;
   private readonly client: S3Client;
@@ -88,16 +87,24 @@ export class S3Storage implements FileStorage {
   }
 
   async initialize() {
+    const head = new HeadBucketCommand({ Bucket: this.bucket });
     try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      await this.client.send(head, { abortSignal: AbortSignal.timeout(5000) });
+      return;
     } catch (error) {
-      if (statusCode(error) !== 404) throw error;
-      try {
-        await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
-      } catch (error) {
-        if (statusCode(error) !== 409) throw error;
-        await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-      }
+      if (storageHttpStatus(error) !== 404) throw new StorageFailure('storage.headBucket', error);
+    }
+    try {
+      await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }), {
+        abortSignal: AbortSignal.timeout(5000),
+      });
+    } catch (error) {
+      if (storageHttpStatus(error) !== 409) throw new StorageFailure('storage.createBucket', error);
+    }
+    try {
+      await this.client.send(head, { abortSignal: AbortSignal.timeout(5000) });
+    } catch (error) {
+      throw new StorageFailure('storage.verifyBucket', error);
     }
   }
 
@@ -143,7 +150,8 @@ export class S3Storage implements FileStorage {
       }
       return { sizeBytes, type: magicType(prefix), sha256: hash.digest() };
     } catch (error) {
-      if (statusCode(error) === 404) return null;
+      if (storageHttpStatus(error) === 404 && storageErrorName(error) !== 'NoSuchBucket')
+        return null;
       throw error;
     }
   }
@@ -168,20 +176,28 @@ export class S3Storage implements FileStorage {
   }
 }
 
+function hasStorageEnvironment(env: NodeJS.ProcessEnv) {
+  return Object.keys(configSchema.shape).some((field) => env[field] !== undefined);
+}
+
+export function requireStorageConfiguration(env: NodeJS.ProcessEnv = process.env): void {
+  if (!hasStorageEnvironment(env)) throw new StorageFailure('storage.config');
+}
+
 export function configuredStorage(env: NodeJS.ProcessEnv = process.env) {
-  if (Object.keys(configSchema.shape).every((field) => env[field] === undefined)) return null;
+  if (!hasStorageEnvironment(env)) return null;
   const config = configSchema.safeParse(env);
-  if (!config.success) throw new StartupFailure('storage.config', config.error);
+  if (!config.success) throw new StorageFailure('storage.config', config.error);
   return new S3Storage(config.data);
 }
 
-export async function initializeStorage() {
-  const storage = configuredStorage();
+export async function initializeStorage(env: NodeJS.ProcessEnv = process.env) {
+  const storage = configuredStorage(env);
   try {
     await storage?.initialize();
   } catch (error) {
     storage?.onModuleDestroy();
-    throw new StartupFailure('storage.initialize', error);
+    throw error;
   }
   return storage;
 }

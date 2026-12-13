@@ -55,7 +55,11 @@ async function proxy(request: NextRequest, { params }: Context, method: Method) 
       await upstream.body?.cancel();
       return storageResponse(
         method,
-        upstream.status >= 300 && upstream.status < 400 ? 502 : upstream.status,
+        method === 'PUT' && upstream.status === 404
+          ? 503
+          : upstream.status >= 300 && upstream.status < 400
+            ? 502
+            : upstream.status,
       );
     }
     const responseHeaders = new Headers(noStore);

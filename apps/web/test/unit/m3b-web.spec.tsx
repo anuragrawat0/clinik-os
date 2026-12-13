@@ -371,6 +371,101 @@ describe.skipIf(skipChromiumFixture)('M3b clinical screens in Chromium', () => {
     expect(resultRequests).toHaveLength(0);
   });
 
+  it.each(['API', 'proxy'])(
+    'keeps the result and attachment when the %s reports a storage outage',
+    async (source) => {
+      const { resultRequests } = await setupVisit('closed', true);
+      if (source === 'API') {
+        await page.route(`${visitApi}/files`, (route) =>
+          route.fulfill({
+            status: 503,
+            contentType: 'application/problem+json',
+            json: { code: 'STORAGE_UNAVAILABLE' },
+          }),
+        );
+      } else {
+        await setupUpload('available');
+        await page.route('**/storage/**', (route) => route.fulfill({ status: 503 }));
+      }
+      await mount(encounter);
+      await enterResult();
+      const report = page.getByLabel('Lab report (PDF, PNG or JPEG)');
+      await report.setInputFiles({ name: 'fixture.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await page.getByRole('button', { name: 'Save result' }).click();
+      await expect(page.getByRole('alert')).toHaveText(
+        'File storage is unavailable. Try again later.',
+      );
+      await expect(page.getByLabel('Numeric result')).toHaveValue('6.8');
+      await expect(page.getByLabel('Unit', { exact: true })).toHaveValue('mmol/L');
+      expect(await report.evaluate((input: HTMLInputElement) => input.files?.[0]?.name)).toBe(
+        'fixture.pdf',
+      );
+      expect(resultRequests).toHaveLength(0);
+      await expect(page.getByRole('button', { name: 'Save result' })).toBeEnabled();
+    },
+  );
+
+  it('validates numeric inputs and ranges inline before writing the result', async () => {
+    const { resultRequests } = await setupVisit('closed', true);
+    await mount(encounter);
+    await enterResult();
+    const numeric = page.getByRole('spinbutton', { name: 'Numeric result' });
+    const low = page.getByRole('spinbutton', { name: 'Reference low' });
+    const high = page.getByRole('spinbutton', { name: 'Reference high' });
+    const save = page.getByRole('button', { name: 'Save result' });
+    await numeric.fill('1e3');
+    await low.fill('0.00000000001');
+    await high.fill('12345678901234567');
+    await save.click();
+    for (const field of [numeric, low, high]) {
+      await expect(field).toHaveAccessibleDescription(/Enter a decimal/);
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+    }
+    expect(resultRequests).toHaveLength(0);
+
+    await numeric.fill('6.8');
+    await low.fill('7');
+    await high.fill('6');
+    await save.click();
+    await expect(high).toHaveAccessibleDescription(
+      'Reference high must be at least reference low.',
+    );
+    expect(resultRequests).toHaveLength(0);
+
+    await high.fill('8');
+    await save.click();
+    await expect(page.getByText(/^Unreleased/)).toBeVisible();
+    expect(resultRequests[0].body).toMatchObject({
+      valueNumeric: '6.8',
+      referenceLow: '7',
+      referenceHigh: '8',
+    });
+  });
+
+  it('maps server validation codes to the corresponding field and keeps the form open', async () => {
+    await setupVisit('closed', true);
+    await page.route(resultApi, (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: 'application/problem+json',
+        json: {
+          code: 'INVALID_REQUEST',
+          fieldErrors: { referenceHigh: 'INVALID_REFERENCE_RANGE' },
+        },
+      }),
+    );
+    await mount(encounter);
+    await enterResult();
+    const field = page.getByRole('spinbutton', { name: 'Reference high' });
+    await field.fill('8');
+    await page.getByRole('button', { name: 'Save result' }).click();
+    await expect(field).toHaveAccessibleDescription(
+      'Reference high must be at least reference low.',
+    );
+    await expect(field).toHaveValue('8');
+    await expect(page.getByText('Check the fields and try again.')).toHaveCount(0);
+  });
+
   it('saves a summary, confirms release, and renders it read-only on reload', async () => {
     await setupVisit('closed');
     const summary: S['SummaryDto'] = { text: null, releasedAt: null, canEdit: true };

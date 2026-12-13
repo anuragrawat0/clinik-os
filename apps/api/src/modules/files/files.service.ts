@@ -7,6 +7,7 @@ import { DATABASE, type DatabaseConnection } from '../../core/db/database.module
 import { encounters } from '../../core/db/schema/m3a';
 import { files, fileTypes } from '../../core/db/schema/m3b';
 import { runInTenant } from '../../core/jobs/run-in-tenant';
+import { StorageFailure } from '../../core/logging/startup-failure';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import { FILE_STORAGE, type FileStorage } from './storage';
 
@@ -18,7 +19,6 @@ export type UploadInput = {
   sha256: string;
 };
 
-const unavailable = () => new HttpException({ code: 'SERVICE_UNAVAILABLE' }, 503);
 const unavailableFile = () => new HttpException({ code: 'FILE_NOT_AVAILABLE' }, 409);
 
 @Injectable()
@@ -29,12 +29,17 @@ export class FilesService {
     @Inject(AuditWriter) private readonly audit: AuditWriter,
   ) {}
 
-  private async storageCall<T>(call: (storage: FileStorage) => Promise<T>): Promise<T> {
-    if (!this.storage) throw unavailable();
+  private async storageCall<T>(
+    step: 'upload' | 'inspect' | 'remove' | 'download',
+    call: (storage: FileStorage) => Promise<T>,
+  ): Promise<T> {
     try {
+      if (!this.storage) throw new StorageFailure('storage.config');
       return await call(this.storage);
-    } catch {
-      throw unavailable();
+    } catch (error) {
+      const cause =
+        error instanceof StorageFailure ? error : new StorageFailure(`storage.${step}`, error);
+      throw new HttpException({ code: 'STORAGE_UNAVAILABLE' }, 503, { cause });
     }
   }
 
@@ -59,7 +64,7 @@ export class FilesService {
         sha256: Buffer.from(input.sha256, 'hex'),
       })
       .returning();
-    const url = await this.storageCall((storage) => storage.upload(file));
+    const url = await this.storageCall('upload', (storage) => storage.upload(file));
     await this.record(actor, file, 'file.upload_started', file.status);
     return { id, url };
   }
@@ -74,14 +79,16 @@ export class FilesService {
     if (file.status !== 'pending_upload') return response;
 
     actor.afterCommit(async () => {
-      const actual = await this.storageCall((storage) => storage.inspect(file.storageKey));
+      const actual = await this.storageCall('inspect', (storage) =>
+        storage.inspect(file.storageKey),
+      );
       if (!actual) throw new HttpException({ code: 'FILE_UPLOAD_MISSING' }, 409);
       const valid =
         actual.type === file.contentType &&
         actual.sizeBytes === file.sizeBytes &&
         file.sha256?.equals(actual.sha256);
       const status = valid ? 'available' : 'rejected';
-      if (!valid) await this.storageCall((storage) => storage.remove(file.storageKey));
+      if (!valid) await this.storageCall('remove', (storage) => storage.remove(file.storageKey));
       response.status = await runInTenant(this.database.db, actor.orgId, async (tx) => {
         const [updated] = await tx
           .update(files)
@@ -126,7 +133,7 @@ export class FilesService {
     if (file.status !== 'available') throw unavailableFile();
     return {
       patientId: file.patientId,
-      url: await this.storageCall((storage) => storage.download(file)),
+      url: await this.storageCall('download', (storage) => storage.download(file)),
     };
   }
 

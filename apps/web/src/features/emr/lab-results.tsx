@@ -1,5 +1,6 @@
 'use client';
 
+import { labDecimal, labReferenceRangeInverted } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
@@ -9,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { LoadError, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
-import { resourceData } from '@/lib/api-client/problems';
+import { problemFieldErrors, problemMessage, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { clinicalParams, clinicalTime, encounterPath } from './emr-data';
@@ -20,6 +21,54 @@ const filePath = '/api/v1/orgs/{orgId}/files/{id}';
 const resultPath = `${encounterPath}/lab-orders/{orderId}/tests/{testId}/results` as const;
 const interpretations = ['normal', 'low', 'high', 'critical', 'abnormal'] as const;
 class UploadError extends Error {}
+
+const numericFields = ['valueNumeric', 'referenceLow', 'referenceHigh'] as const;
+const resultFields = [
+  ...numericFields,
+  'valueText',
+  'unit',
+  'interpretation',
+  'fileId',
+  'reason',
+] as const;
+type ResultField = (typeof resultFields)[number];
+type FieldErrors = Partial<Record<ResultField, string>>;
+
+const invalidResultMessages: Readonly<Record<string, string>> = {
+  INVALID_DECIMAL: 'Enter a decimal with up to 16 digits before and 10 after the decimal point.',
+  RESULT_REQUIRED: 'Enter a numeric or text result, or attach a lab report.',
+  INVALID_REFERENCE_RANGE: 'Reference high must be at least reference low.',
+  INVALID_TEXT_RESULT: 'Enter a text result of up to 2,000 characters.',
+  INVALID_UNIT: 'Enter a unit of up to 32 characters.',
+  INVALID_INTERPRETATION: 'Choose a listed interpretation.',
+  INVALID_LAB_REPORT: 'Select the lab report again.',
+  INVALID_CORRECTION_REASON: 'Enter a correction reason of up to 1,000 characters.',
+};
+
+function validateResult(data: FormData, hasReport: boolean): FieldErrors {
+  const errors: FieldErrors = {};
+  for (const name of numericFields) {
+    const value = textField(data, name);
+    if (value && !labDecimal.test(value)) errors[name] = invalidResultMessages.INVALID_DECIMAL;
+  }
+  if (!textField(data, 'valueNumeric') && !textField(data, 'valueText') && !hasReport)
+    errors.valueNumeric = invalidResultMessages.RESULT_REQUIRED;
+  if (labReferenceRangeInverted(textField(data, 'referenceLow'), textField(data, 'referenceHigh')))
+    errors.referenceHigh = invalidResultMessages.INVALID_REFERENCE_RANGE;
+  return errors;
+}
+
+function resultFieldErrors(error: unknown): FieldErrors {
+  const fieldErrors = problemFieldErrors(error);
+  return Object.fromEntries(
+    resultFields.flatMap((field) => {
+      const code = fieldErrors[field];
+      return code && Object.hasOwn(invalidResultMessages, code)
+        ? [[field, invalidResultMessages[code]]]
+        : [];
+    }),
+  );
+}
 
 function storageUrl(url: string) {
   if (!url.startsWith('/storage/')) throw new Error('Storage returned an invalid link.');
@@ -65,7 +114,14 @@ function uploadBytes(url: string, file: File, progress: (percent: number) => voi
     request.upload.onprogress = ({ loaded, total, lengthComputable }) => {
       if (lengthComputable) progress(Math.floor((loaded * 100) / total));
     };
-    const failed = () => reject(new UploadError('The file upload failed. Try again.'));
+    const failed = () =>
+      reject(
+        new UploadError(
+          request.status === 0 || request.status >= 500
+            ? problemMessage({ code: 'STORAGE_UNAVAILABLE' })
+            : 'The file upload failed. Try again.',
+        ),
+      );
     request.onload = () => (request.status >= 200 && request.status < 300 ? resolve() : failed());
     request.onerror = failed;
     request.ontimeout = failed;
@@ -132,6 +188,7 @@ function ResultForm({
   const run = useSingleFlightSubmit();
   const hydrated = useHydrated();
   const [progress, setProgress] = useState<number>();
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const uploaded = useRef<string>(undefined);
   const save = useMutation({
     gcTime: 0,
@@ -166,15 +223,32 @@ function ResultForm({
       close();
       await reload();
     },
+    onError: (error) => setFieldErrors(resultFieldErrors(error)),
     onSettled: () => setProgress(undefined),
   });
-  const fields = [
+  const fields: { name: ResultField; label: string; value?: string | null; max?: number }[] = [
     { name: 'valueNumeric', label: 'Numeric result', value: result?.valueNumeric },
     { name: 'valueText', label: 'Text result', value: result?.valueText, max: 2000 },
     { name: 'unit', label: 'Unit', value: result?.unit, max: 32 },
     { name: 'referenceLow', label: 'Reference low', value: result?.referenceLow },
     { name: 'referenceHigh', label: 'Reference high', value: result?.referenceHigh },
   ];
+
+  function clearFieldError(name: ResultField) {
+    setFieldErrors((errors) => ({
+      ...errors,
+      [name]: undefined,
+      ...(name === 'referenceLow' &&
+      errors.referenceHigh === invalidResultMessages.INVALID_REFERENCE_RANGE
+        ? { referenceHigh: undefined }
+        : {}),
+      ...(errors.valueNumeric === invalidResultMessages.RESULT_REQUIRED &&
+      (name === 'valueText' || name === 'fileId')
+        ? { valueNumeric: undefined }
+        : {}),
+    }));
+  }
+
   return (
     <form
       method="post"
@@ -182,31 +256,57 @@ function ResultForm({
       className="grid gap-3 rounded-md border border-border p-3"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!hydrated) return;
         const data = new FormData(event.currentTarget);
-        if (hydrated) void run(() => save.mutateAsync(data));
+        const selected = data.get('report');
+        const errors = validateResult(
+          data,
+          Boolean(result?.fileId || (selected instanceof File && selected.size)),
+        );
+        setFieldErrors(errors);
+        if (Object.keys(errors).length) {
+          save.reset();
+          return;
+        }
+        void run(() => save.mutateAsync(data));
       }}
     >
       {fields.map(({ name, label, value, max }) => (
-        <FormField key={name} label={label}>
+        <FormField key={name} label={label} error={fieldErrors[name]}>
           {(props) => (
             <Input
               {...props}
               name={name}
               defaultValue={value ?? ''}
-              maxLength={max ?? 28}
+              type={max ? 'text' : 'number'}
+              maxLength={max}
+              step={max ? undefined : 'any'}
               inputMode={max ? undefined : 'decimal'}
               disabled={save.isPending}
+              onChange={() => clearFieldError(name)}
+              onInvalid={
+                max
+                  ? undefined
+                  : (event) => {
+                      event.preventDefault();
+                      setFieldErrors((errors) => ({
+                        ...errors,
+                        [name]: invalidResultMessages.INVALID_DECIMAL,
+                      }));
+                    }
+              }
             />
           )}
         </FormField>
       ))}
-      <FormField label="Interpretation">
+      <FormField label="Interpretation" error={fieldErrors.interpretation}>
         {(props) => (
           <Select
             {...props}
             name="interpretation"
             defaultValue={result?.interpretation ?? ''}
             disabled={save.isPending}
+            onChange={() => clearFieldError('interpretation')}
           >
             <option value="">Select interpretation</option>
             {interpretations.map((option) => (
@@ -215,7 +315,7 @@ function ResultForm({
           </Select>
         )}
       </FormField>
-      <FormField label="Lab report (PDF, PNG or JPEG)">
+      <FormField label="Lab report (PDF, PNG or JPEG)" error={fieldErrors.fileId}>
         {(props) => (
           <Input
             {...props}
@@ -225,6 +325,7 @@ function ResultForm({
             disabled={save.isPending}
             onChange={() => {
               uploaded.current = undefined;
+              clearFieldError('fileId');
             }}
           />
         )}
@@ -238,13 +339,21 @@ function ResultForm({
         </div>
       )}
       {result && (
-        <FormField label="Correction reason">
+        <FormField label="Correction reason" error={fieldErrors.reason}>
           {(props) => (
-            <Input {...props} name="reason" required maxLength={1000} disabled={save.isPending} />
+            <Input
+              {...props}
+              name="reason"
+              required
+              maxLength={1000}
+              disabled={save.isPending}
+              onChange={() => clearFieldError('reason')}
+            />
           )}
         </FormField>
       )}
       {save.isError &&
+        !Object.keys(resultFieldErrors(save.error)).length &&
         (save.error instanceof UploadError ? (
           <p role="alert">{save.error.message}</p>
         ) : (

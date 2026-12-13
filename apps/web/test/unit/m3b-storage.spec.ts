@@ -56,4 +56,11 @@ describe('M3b storage routing', () => {
       status: 403,
     });
   });
+
+  it('returns storage unavailable when the upstream upload bucket is missing', async () => {
+    upstream.mockResolvedValueOnce(new Response('<Code>NoSuchBucket</Code>', { status: 404 }));
+    const response = await invoke('PUT', [bucket, organization, file]);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('');
+  });
 });

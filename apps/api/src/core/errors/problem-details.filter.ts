@@ -2,7 +2,14 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { logger } from '../logging/logger';
-import { errorClass, errorCode, errorConstraint } from '../logging/startup-failure';
+import {
+  errorClass,
+  errorCode,
+  errorConstraint,
+  StorageFailure,
+  storageFailureDetails,
+} from '../logging/startup-failure';
+import { InvalidFieldsException } from './http-validation';
 
 export function setApiCachePolicy(path: string, response: Response): void {
   if (/^\/api\/v1(?:\/|$)/i.test(path) && !/^\/api\/v1\/health\/?$/i.test(path))
@@ -32,6 +39,7 @@ interface ProblemDetails {
   matches?: unknown[];
   truncated?: boolean;
   conflicts?: unknown[];
+  fieldErrors?: Readonly<Record<string, string>>;
 }
 
 @Catch()
@@ -89,6 +97,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
               : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
+      ...(exception instanceof InvalidFieldsException && Object.keys(exception.fieldErrors).length
+        ? { fieldErrors: exception.fieldErrors }
+        : {}),
       ...(status === 409 &&
       code === 'SERIES_CONFLICT' &&
       body &&
@@ -110,7 +121,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
         : {}),
     };
 
-    if (status >= 500) {
+    if (error instanceof StorageFailure) {
+      logger.error(storageFailureDetails(error), 'File storage request failed');
+    } else if (status >= 500) {
       logger.error(
         {
           requestId: request.id,

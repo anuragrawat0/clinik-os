@@ -4073,7 +4073,7 @@
             }
           },
           "400": {
-            "description": "INVALID_REQUEST"
+            "description": "INVALID_REQUEST with fieldErrors for invalid result fields"
           },
           "403": {
             "description": "FORBIDDEN"
@@ -4165,7 +4165,7 @@
             }
           },
           "400": {
-            "description": "INVALID_REQUEST"
+            "description": "INVALID_REQUEST with fieldErrors for invalid result fields"
           },
           "403": {
             "description": "FORBIDDEN"
@@ -4501,7 +4501,7 @@
             "description": "NOT_FOUND"
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE"
+            "description": "STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE"
           }
         },
         "tags": [
@@ -4547,7 +4547,7 @@
             "description": "FILE_UPLOAD_MISSING or FILE_NOT_AVAILABLE"
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE"
+            "description": "STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE"
           }
         },
         "tags": [
@@ -4593,7 +4593,7 @@
             "description": "FILE_NOT_AVAILABLE"
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE"
+            "description": "STORAGE_UNAVAILABLE or SERVICE_UNAVAILABLE"
           }
         },
         "tags": [

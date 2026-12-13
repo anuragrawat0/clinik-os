@@ -5,12 +5,14 @@ import { loadApiConfig } from './core/config/config';
 import { logger, PinoNestLogger } from './core/logging/logger';
 import { logApiStartupFailure, type StartupStep } from './core/logging/startup-failure';
 import { configureHttpApp } from './http-app';
+import { requireStorageConfiguration } from './modules/files/storage';
 
 async function bootstrap(): Promise<void> {
   let step: StartupStep = 'config.load';
   let app: INestApplication | undefined;
   try {
     const config = loadApiConfig();
+    requireStorageConfiguration();
     step = 'nest.create';
     const { AppModule } = await import('./app.module.js');
     app = await NestFactory.create(AppModule, {

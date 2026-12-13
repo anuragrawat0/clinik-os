@@ -9,8 +9,6 @@ export type StartupStep =
   | 'http.init'
   | 'db.role-self-check.query'
   | 'db.role-self-check.validate'
-  | 'storage.config'
-  | 'storage.initialize'
   | 'http.listen';
 
 export class StartupFailure extends Error {
@@ -19,6 +17,25 @@ export class StartupFailure extends Error {
     cause: unknown,
   ) {
     super('Startup step failed', { cause });
+  }
+}
+
+type StorageStep =
+  | 'storage.config'
+  | 'storage.headBucket'
+  | 'storage.createBucket'
+  | 'storage.verifyBucket'
+  | 'storage.upload'
+  | 'storage.inspect'
+  | 'storage.remove'
+  | 'storage.download';
+
+export class StorageFailure extends Error {
+  constructor(
+    readonly step: StorageStep,
+    cause?: unknown,
+  ) {
+    super('File storage failed', { cause });
   }
 }
 
@@ -34,6 +51,72 @@ const systemCodes = new Set([
   'ENOTFOUND',
   'ETIMEDOUT',
 ]);
+
+const s3Errors = new Set([
+  'AbortError',
+  'AccessDenied',
+  'AuthorizationHeaderMalformed',
+  'BucketAlreadyExists',
+  'BucketAlreadyOwnedByYou',
+  'Forbidden',
+  'InternalError',
+  'InvalidAccessKeyId',
+  'InvalidBucketName',
+  'NoSuchBucket',
+  'NoSuchKey',
+  'NotFound',
+  'PermanentRedirect',
+  'RequestTimeout',
+  'ServiceUnavailable',
+  'SignatureDoesNotMatch',
+  'SlowDown',
+  'TimeoutError',
+]);
+
+function knownS3Error(value: unknown) {
+  return typeof value === 'string' && s3Errors.has(value) ? value : undefined;
+}
+
+export function storageErrorName(error: unknown) {
+  if (!(error instanceof Error)) return undefined;
+  const { $response } = error as Error & { $response?: { headers?: Record<string, unknown> } };
+  return (
+    knownS3Error('Code' in error ? error.Code : undefined) ??
+    knownS3Error($response?.headers?.['x-minio-error-code']) ??
+    knownS3Error(error.name)
+  );
+}
+
+export function storageHttpStatus(error: unknown) {
+  if (!(error instanceof Error) || !('$metadata' in error)) return undefined;
+  const metadata = error.$metadata;
+  if (typeof metadata !== 'object' || !metadata || !('httpStatusCode' in metadata))
+    return undefined;
+  const status = metadata.httpStatusCode;
+  return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+    ? status
+    : undefined;
+}
+
+export function storageFailureDetails({ step, cause }: StorageFailure) {
+  const systemCode =
+    systemErrorCode(cause) ?? systemErrorCode(cause instanceof Error ? cause.cause : undefined);
+  const s3ErrorName = storageErrorName(cause);
+  const code =
+    step === 'storage.config'
+      ? cause instanceof ZodError
+        ? 'STORAGE_CONFIG_INVALID'
+        : 'STORAGE_NOT_CONFIGURED'
+      : (systemCode ?? s3ErrorName ?? null);
+  return {
+    step,
+    errorClass: errorClass(cause),
+    code,
+    systemCode: systemCode ?? null,
+    httpStatus: storageHttpStatus(cause) ?? null,
+    s3ErrorName: s3ErrorName ?? null,
+  };
+}
 
 export function errorClass(error: unknown): string {
   if (error instanceof DatabaseError) return 'DatabaseError';
@@ -70,6 +153,10 @@ export function logApiStartupFailure(
   step: StartupStep,
   failure: unknown,
 ): void {
+  if (failure instanceof StorageFailure) {
+    logger.fatal(storageFailureDetails(failure), 'API startup failed');
+    return;
+  }
   const error = failure instanceof StartupFailure ? failure.cause : failure;
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   const connectionClosed =

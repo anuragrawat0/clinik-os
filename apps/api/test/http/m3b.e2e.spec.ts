@@ -300,6 +300,44 @@ describe('M3b HTTP and MinIO', () => {
       .expect(({ body }) => expect(body).toEqual(published.body));
   });
 
+  it('returns field codes for invalid lab results and corrections without echoing submitted values', async () => {
+    const path = resultPath(await newOrder());
+    const invalid = await http
+      .call('post', path, author.cookie)
+      .send({ valueNumeric: resultValue, referenceLow: '1e3', referenceHigh: resultValue })
+      .expect(400);
+    expect(invalid.body).toMatchObject({
+      code: 'INVALID_REQUEST',
+      fieldErrors: {
+        valueNumeric: 'INVALID_DECIMAL',
+        referenceLow: 'INVALID_DECIMAL',
+        referenceHigh: 'INVALID_DECIMAL',
+      },
+    });
+    expect(JSON.stringify(invalid.body)).not.toContain(resultValue);
+
+    const valid = await http
+      .call('post', path, author.cookie)
+      .send({ valueNumeric: '6.8' })
+      .expect(201);
+    const correction = await http
+      .call('post', `${path}/${valid.body.id}/correct`, author.cookie)
+      .send({
+        valueNumeric: '6.7',
+        referenceLow: '9999999999999999.0000000001',
+        referenceHigh: '9999999999999999',
+        reason: '',
+      })
+      .expect(400);
+    expect(correction.body).toMatchObject({
+      code: 'INVALID_REQUEST',
+      fieldErrors: {
+        referenceHigh: 'INVALID_REFERENCE_RANGE',
+        reason: 'INVALID_CORRECTION_REASON',
+      },
+    });
+  });
+
   it('verifies PDF bytes and digest, deletes spoofed files, and issues safe expiring downloads', async () => {
     const good = await startFile(pdf);
     const confirm = `${org}/files/${good.id}/confirm`;
