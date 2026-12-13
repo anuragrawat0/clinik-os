@@ -11,20 +11,30 @@ import {
   clinicalActorRoles,
   ClinicalReadAccess,
   type ClinicalReadRequest,
-} from '../../core/access/clinical-read-access';
-import { AuditWriter } from '../../core/audit';
+} from './clinical-read-access';
+import { AuditWriter } from '../audit';
 
 class ClinicalRead<T> {
   constructor(
-    readonly patientId: string,
+    readonly patientId: string | null,
     readonly resource: string,
     readonly resourceId: string,
     readonly body: T,
+    readonly patients?: readonly { patientId: string; resourceId: string }[],
   ) {}
 }
 
 export function clinicalRead<T>(patientId: string, resource: string, resourceId: string, body: T) {
   return new ClinicalRead(patientId, resource, resourceId, body);
+}
+
+export function clinicalReadCollection<T>(
+  resource: string,
+  resourceId: string,
+  body: T,
+  patients: readonly { patientId: string; resourceId: string }[],
+) {
+  return new ClinicalRead(null, resource, resourceId, body, patients);
 }
 
 @Injectable()
@@ -56,21 +66,23 @@ export class ClinicalReadInterceptor implements NestInterceptor {
         )
           throw new Error('Clinical read response does not match its authorized resource.');
         const actorRoles = clinicalActorRoles(actor);
-        await this.audit.record(
-          {
-            action: 'clinical.read',
-            outcome: 'success',
-            organizationId: actor.orgId,
-            actorUserId: actor.userId,
-            actorRoles,
-            requestId: request.id,
-            patientId,
-            resourceType: resource,
-            resourceId,
-            metadata: { resource, resourceId, actorRoles },
-          },
-          actor.tx,
-        );
+        const entries = result.patients?.length ? result.patients : [{ patientId, resourceId }];
+        for (const entry of entries)
+          await this.audit.record(
+            {
+              action: 'clinical.read',
+              outcome: 'success',
+              organizationId: actor.orgId,
+              actorUserId: actor.userId,
+              actorRoles,
+              requestId: request.id,
+              patientId: entry.patientId,
+              resourceType: resource,
+              resourceId: entry.resourceId,
+              metadata: { resource, resourceId: entry.resourceId, actorRoles },
+            },
+            actor.tx,
+          );
         return body;
       }),
     );

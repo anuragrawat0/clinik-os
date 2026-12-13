@@ -1,5 +1,6 @@
 import { diagnosisCorrectionReasons } from '@clinik/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ChartObservationDto } from './lab.dto';
 import {
   encounterTypes,
   encounterStatuses,
@@ -219,6 +220,11 @@ export class PrescriptionDto extends PrescriptionStateDto {
   items!: MedicationDto[];
 }
 
+class ChartEncounterDto extends EncounterDto {
+  @ApiProperty({ type: String, nullable: true }) externalProviderName!: string | null;
+  @ApiProperty({ type: String, nullable: true }) externalFacilityName!: string | null;
+}
+
 export class ChartDto {
   @ApiProperty({ type: String })
   mrn!: string;
@@ -230,6 +236,10 @@ export class ChartDto {
   problems!: ChartDiagnosisDto[];
   @ApiProperty({ type: [PrescriptionDto] })
   medications!: PrescriptionDto[];
-  @ApiProperty({ type: [EncounterDto] })
-  timeline!: EncounterDto[];
+  @ApiProperty({ type: [ChartEncounterDto] })
+  timeline!: ChartEncounterDto[];
+  @ApiProperty({ type: [ChartObservationDto] })
+  labs!: ChartObservationDto[];
+  @ApiProperty({ type: [ChartObservationDto] })
+  vitals!: ChartObservationDto[];
 }

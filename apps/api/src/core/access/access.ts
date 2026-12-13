@@ -32,12 +32,14 @@ export function tenantResourceId(value: string): string {
 export function canReadClinicalRecord(
   actor: RequestTenant,
   patient: { organizationId: string; id: string | null },
+  statusBranchId?: string | null,
 ): boolean {
   return (
     actor.orgId === patient.organizationId &&
-    actor.roles.some(
+    (actor.roles.some(
       ({ role }) => role === 'doctor' && hasScope(rolePermissions[role]['clinical.read'], 'O'),
-    )
+    ) ||
+      (statusBranchId != null && coversBranch(actor, 'lab.order.read', statusBranchId)))
   );
 }
 

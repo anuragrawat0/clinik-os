@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { notFound } from '../access/access';
 import { auditLogs, organizationMembers, users } from '../db/schema/m1a';
@@ -22,6 +22,7 @@ export const auditListQuery = z.strictObject({
     .max(128)
     .regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)
     .optional(),
+  clinicalReads: z.enum(['all']).optional(),
   from: instant,
   to: instant,
   cursor: z.unknown().optional(),
@@ -54,7 +55,16 @@ export class AuditLogPageDto {
 
 export async function listAuditLogs(
   { orgId, tx }: TenantOperation,
-  { actorId, patientId, action, from, to, cursor, limit }: z.output<typeof auditListQuery>,
+  {
+    actorId,
+    patientId,
+    action,
+    clinicalReads,
+    from,
+    to,
+    cursor,
+    limit,
+  }: z.output<typeof auditListQuery>,
 ): Promise<AuditLogPageDto> {
   const since = readCursor(cursor, auditCursorId);
   const inOrg = eq(auditLogs.organizationId, orgId);
@@ -126,6 +136,9 @@ export async function listAuditLogs(
         actor,
         patient,
         action ? eq(auditLogs.action, action) : undefined,
+        clinicalReads
+          ? inArray(auditLogs.action, ['clinical.read', 'clinical.read.denied'])
+          : undefined,
         from ? sql`${auditLogs.occurredAt} >= ${from}::timestamptz` : undefined,
         to ? sql`${auditLogs.occurredAt} <= ${to}::timestamptz` : undefined,
         since

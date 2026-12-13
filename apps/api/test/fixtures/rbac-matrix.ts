@@ -273,6 +273,76 @@ export const m3aRouteRows = [
   },
 ] satisfies readonly MatrixRow[];
 
+export const m3bRouteRows = [
+  { row: 'GET /encounters/:id/lab-orders', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  {
+    row: 'GET /appointments/:id/lab-status',
+    permission: 'lab.order.read',
+    scopes: { doctor: 'O', receptionist: 'B' },
+  },
+  {
+    row: 'POST /encounters/:id/lab-orders',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/lab-orders/:orderId/cancel',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/lab-orders/:orderId/collect',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/lab-orders/:orderId/tests/:testId/results',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/lab-orders/:orderId/tests/:testId/results/:resultId/correct',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/lab-orders/:orderId/tests/:testId/results/:resultId/release',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'GET /encounters/:id/patient-summary',
+    permission: 'clinical.released.read',
+    scopes: { doctor: 'O', patient: 'Own' },
+  },
+  {
+    row: 'PATCH /encounters/:id/patient-summary',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  {
+    row: 'POST /encounters/:id/patient-summary/release',
+    permission: 'clinical.write',
+    scopes: { doctor: 'Own' },
+  },
+  { row: 'GET /my-open-visits', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  {
+    row: 'POST /encounters/:id/files',
+    permission: 'clinical.file.access',
+    scopes: { doctor: 'O', patient: 'Own' },
+  },
+  {
+    row: 'POST /files/:id/confirm',
+    permission: 'clinical.file.access',
+    scopes: { doctor: 'O', patient: 'Own' },
+  },
+  {
+    row: 'GET /files/:id/download',
+    permission: 'clinical.file.access',
+    scopes: { doctor: 'O', patient: 'Own' },
+  },
+] satisfies readonly MatrixRow[];
+
 export const matrixRows: readonly MatrixRow[] = [
   // 3.1 Platform & organization
   {
@@ -663,6 +733,7 @@ export const matrixRows: readonly MatrixRow[] = [
   ...m2bRouteRows,
   ...m2cRouteRows,
   ...m3aRouteRows,
+  ...m3bRouteRows,
 ];
 
 export const matrixRoles: readonly Role[] = [

@@ -16,6 +16,8 @@ const pgPoolTimeoutMessages = new Set([
 ]);
 
 const registryPath = /^\/api\/v1\/orgs\/[^/]+\/(patients|insurance-policies)(?:\/|$)/i;
+const clinicalPath = /^\/api\/v1\/orgs\/[^/]+\/(encounters|files|my-open-visits)(?:\/|$)/i;
+const labStatusPath = /^\/api\/v1\/orgs\/[^/]+\/appointments\/[^/]+\/lab-status\/?$/i;
 const safeRegistryPath =
   /^\/api\/v1\/orgs\/[\da-f-]{36}\/(?:patients(?:\/search|\/[\da-f-]{36}(?:\/(?:possible-duplicates|verify|mark-duplicate|deactivate|insurance-policies))?)?|insurance-policies\/[\da-f-]{36})\/?$/i;
 
@@ -41,6 +43,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const requestPath = (request.originalUrl ?? request.path).split(/[?#]/)[0];
     const invitationPath = /^\/api\/v1\/auth\/invitations(?:\/|$)/i.test(requestPath);
     const registry = registryPath.exec(requestPath)?.[1];
+    const clinical = clinicalPath.exec(requestPath)?.[1];
     const cause = exception instanceof HttpException ? (exception.cause ?? exception) : exception;
     const error = cause instanceof DrizzleQueryError ? (cause.cause ?? cause) : cause;
     const poolTimedOut = error instanceof Error && pgPoolTimeoutMessages.has(error.message);
@@ -77,9 +80,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       // Invitation URLs carry a credential, including when a path parameter fails to decode.
       instance: invitationPath
         ? '/api/v1/auth/invitations'
-        : registry && !safeRegistryPath.test(requestPath)
-          ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
-          : requestPath,
+        : labStatusPath.test(requestPath)
+          ? '/api/v1/orgs/:orgId/appointments/:id/lab-status'
+          : clinical
+            ? `/api/v1/orgs/:orgId/${clinical.toLowerCase()}`
+            : registry && !safeRegistryPath.test(requestPath)
+              ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
+              : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
       ...(status === 409 &&

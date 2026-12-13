@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -129,17 +129,6 @@ function ProfileDuplicates({
   );
 }
 
-export function usePatientTitle(mrn: string) {
-  useEffect(() => {
-    const title = `${mrn} | Clinik OS`;
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      if (document.title === title) document.title = previous;
-    };
-  }, [mrn]);
-}
-
 export function PatientProfileContent({
   patient,
   orgId,
@@ -159,7 +148,6 @@ export function PatientProfileContent({
   const canVerify = hasPermission(roles, 'patient.verify');
   const canDeactivate = hasPermission(roles, 'patient.deactivate');
   const canEdit = hasPermission(roles, 'patient.demographics');
-  usePatientTitle(patient.mrn);
 
   return (
     <>

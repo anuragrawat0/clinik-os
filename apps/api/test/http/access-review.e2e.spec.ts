@@ -4,6 +4,7 @@ import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { m3bRouteRows } from '../fixtures/rbac-matrix';
 import {
   type DatabaseHarness,
   organizationA,
@@ -645,6 +646,7 @@ describe('P3 authorization sweep is driven by router enumeration', () => {
     'GET /api/v1/orgs/:orgId/patients/:id/chart',
     'POST /api/v1/orgs/:orgId/patients/:id/allergies',
     'PATCH /api/v1/orgs/:orgId/patients/:id/allergies/:allergyId',
+    ...m3bRouteRows.map(({ row }) => row.replace(' /', ' /api/v1/orgs/:orgId/')),
     'GET /api/v1/admin/organizations',
     'POST /api/v1/admin/organizations',
     'GET /api/v1/admin/organizations/:id',

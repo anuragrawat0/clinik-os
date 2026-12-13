@@ -146,8 +146,8 @@ Use the commands defined in package.json and the project documentation.
 
 ## Local verification (memory limit)
 - Run locally: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm boundary:check`, `pnpm build`, `pnpm test`.
-- Do NOT run compose-smoke, `docker compose build`, or any second Compose stack locally.
-  compose-smoke runs in GitHub Actions on every push to the PR branch.
+- Never run two Compose stacks at once. A local `clinik-smoke` run (WF-1/WF-2/WF-3) is allowed only when the prompt asks for it **and** the owner has confirmed `clinik-os` is stopped. Finish with `docker compose -p clinik-smoke down -v --rmi local` (Docker hygiene).
+- compose-smoke also runs in GitHub Actions on every push to the PR branch.
 - To check CI: `gh pr checks --watch` (or the Actions tab). Paste the result.
-- Do not stop or modify the user's `clinik-os` stack.
+- Never stop, start, migrate, seed or modify the user's `clinik-os` stack; the owner does that.
 

@@ -20,6 +20,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1189.0",
+    "@aws-sdk/s3-request-presigner": "3.1189.0",
     "@clinik/shared": "workspace:*",
     "@nestjs/common": "^12.5.1",
     "@nestjs/core": "^12.5.1",

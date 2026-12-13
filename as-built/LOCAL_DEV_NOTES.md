@@ -128,3 +128,19 @@ This recovery retains the PostgreSQL volume and changes only migration metadata 
 ### Proposed CI guard
 
 Compare against the trusted PR base SHA with `git diff --exit-code --no-renames --diff-filter=MDT "$BASE_SHA" HEAD -- apps/api/migrations`. Use the base revision from the PR event and retain the checkout of that revision. This rejects modifications, deletions, and type changes to merged files, including the deleted side of a rename. New migration pairs can still be added. Keep the migration up/down/up test in CI to verify new pairs.
+
+## M3b · Synthetic data and MinIO
+
+Build the API, point `DATABASE_URL` at a disposable PostgreSQL database migrated through 0010 using its `clinic_app` role, and create an active organization in that database. Run the seed from the repository root with that organization's slug.
+
+```powershell
+pnpm --filter @clinik/shared build
+pnpm --filter @clinik/api build
+pnpm seed:synthea --org synthetic-clinic database/seed/synthea
+```
+
+Run the seed a second time to check that all inserted counts are zero. The fixture files use `<Patient.id>.json`. Failed bundles are identified by their one-based position in that sorted directory, and the CLI prints counts only. Apply migrations and run the seed from uncommitted code against disposable databases only. Never run either against `clinik-os` from an uncommitted checkout.
+
+The API uses `STORAGE_INTERNAL_ORIGIN`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY`. Compose uses `http://minio:9000` for the API and web, maps the API credentials from `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`, and defaults the bucket to `clinik-files`. The web also needs the same `STORAGE_INTERNAL_ORIGIN` and `STORAGE_BUCKET`. Browsers use `/storage/` on the web origin. Keep the API signing origin and web proxy origin identical, including the port.
+
+For the owner-approved disposable run, verify `clinik-os` is stopped, use the `clinik-smoke` project, and follow the [CI workflow](../.github/workflows/ci.yml) from WF-1 through WF-3. Finish with `docker compose -p clinik-smoke down -v --rmi local`.

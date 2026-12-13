@@ -22,12 +22,13 @@ import {
   clinicalTime,
   emrKey,
   encounterPath,
-  useClinicalTitle,
   useVisit,
   type Visit,
 } from './emr-data';
 import { Diagnoses, Prescriptions } from './encounter-orders';
 import { NoteText, SoapEditor } from './soap-editor';
+import { LabWorkspace } from './lab-workspace';
+import { VisitSummary } from './visit-summary';
 
 function NoteHistory({ orgId, id, timezone }: { orgId: string; id: string; timezone: string }) {
   const history = useQuery({
@@ -84,7 +85,6 @@ function Workspace({
   const params = clinicalParams(orgId, visit.id);
   const refreshAppointments = useRefreshAppointments(orgId);
   const timezone = visit.timezone ?? 'UTC';
-  useClinicalTitle(visit.mrn);
   const canAuthor = visit.canAuthor && visit.status !== 'entered_in_error';
   const canComplete = visit.currentNote !== null && visit.draft === null;
   const open = visit.status === 'open';
@@ -184,6 +184,19 @@ function Workspace({
       </Card>
       <Diagnoses orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />
       <Prescriptions orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />
+      <LabWorkspace
+        orgId={orgId}
+        id={visit.id}
+        open={open}
+        writable={canAuthor}
+        timezone={timezone}
+      />
+      <VisitSummary
+        orgId={orgId}
+        id={visit.id}
+        closed={visit.status === 'closed'}
+        timezone={timezone}
+      />
       {visit.status === 'closed' && <p role="status">Visit completed</p>}
       {canAuthor && open && (
         <section className="grid justify-items-start gap-2" aria-label="Visit completion">

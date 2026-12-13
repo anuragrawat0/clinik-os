@@ -548,3 +548,110 @@ Each mutation run exited 1 and the original bytes were restored before the full 
 ?? as-built/audits/2026-12-12-m3a-review.md
 ?? packages/shared/src/diagnosis.ts
 ```
+
+## M3 · Slice 3b · 2026-12-13
+
+| Area                                                 | Status   | Evidence                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Migration 0010 and Synthea                           | Verified | The Testcontainers database test applies 0010 to a populated 0009 database, restores the same catalog on rollback and recreates the same 0010 catalog on reapply. The seed inserts six patients and their history, skips a malformed bundle and inserts zero rows on rerun. [Database checks](../apps/api/test/db/m3b.int.spec.ts) · [FHIR mapper checks](../apps/api/test/unit/synthea.spec.ts) |
+| Lab results, reports, visit summaries and read audit | Verified | The M3b HTTP suite passed with PostgreSQL and MinIO. The D25 sweep passed 92 checks. [HTTP and MinIO checks](../apps/api/test/http/m3b.e2e.spec.ts)                                                                                                                                                                                                                                              |
+| Chart, My open visits and grouped access history     | Verified | Live Chromium covered the chart, unsigned-note link, grouped reads and All filter. [WF-3](../apps/web/test/wf3-compose-smoke.spec.ts)                                                                                                                                                                                                                                                            |
+| WF-3 live                                            | Verified | WF-1 and WF-2 passed, followed by WF-3 on the same `clinik-smoke` stack.                                                                                                                                                                                                                                                                                                                         |
+
+### Owner browser checks
+
+1. In the doctor workspace, select two lab tests, order them, sign and complete the encounter. Enter a result after completion. Check that a mismatched report is rejected, that the value remains in the form, and that a valid PDF can be released and downloaded.
+2. Save and release a visit summary after closure. Check that it is visible as read-only after confirming release.
+3. Open a seeded chart. Check the Labs section, the latest Vitals, a blood pressure reading, and an imported timeline entry with facility and provider.
+4. From Today, open a visit from My open visits. Check the unsigned-note indicator before signing. As a receptionist on the appointment branch, open Lab status and check that only statuses appear.
+5. As the clinic owner, open Record access and choose All. Check that repeated reads from one actor display together with the count, time range and resources.
+
+### Existing test changes
+
+| Test                                                                                                                                                                                                                 | Previous fixture or assertion                                                             | Slice 3b                                                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [M3a migration integration](../apps/api/test/db/m3a-emr.int.spec.ts#L54)                                                                                                                                             | The latest migration was assumed to be 0009.                                              | Pins the existing 0009 rollback test to migrations through 0009. The new 0010 suite tests the populated upgrade and rollback separately.                             |
+| [R3a-D1](../apps/api/test/db/m3a-review.int.spec.ts#L140)                                                                                                                                                            | All three migration calls used `migrationsDirectory`, which follows the latest migration. | Authorized probe change. Uses and disposes the 0009 directory from `createM3aMigrationFixture()`. Every catalog assertion is preserved.                              |
+| [EMR read enumeration](../apps/api/test/http/m3a-emr.e2e.spec.ts#L394)                                                                                                                                               | Expected six EMR GETs.                                                                    | Expects ten EMR GETs and checks the audit row for each. The M3b suite separately enumerates the file download route and verifies allowed and denied audit entries.   |
+| [Oracle](../apps/api/test/fixtures/rbac-matrix.ts#L276) · [D25 scenarios](../apps/api/test/http/tenancy-slice2-review.e2e.spec.ts#L1750) · [Route enumeration](../apps/api/test/http/access-review.e2e.spec.ts#L649) | Listed routes through M3a.                                                                | Adds all 15 M3b routes and checks scopes, URLs, foreign resources and platform-admin hiding. The appointment route enumeration adds lab status.                      |
+| [Clinical read policy](../apps/api/test/unit/clinical-read-access.spec.ts#L24)                                                                                                                                       | The source scan permitted the `clinical.read` route decorator.                            | Also permits the declarative `clinical.released.read` decorator and tests the branch-scoped receptionist status policy.                                              |
+| [Chromium fixture](../apps/web/test/unit/ui-accessibility.spec.tsx#L117) · [WF-3](../apps/web/test/wf3-compose-smoke.spec.ts#L262)                                                                                   | The workspace and chart used MRNs as tab titles.                                          | Expects the generic site title. WF-3 also adds separate author and reader branches, both seed passes, the lab and file flow, summary release and the access filters. |
+| [HTTP fixture](../apps/api/test/helpers/m2a-http.ts#L36)                                                                                                                                                             | Started the API with its default providers.                                               | Accepts an optional storage implementation for MinIO tests. Existing callers retain the default.                                                                     |
+| [M2a profile title test](../apps/web/test/unit/m2a-workflows.spec.tsx#L509)                                                                                                                                          | Expected the patient MRN in the tab title.                                                | Expects the generic title and checks that it omits the MRN and name.                                                                                                 |
+
+The separate [0010 test](../apps/api/test/db/m3b.int.spec.ts) starts with clinical data at 0009 and checks catalog equality after rollback and reapply.
+
+### Live acceptance
+
+Ran on `clinik-smoke` after the owner confirmed the clinic stack was stopped. The Compose run used `172.29.31.0/24` because the stopped clinic retained the default subnet. Migration 0010 rolled back and reapplied before the workflow tests.
+
+```text
+WF-1 passed.
+  29 passed (2.1m)
+  1 passed (2.7m)
+  1 passed (18.0s)
+```
+
+The 29 browser security checks ran with WF-1. The next two lines are WF-2 and WF-3 in order. The first WF-3 attempt reached the grouped-read assertion and showed the grouped rows in the browser. The retry passed after the selector was scoped to the resource and count text. The live scans checked 38 clinical and fixture sentinels across 1,017 service log lines and found zero matches. The smoke project was removed with `down -v --rmi local`.
+
+### Synthea seed counts
+
+The first import inserted six patients, 362 encounters, 207 conditions, nine allergies, 194 prescriptions and 2,835 observations. The second run inserted zero for all six resource types. Testcontainers also exercised skipping one malformed bundle before loading the six valid bundles. [Seed verification](../apps/api/test/db/m3b.int.spec.ts)
+
+### Local verification
+
+| Check                                                         | Result                                                                                                                                                                                                                 |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration fixtures                                            | Eight tests passed across R3a-D1 and the 0010 database suite. The new test compared the populated 0009 catalog after rollback and the 0010 catalog after reapply.                                                      |
+| D25 and clinical read policy                                  | 92 tests passed.                                                                                                                                                                                                       |
+| Initial `pnpm test`                                           | API 691 passed, 32 failed. The failures identified stale route scenarios, a decorator scan and the historical migration fixture assumption. The web suite starts after the API suite passes.                           |
+| Second `pnpm test`                                            | API 724 passed. Web 118 passed and one failed on the legacy MRN title assertion, which was updated under the 3b privacy requirement.                                                                                   |
+| Final `pnpm test`                                             | API 724 passed in 62 files. Web 119 passed in 11 files.                                                                                                                                                                |
+| Lint, typecheck, dependency boundaries and `git diff --check` | Passed.                                                                                                                                                                                                                |
+| `pnpm format:check`                                           | Flags the pre-existing ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`.                                                                                                                  |
+| Build and API generation                                      | Build passed. SHA-256 stayed `8d24b945b21fa916a32d689115519bdc17b20ad041f36c09ce9b8f15abd8a6d8` for `openapi.json` and `f43ccba761ea963ac8b787c1d61480f3ced2cdee2406823740dc610aee7d8b93` for the generated web types. |
+| `pnpm audit --prod`                                           | No known vulnerabilities found.                                                                                                                                                                                        |
+
+### Spot reverts
+
+Disabling each guard made its corresponding assertion fail. The before and restored SHA-256 hashes match byte for byte.
+
+| Guard              | Original and restored SHA-256                                      | Mutated SHA-256                                                    | Failing check                                                                              |
+| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Magic bytes        | `45766b40b71c9a58c7a46f71e5f267fdceb791979debc44ff1d93cc987956e9c` | `c9627f2f873ba70bf5f75041f9135210c1d67ce21a20b80e7f1f1ca10b5bdfef` | `verifies PDF bytes and digest, deletes spoofed files, and issues safe expiring downloads` |
+| Seed `ON CONFLICT` | `52a3b3ad413f710885d74386dae79d0b15683237a562c414d6d487b6ffe18e92` | `4c38f8e0f55ef59f916f88f5fc5b11c0239c7a09a19a0dd342412bd8ceb1c3cc` | `imports all good bundles, skips malformed bundles and inserts zero rows on rerun`         |
+| Release once       | `0d6bd2eb55bea0ff0ae8cf414f2b34a36a4ab35f69e5a17571dc9a2e590a009f` | `015f57da5a8803ce09d6c3e5a7809d16b954f1e973bfc059ce05760d93b52e45` | `orders multiple tests, collects, enters after close, corrects and releases exactly once`  |
+| `SUMMARY_RELEASED` | `62052b3d03b0ca1e5ef38930414ca1aa989f797f08cb2badffdb6590c7b8d15b` | `81b4ad1c1489d805d8047c280b2071220b9f4c6f8032839ef3fb614c0efe95ec` | `cancels a pending order and freezes a released closed-visit summary`                      |
+| Download audit     | `ea9049e54319c662bec7a20b48db199a3c1274419ca45c7d716facf302592957` | `d69fc8b2a5084eb482ec33e1e2c38c4bcee903682bb1137a069cdec9c49068ed` | `enumerates each route and checks tenant isolation, RBAC and allowed/denied read auditing` |
+
+## M3 · Slice 3b review fixes · 2026-12-13
+
+- Added eleven Chromium cases to the normal web suite. The browser fixtures are checked against the generated OpenAPI types. They exercise post-close lab entry and release, both upload outcomes, summary release, labs and vitals, imported encounters, the signed-in doctor's open visits, grouped access and All, and the receptionist's allowed and denied Lab status views. [Browser tests](../apps/web/test/unit/m3b-web.spec.tsx)
+- Added three storage proxy tests for a different bucket, an extra path segment, and a MinIO refusal. Added API tests for uploader-only confirmation and for excluding the other doctor's visit and patient from a My open visits response and its audit rows. [Storage tests](../apps/web/test/unit/m3b-storage.spec.ts) · [HTTP tests](../apps/api/test/http/m3b.e2e.spec.ts#L370)
+- The invitation test starts its own Mailpit Testcontainer and connects through the randomly mapped SMTP port. Its earlier startup check waited for exposed ports. It now waits for `smtp.verify()` before issuing the invitation. The test assertions are unchanged. [Mailpit setup](../apps/api/test/http/auth.e2e.spec.ts#L1536)
+- All six Synthea bundles were renamed to `<Patient.id>.json`, with byte-identical contents. The per-bundle expectations use the new sorted order and retain their counts. [Mapper test](../apps/api/test/unit/synthea.spec.ts) · [D52](adr/D52-synthea-seed.md)
+- D49 records that the proxy logs refused or expired links with only HTTP method and status, without a clinical audit row for the refusal. D46 still audits API link issuance. Deferred work covers scoped MinIO credentials and objects re-uploaded after rejection. [D49](adr/D49-file-storage.md) · [Backlog](BACKLOG.md)
+- The protected-core diff is empty for `apps/api/src/core/auth/` and `apps/api/src/modules/identity/core/`. SHA-256 checks matched the starting bytes for the Opus review files and the owner's `AGENTS.md`. `test-results/` is ignored, and the old `test-results/m3b-git-status.txt` was deleted.
+
+### Review verification
+
+The web suite grew from 131 to 145 tests with the Opus probes included. The 14 additions are eleven Chromium tests and three storage proxy tests. The original Slice 3b suite had 119 web tests before the Opus probes.
+
+| Check                                                                | Result                                                                                                                                                                             |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`, run 1                                                   | Verified. API 738 tests in 64 files. Web 145 tests in 14 files.                                                                                                                    |
+| `pnpm test`, run 2                                                   | Verified. API 738 tests in 64 files. Web 145 tests in 14 files.                                                                                                                    |
+| Opus review probes and Mailpit invitation                            | Verified. Both full runs passed all 12 API and 12 web Opus probes and the invitation test.                                                                                         |
+| Lint, typecheck, dependency boundaries, build and `git diff --check` | Verified.                                                                                                                                                                          |
+| OpenAPI and web client generation                                    | Verified. Regeneration preserved both files byte-for-byte.                                                                                                                         |
+| `pnpm format:check`                                                  | Partial. Prettier passed on the changed files. The repository-wide check flags the pre-existing Git-ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`. |
+
+### Review spot reverts
+
+Each mutation ran only its new regression test. The corresponding assertion failed, and the source was restored byte-for-byte.
+
+| Check                     | Original and restored SHA-256                                      | Mutated SHA-256                                                    | Failure                                                            |
+| ------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| R3b-02 proxy bucket guard | `4ecb967e801c74a76ac76f76ef13809ddad59646b575229932099c562791614e` | `a37e07abe0b82abb54f93a6a4d68b64dace10738eeb5f9ea8fd6b67b4d2266b`  | Expected 404, received 200 from the mocked upstream.               |
+| R3b-03 uploader guard     | `45766b40b71c9a58c7a46f71e5f267fdceb791979debc44ff1d93cc987956e9c` | `f9a47672e225f0d6e24e14d90140c0732b157c44029600552f4e12c5a0124ebd` | Expected 403 Forbidden, received 409 Conflict.                     |
+| R3b-01 All access filter  | `65ae7cff9ba8611aa4942e3554b68a8589214b356b8b25a4dce846693cad33f5` | `c53037fa1af6f0a66a36cd9ccb313c98eeaffc90bfbbf80624ecce9d61cc1acb` | Expected `clinicalReads=all`, received `null` for `clinicalReads`. |

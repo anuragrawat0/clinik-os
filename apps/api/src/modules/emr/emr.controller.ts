@@ -29,7 +29,7 @@ import {
   type TenantOperation,
 } from '../../core/tenancy-context/request-transaction';
 import { BookingResultDto } from '../scheduling';
-import { ClinicalReadInterceptor, clinicalRead } from './clinical-read.interceptor';
+import { ClinicalReadInterceptor, clinicalRead } from '../../core/access/clinical-read.interceptor';
 import { ClinicalRecordsService } from './clinical-records.service';
 import { EncounterService, invalidTransition } from './encounter.service';
 import {

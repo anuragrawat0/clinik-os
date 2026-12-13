@@ -9,6 +9,8 @@ export type StartupStep =
   | 'http.init'
   | 'db.role-self-check.query'
   | 'db.role-self-check.validate'
+  | 'storage.config'
+  | 'storage.initialize'
   | 'http.listen';
 
 export class StartupFailure extends Error {

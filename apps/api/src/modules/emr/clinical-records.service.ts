@@ -15,6 +15,7 @@ import type { TenantOperation } from '../../core/tenancy-context/request-transac
 import { OrganizationService } from '../tenancy';
 import type { AllergyInput, DiagnosisUpdate, PrescriptionInput, diagnosisInput } from './emr-input';
 import { EncounterService, encounterFields, invalidTransition } from './encounter.service';
+import { LabService } from './lab.service';
 
 type RequestMeta = { requestId?: string };
 type Diagnosis = ReturnType<typeof diagnosisInput.parse>;
@@ -93,6 +94,7 @@ export class ClinicalRecordsService {
     @Inject(EncounterService) private readonly visits: EncounterService,
     @Inject(OrganizationService) private readonly organization: OrganizationService,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(LabService) private readonly labs: LabService,
   ) {}
 
   async chart(actor: TenantOperation, patientId: string) {
@@ -137,7 +139,12 @@ export class ClinicalRecordsService {
       .orderBy(desc(diagnoses.createdAt), asc(diagnoses.id));
     const medications = await this.listPrescriptions(actor, patientId, 'patient');
     const timeline = await tx
-      .select({ ...encounterFields, timezone: branches.timezone })
+      .select({
+        ...encounterFields,
+        timezone: branches.timezone,
+        externalProviderName: encounters.externalProviderName,
+        externalFacilityName: encounters.externalFacilityName,
+      })
       .from(encounters)
       .leftJoin(
         branches,
@@ -153,6 +160,7 @@ export class ClinicalRecordsService {
       .orderBy(desc(encounters.startedAt), asc(encounters.id));
     return {
       ...patient,
+      ...(await this.labs.chart(actor, patientId)),
       allergies: patientAllergies,
       medications,
       timeline,

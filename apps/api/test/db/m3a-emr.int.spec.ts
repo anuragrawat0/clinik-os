@@ -6,6 +6,7 @@ import { runMigrations } from '../../src/core/db/migrate';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
 import {
+  createM3aMigrationFixture,
   organizationA,
   organizationB,
   startDatabaseHarness,
@@ -21,6 +22,7 @@ const tables = [
   'prescription_items',
 ];
 let db: DatabaseHarness;
+let fixture: Awaited<ReturnType<typeof createM3aMigrationFixture>>;
 let branch: string;
 let author: string;
 let colleague: string;
@@ -49,7 +51,8 @@ async function insertNativeEncounter() {
 
 describe('M3a clinical database guarantees', () => {
   beforeAll(async () => {
-    db = await startDatabaseHarness();
+    fixture = await createM3aMigrationFixture();
+    db = await startDatabaseHarness(fixture.directory);
     await db.adminPool.query(
       "INSERT INTO organizations (id, name, slug) VALUES ($1, 'Synthetic A', 'm3a-db-a'), ($2, 'Synthetic B', 'm3a-db-b')",
       [organizationA, organizationB],
@@ -89,7 +92,11 @@ describe('M3a clinical database guarantees', () => {
   }, 180_000);
 
   afterAll(async () => {
-    await db?.stop();
+    try {
+      await db?.stop();
+    } finally {
+      await fixture?.dispose();
+    }
   });
 
   it('replays 0009 up/down/up with FORCE RLS and no worker grants', async () => {
@@ -113,9 +120,9 @@ describe('M3a clinical database guarantees', () => {
         worker: false,
       })),
     );
-    await runMigrations(url, 'down');
+    await runMigrations(url, 'down', fixture.directory);
     expect(await catalog()).toEqual([]);
-    await runMigrations(url, 'up');
+    await runMigrations(url, 'up', fixture.directory);
     expect(await catalog()).toEqual(before);
     await insertNativeEncounter();
     expect((await tenantSql(sql`SELECT id FROM encounters`)).rows).toEqual([{ id: encounter }]);

@@ -25,12 +25,12 @@ import {
   emrKey,
   patientPath,
   useChart,
-  useClinicalTitle,
   type Allergy,
   type Chart,
 } from './emr-data';
 import { MedicationList } from './encounter-orders';
 import { DiagnosisActions } from './diagnosis-actions';
+import { ResultDetails } from './lab-results';
 
 const categoryOptions = {
   food: 'Food',
@@ -284,21 +284,66 @@ const resources: Record<string, string> = {
   soap_note: 'SOAP history',
   diagnosis: 'Diagnoses',
   prescription: 'Prescriptions',
+  lab_order: 'Lab orders',
+  lab_status: 'Lab status',
+  visit_summary: 'Visit summary',
+  file_download: 'File download',
+  open_visits: 'Open visits',
 };
+
+type AccessItem = components['schemas']['AuditLogPageDto']['items'][number];
+
+function groupAccess(items: AccessItem[]) {
+  const groups: {
+    first: AccessItem;
+    last: AccessItem;
+    resources: Set<string>;
+    count: number;
+    denied: number;
+  }[] = [];
+  for (const item of items) {
+    const previous = groups.at(-1);
+    const resource = resources[item.resourceType] ?? 'Clinical record';
+    if (
+      previous &&
+      item.actorUserId &&
+      previous.first.actorUserId === item.actorUserId &&
+      Date.parse(previous.first.occurredAt) - Date.parse(item.occurredAt) <= 10 * 60 * 1000
+    ) {
+      previous.last = item;
+      previous.resources.add(resource);
+      previous.count++;
+      previous.denied += Number(item.outcome === 'denied');
+    } else {
+      groups.push({
+        first: item,
+        last: item,
+        resources: new Set([resource]),
+        count: 1,
+        denied: Number(item.outcome === 'denied'),
+      });
+    }
+  }
+  return groups;
+}
+
 function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string }) {
   const org = useOrganization(orgId);
   const timezone = org.data?.defaultTimezone ?? 'UTC';
-  const [denied, setDenied] = useState(false);
-  const action = denied ? 'clinical.read.denied' : 'clinical.read';
+  const [filter, setFilter] = useState('clinical.read');
   const audit = useInfiniteQuery({
-    queryKey: [...emrKey(orgId), 'access', patientId, action],
+    queryKey: [...emrKey(orgId), 'access', patientId, filter],
     gcTime: 0,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       const result = await apiClient.GET('/api/v1/orgs/{orgId}/audit-logs', {
         params: {
           path: { orgId },
-          query: { patientId, action, cursor: pageParam },
+          query: {
+            patientId,
+            ...(filter === 'all' ? { clinicalReads: 'all' as const } : { action: filter }),
+            cursor: pageParam,
+          },
         },
         signal,
       });
@@ -310,14 +355,10 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
   const empty = isProblem(audit.error, 'NOT_FOUND') || (audit.isSuccess && !items.length);
   return (
     <Card className="grid gap-3" aria-label="Who accessed this record">
-      <CardTitle>Who accessed this record</CardTitle>
       <FormField label="Clinical access filter">
         {(props) => (
-          <Select
-            {...props}
-            value={action}
-            onChange={(event) => setDenied(event.target.value === 'clinical.read.denied')}
-          >
+          <Select {...props} value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="all">All</option>
             <option value="clinical.read">Allowed reads</option>
             <option value="clinical.read.denied">Denied reads</option>
           </Select>
@@ -327,14 +368,32 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
       {audit.isPending && <LoadingSkeleton label="Loading clinical access history" />}
       {audit.isError && !empty && <ReadError error={audit.error} />}
       {empty && (
-        <p>{denied ? 'No denied clinical reads recorded.' : 'No clinical reads recorded.'}</p>
+        <p>
+          {filter === 'clinical.read.denied'
+            ? 'No denied clinical reads recorded.'
+            : 'No clinical reads recorded.'}
+        </p>
       )}
       <ul className="divide-y divide-border">
-        {items.map((item) => (
-          <li key={item.id} className="grid gap-1 py-2 sm:grid-cols-3">
-            <strong>{item.actorName ?? 'Clinic member'}</strong>
-            <span>{resources[item.resourceType] ?? 'Clinical record'}</span>
-            <time dateTime={item.occurredAt}>{clinicalTime(item.occurredAt, timezone)}</time>
+        {groupAccess(items).map(({ first, last, resources, count, denied }) => (
+          <li key={first.id} className="grid gap-1 py-2 sm:grid-cols-3">
+            <strong>{first.actorName ?? 'Clinic member'}</strong>
+            <span>
+              {[...resources].join(', ')} · {count} {count === 1 ? 'read' : 'reads'}
+              {denied > 0 && ` (${denied} denied)`}
+            </span>
+            <span>
+              <time dateTime={last.occurredAt}>{clinicalTime(last.occurredAt, timezone)}</time>
+              {last.occurredAt !== first.occurredAt && (
+                <>
+                  {' '}
+                  –{' '}
+                  <time dateTime={first.occurredAt}>
+                    {clinicalTime(first.occurredAt, timezone)}
+                  </time>
+                </>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -364,7 +423,15 @@ function ChartContent({
 }) {
   const { membership, roles } = useClinic();
   const base = clinicPath(membership.organizationSlug);
-  useClinicalTitle(chart.mrn);
+  const systolic = chart.vitals?.find((vital) => vital.code === '8480-6');
+  const diastolic = chart.vitals?.find((vital) => vital.code === '8462-4');
+  const bloodPressure =
+    systolic && diastolic && systolic.effectiveAt === diastolic.effectiveAt
+      ? { systolic, diastolic }
+      : null;
+  const vitals = (chart.vitals ?? []).filter(
+    (vital) => !bloodPressure || (vital !== systolic && vital !== diastolic),
+  );
   return (
     <div className="grid gap-4">
       <Link
@@ -416,6 +483,53 @@ function ChartContent({
         )}
       </Card>
       <Card className="grid gap-3">
+        <CardTitle>Labs</CardTitle>
+        {chart.labs?.length ? (
+          <ul className="divide-y divide-border">
+            {chart.labs.map((result) => (
+              <li key={result.id} className="grid gap-1 py-2">
+                <strong>{result.display}</strong>
+                <ResultDetails
+                  result={result}
+                  orgId={orgId}
+                  timezone={result.timezone ?? chart.timezone}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No lab results.</p>
+        )}
+      </Card>
+      <Card className="grid gap-3">
+        <CardTitle>Vitals</CardTitle>
+        {vitals.length || bloodPressure ? (
+          <ul className="divide-y divide-border">
+            {bloodPressure && (
+              <li className="py-2">
+                <strong>Blood pressure</strong> · {bloodPressure.systolic.valueNumeric}/
+                {bloodPressure.diastolic.valueNumeric} {bloodPressure.systolic.unit}
+                {' · '}
+                {clinicalTime(
+                  bloodPressure.systolic.effectiveAt,
+                  bloodPressure.systolic.timezone ?? chart.timezone,
+                )}
+              </li>
+            )}
+            {vitals.map((vital) => (
+              <li key={vital.id} className="py-2">
+                <strong>{vital.display}</strong> · {vital.valueNumeric ?? vital.valueText}{' '}
+                {vital.unit}
+                {' · '}
+                {clinicalTime(vital.effectiveAt, vital.timezone ?? chart.timezone)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No vitals recorded.</p>
+        )}
+      </Card>
+      <Card className="grid gap-3">
         <CardTitle>Encounter timeline</CardTitle>
         {chart.timeline.length ? (
           <ul className="divide-y divide-border">
@@ -434,6 +548,8 @@ function ChartContent({
                       ? 'Video'
                       : 'Imported'}{' '}
                   · {visit.status}
+                  {visit.externalFacilityName && <> · {visit.externalFacilityName}</>}
+                  {visit.externalProviderName && <> · {visit.externalProviderName}</>}
                 </span>
               </li>
             ))}
@@ -482,7 +598,6 @@ function AccessContent({
   mrn: string;
 }) {
   const base = clinicPath(useClinic().membership.organizationSlug);
-  useClinicalTitle(mrn);
   return (
     <div className="grid gap-4">
       <Link

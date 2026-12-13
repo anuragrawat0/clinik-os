@@ -11,6 +11,7 @@ dist-server/
 .next/
 /apps/web/next-env.d.ts
 coverage/
+/test-results/
 .turbo/
 *.tsbuildinfo
 *.log

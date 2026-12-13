@@ -92,7 +92,19 @@ This page records the behavior at `8142e4545835f62728ea334aff0e31bed5e6bdc4`. Fo
 - **Encounter closure.** A closed-visit draft prescription can be cancelled. Signing requires an open encounter. The encounter role-removal veto stays in place to catch an open encounter even if its appointment no longer triggers the D38 scheduling veto. [D45](adr/D45-encounter-lifecycle.md)
 - **Storage.** Migration 0009 adds forced tenant RLS, composite foreign keys, and R2, R3, R5 and R6 for the six M3a tables. Patient-summary fields are in the encounter table for 3b. The worker has zero grants on the M3a tables. [Migration](../apps/api/migrations/0009_m3a_emr.up.sql)
 
+## M3b · Labs, files, visit summaries and Synthea
+
+- Lab orders support post-close results, corrected observations, release and audited staff reads. Receptionists receive a branch-scoped status projection. The chart shows labs, latest vitals and imported provider and facility names. [D50](adr/D50-lab-workflow.md)
+- Migration 0010 adds lab orders, order tests, observations and file metadata with forced tenant RLS, composite foreign keys, R6 and zero worker access. [Migration](../apps/api/migrations/0010_m3b_labs_files.up.sql)
+- Files use a private MinIO bucket and a same-origin web proxy, with confirmation and audited attachment downloads. [D49](adr/D49-file-storage.md)
+- Visit summaries use the two existing encounter columns. Release freezes the text. The web adds My open visits and display-only grouping for patient access history. [D51](adr/D51-visit-summary.md) · [D53](adr/D53-visit-list-and-audit-display.md)
+- The synthetic-data CLI maps the six provided bundles and imports within one runtime-role tenant transaction per bundle. [D52](adr/D52-synthea-seed.md)
+
 ## Discrepancies requiring a qualifier
+
+- **M3b observation correction reason.** Migration 0010 adds nullable `observations.error_reason` to DATABASE_DESIGN §7 for the clinical correction explanation. A supplied reason is restricted to `entered_in_error` observations. [D50](adr/D50-lab-workflow.md)
+- **M3b storage limit.** D49 implements the 20 MB database limit. ARCHITECTURE §7 listed 50 MB. [D49](adr/D49-file-storage.md)
+- **M3b confirmation transaction.** D49 uses one connection at a time. After authorization commits, the API reads MinIO and persists the result in a short tenant transaction. [D49](adr/D49-file-storage.md)
 
 - **Diagnosis authorship.** DATABASE_DESIGN §7 links diagnoses to the encounter and doctor separately. The API enforces encounter authorship for creation and correction. A diagnosis authorship foreign key is deferred under OD-3. [Backlog](BACKLOG.md)
 - **Unsigned cancellation.** PostgreSQL can change an unsigned cancelled prescription back to draft through direct SQL. The prescription service rejects this transition under DATABASE_DESIGN §10. [Backlog](BACKLOG.md)
