@@ -5,13 +5,29 @@ import { AuditWriter } from '../audit/audit-writer';
 import { patients } from '../db/schema/m2a';
 import { appointments } from '../db/schema/m2c';
 import { encounters } from '../db/schema/m3a';
+import { files } from '../db/schema/m3b';
 import type { TenantOperation, TenantRequest } from '../tenancy-context/request-transaction';
-import { canReadClinicalRecord, forbidden } from './access';
+import { canReadClinicalRecord, forbidden, notFound } from './access';
 
-type Resource = 'chart' | 'encounter' | 'soap_note' | 'diagnosis' | 'prescription';
-type Lookup = 'patient' | 'encounter' | 'appointment';
+type Resource =
+  | 'chart'
+  | 'encounter'
+  | 'soap_note'
+  | 'diagnosis'
+  | 'prescription'
+  | 'lab_order'
+  | 'lab_status'
+  | 'visit_summary'
+  | 'open_visits'
+  | 'file_download';
+type Lookup = 'patient' | 'encounter' | 'appointment' | 'file' | 'collection';
 export type ClinicalReadResource = { resource: Resource; lookup: Lookup };
-type ClinicalTarget = { resource: Resource; resourceId: string | null; patientId: string | null };
+type ClinicalTarget = {
+  resource: Resource;
+  resourceId: string | null;
+  patientId: string | null;
+  branchId?: string | null;
+};
 
 export const CLINICAL_READ_RESOURCE = Symbol('CLINICAL_READ_RESOURCE');
 
@@ -30,14 +46,27 @@ export function clinicalActorRoles(actor: TenantOperation) {
 export class ClinicalReadAccess {
   constructor(@Inject(AuditWriter) private readonly audit: AuditWriter) {}
 
-  async authorize(request: ClinicalReadRequest, route: ClinicalReadResource | undefined) {
+  async authorize(
+    request: ClinicalReadRequest,
+    route: ClinicalReadResource | undefined,
+    declaredGrant: boolean,
+  ) {
     const { tenantOperation: actor, tenantWork } = request;
     if (!actor || !tenantWork) forbidden();
     try {
       if (!route) throw new Error('Clinical read route requires resource metadata.');
       const target = await this.resolve(actor, route, request.params?.id);
       request.clinicalTarget = target;
-      if (canReadClinicalRecord(actor, { organizationId: actor.orgId, id: target.patientId })) {
+      const statusOnly = route.resource === 'lab_status';
+      if (statusOnly && !target.patientId) notFound();
+      if (
+        declaredGrant &&
+        canReadClinicalRecord(
+          actor,
+          { organizationId: actor.orgId, id: target.patientId },
+          statusOnly ? target.branchId : undefined,
+        )
+      ) {
         return true;
       }
       this.registerDenial(request);
@@ -79,12 +108,17 @@ export class ClinicalReadAccess {
     { resource, lookup }: ClinicalReadResource,
     id: unknown,
   ): Promise<ClinicalTarget> {
+    if (lookup === 'collection') return { resource, resourceId: null, patientId: null };
     const parsed = uuid.safeParse(id);
     const resourceId = parsed.success ? parsed.data : null;
     if (!resourceId) return { resource, resourceId, patientId: null };
 
-    const table =
-      lookup === 'patient' ? patients : lookup === 'appointment' ? appointments : encounters;
+    const table = {
+      patient: patients,
+      appointment: appointments,
+      encounter: encounters,
+      file: files,
+    }[lookup];
     const [row] = await tx
       .select({
         patientId:
@@ -92,10 +126,13 @@ export class ClinicalReadAccess {
             ? patients.id
             : lookup === 'appointment'
               ? appointments.patientId
-              : encounters.patientId,
+              : lookup === 'file'
+                ? files.patientId
+                : encounters.patientId,
+        ...(resource === 'lab_status' ? { branchId: appointments.branchId } : {}),
       })
       .from(table)
       .where(and(eq(table.organizationId, orgId), eq(table.id, resourceId)));
-    return { resource, resourceId, patientId: row?.patientId ?? null };
+    return { resource, resourceId, patientId: row?.patientId ?? null, branchId: row?.branchId };
   }
 }

@@ -16,6 +16,10 @@ const messages: Readonly<Record<string, string>> = {
   APPOINTMENT_IN_PAST: 'Choose a start time in the future.',
   SERIES_CONFLICT: 'The series could not be booked. Review the conflicting dates.',
   INVALID_TRANSITION: 'This record cannot move to the selected status.',
+  SUMMARY_RELEASED: 'The released visit summary is read-only.',
+  FILE_NOT_AVAILABLE: 'This file is unavailable.',
+  FILE_UPLOAD_MISSING: 'The upload has not reached storage. Try uploading the file again.',
+  STORAGE_UNAVAILABLE: 'File storage is unavailable. Try again later.',
   VERSION_REQUIRED: 'Reopen the record to load its current version, then try again.',
   VERSION_CONFLICT: 'This record changed. Review the current version before trying again.',
   ENCOUNTER_ALREADY_EXISTS: 'A visit is already open for this appointment.',
@@ -88,6 +92,7 @@ class ApiProblem extends Error {
     readonly code?: string,
     readonly status?: number,
     readonly conflicts: SeriesConflict[] = [],
+    readonly fieldErrors: Readonly<Record<string, string>> = {},
   ) {
     super(message);
   }
@@ -95,6 +100,21 @@ class ApiProblem extends Error {
 
 export function seriesConflicts(error: unknown) {
   return error instanceof ApiProblem && error.code === 'SERIES_CONFLICT' ? error.conflicts : [];
+}
+
+export function problemFieldErrors(error: unknown): Readonly<Record<string, string>> {
+  return error instanceof ApiProblem ? error.fieldErrors : {};
+}
+
+function readFieldErrors(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || !value || !('fieldErrors' in value)) return {};
+  const { fieldErrors } = value;
+  if (typeof fieldErrors !== 'object' || !fieldErrors || Array.isArray(fieldErrors)) return {};
+  return Object.fromEntries(
+    Object.entries(fieldErrors).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
 }
 
 function readSeriesConflicts(value: unknown): SeriesConflict[] {
@@ -163,6 +183,9 @@ export function checkResponse(response: Response, error: unknown): void {
       problemCode(error) ?? (response.status === 403 ? 'FORBIDDEN' : undefined),
       response.status,
       readSeriesConflicts(error),
+      response.status === 400 && problemCode(error) === 'INVALID_REQUEST'
+        ? readFieldErrors(error)
+        : {},
     );
   }
 }

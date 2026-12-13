@@ -20,6 +20,8 @@ const m2aMigrations = [...m1Migrations, '0004_m2a_doctors_patients'];
 const m2bMigrations = [...m2aMigrations, '0005_m2b_availability'];
 const m2bFinalMigrations = [...m2bMigrations, '0006_canonical_time_zones'];
 const m2cMigrations = [...m2bFinalMigrations, '0007_m2c_appointments'];
+const m2dMigrations = [...m2cMigrations, '0008_m2d_notification_worker'];
+const m3aMigrations = [...m2dMigrations, '0009_m3a_emr'];
 
 export function createM1MigrationFixture() {
   return createMigrationFixture(m1Migrations);
@@ -42,7 +44,15 @@ export function createM2cMigrationFixture() {
 }
 
 export function createM2dMigrationFixture() {
-  return createMigrationFixture([...m2cMigrations, '0008_m2d_notification_worker']);
+  return createMigrationFixture(m2dMigrations);
+}
+
+export function createM3aMigrationFixture() {
+  return createMigrationFixture(m3aMigrations);
+}
+
+export function createM3bMigrationFixture() {
+  return createMigrationFixture([...m3aMigrations, '0010_m3b_labs_files']);
 }
 
 async function createMigrationFixture(migrations: readonly string[]) {

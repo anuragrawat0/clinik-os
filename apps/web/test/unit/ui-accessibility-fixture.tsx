@@ -10,6 +10,7 @@ import { Calendar, Today } from '@/features/appointments/calendar';
 import { Doctors } from '@/features/doctors/list';
 import { DoctorProfile } from '@/features/doctors/profile';
 import { EncounterWorkspace } from '@/features/emr/encounter-workspace';
+import { ReceptionLabStatus } from '@/features/emr/lab-workspace';
 import { PatientChart } from '@/features/emr/patient-chart';
 import { Branches } from '@/features/m1/branches';
 import { ClinicShell } from '@/features/m1/shell';
@@ -85,6 +86,8 @@ function RegistryFixture() {
   else if (section === 'encounters' && detail) screen = <EncounterWorkspace id={detail} />;
   else if (section === 'appointments' && detail && view === 'encounter')
     screen = <EncounterWorkspace id={detail} fromAppointment />;
+  else if (section === 'appointments' && detail && view === 'lab-status')
+    screen = <ReceptionLabStatus id={detail} />;
   else if (section === 'patients' && detail && view === 'chart')
     screen = <PatientChart patientId={detail} />;
   else if (section === 'settings' && detail === 'branches') screen = <Branches />;

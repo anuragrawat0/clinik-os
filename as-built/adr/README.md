@@ -25,3 +25,8 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D45](D45-encounter-lifecycle.md)            | Encounter lifecycle and SOAP completion         | Accepted, implemented | D38, D40 and DATABASE_DESIGN §7                          |
 | [D46](D46-clinical-read-audit.md)            | Clinical-read audit                             | Accepted, implemented | ARCHITECTURE §5 D2 and DATABASE_DESIGN §9                |
 | [D47](D47-diagnosis-codes.md)                | Diagnosis code validation and picker            | Accepted, implemented | DATABASE_DESIGN §7                                       |
+| [D49](D49-file-storage.md)                   | Private MinIO lab reports                       | Accepted, implemented | ARCHITECTURE §7 and DATABASE_DESIGN §7                   |
+| [D50](D50-lab-workflow.md)                   | Lab orders, result correction and release       | Accepted, implemented | DATABASE_DESIGN §7 and RBAC_MATRIX §3.4                  |
+| [D51](D51-visit-summary.md)                  | Patient visit summary                           | Accepted, implemented | DATABASE_DESIGN §7 and RBAC_MATRIX §3.4                  |
+| [D52](D52-synthea-seed.md)                   | RLS-scoped Synthea CLI                          | Accepted, implemented | D18 and DATABASE_DESIGN §7                               |
+| [D53](D53-visit-list-and-audit-display.md)   | My open visits and grouped access history       | Accepted, implemented | D46                                                      |

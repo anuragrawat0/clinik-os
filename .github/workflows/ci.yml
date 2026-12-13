@@ -163,6 +163,8 @@ jobs:
         run: pnpm exec playwright test apps/web/test/wf2-compose-smoke.spec.ts --workers=1
 
       - name: Run WF-3 clinical records smoke test
+        env:
+          WF3_SYNTHEA_DIRECTORY: database/seed/synthea
         run: pnpm exec playwright test apps/web/test/wf3-compose-smoke.spec.ts --workers=1
 
       - name: Upload WF-1 failure artifacts

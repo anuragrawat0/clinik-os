@@ -128,3 +128,55 @@ This recovery retains the PostgreSQL volume and changes only migration metadata 
 ### Proposed CI guard
 
 Compare against the trusted PR base SHA with `git diff --exit-code --no-renames --diff-filter=MDT "$BASE_SHA" HEAD -- apps/api/migrations`. Use the base revision from the PR event and retain the checkout of that revision. This rejects modifications, deletions, and type changes to merged files, including the deleted side of a rename. New migration pairs can still be added. Keep the migration up/down/up test in CI to verify new pairs.
+
+## M3b · Synthetic data and MinIO
+
+Build the API, point `DATABASE_URL` at a disposable PostgreSQL database migrated through 0010 using its `clinic_app` role, and create an active organization in that database. Run the seed from the repository root with that organization's slug.
+
+```powershell
+pnpm --filter @clinik/shared build
+pnpm --filter @clinik/api build
+pnpm seed:synthea --org synthetic-clinic database/seed/synthea
+```
+
+Run the seed a second time to check that all inserted counts are zero. The fixture files use `<Patient.id>.json`. Failed bundles are identified by their one-based position in that sorted directory, and the CLI prints counts only. Apply migrations and run the seed from uncommitted code against disposable databases only. Never run either against `clinik-os` from an uncommitted checkout.
+
+The API uses `STORAGE_INTERNAL_ORIGIN`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY`. Compose uses `http://minio:9000` for the API and web, maps the API credentials from `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`, and defaults the bucket to `clinik-files`. The web also needs the same `STORAGE_INTERNAL_ORIGIN` and `STORAGE_BUCKET`. Browsers use `/storage/` on the web origin. Keep the API signing origin and web proxy origin identical, including the port.
+
+### Host-run API and web
+
+With Postgres, Mailpit and MinIO running in Docker, use separate PowerShell terminals from the repository root for the API and web. PostgreSQL must already have the schema for this checkout. Run the API setup in the same terminal that launches `start:dev` so its Node process inherits the settings. Use the credentials from the running services. The example below reads them from the root `.env`.
+
+```powershell
+$local = node -p "JSON.stringify(require('node:util').parseEnv(require('node:fs').readFileSync('.env','utf8')))" | ConvertFrom-Json
+$db = [uri]::EscapeDataString($local.DB_NAME)
+$appPassword = [uri]::EscapeDataString($local.CLINIC_APP_PASSWORD)
+$env:DATABASE_URL = "postgresql://clinic_app:${appPassword}@127.0.0.1:5432/$db"
+$env:NODE_ENV = 'development'
+$env:API_PORT = '3001'
+$env:APP_BASE_URL = 'http://127.0.0.1:3000'
+$env:TRUSTED_PROXY_CIDRS = '127.0.0.1/32'
+$env:SMTP_HOST = '127.0.0.1'
+$env:SMTP_PORT = '1025'
+$env:MAIL_FROM = 'no-reply@clinik.test'
+$env:STORAGE_INTERNAL_ORIGIN = 'http://127.0.0.1:9000'
+$env:STORAGE_BUCKET = 'clinik-files'
+$env:STORAGE_ACCESS_KEY = $local.MINIO_ROOT_USER
+$env:STORAGE_SECRET_KEY = $local.MINIO_ROOT_PASSWORD
+pnpm --filter @clinik/shared build
+pnpm --filter @clinik/api start:dev
+```
+
+Set the same storage origin and bucket in the web terminal. Only the API needs the MinIO credentials. If the Docker services use different published ports or a custom bucket, use those values in both terminals wherever the settings are shared.
+
+```powershell
+$env:PORT = '3000'
+$env:API_INTERNAL_ORIGIN = 'http://127.0.0.1:3001'
+$env:STORAGE_INTERNAL_ORIGIN = 'http://127.0.0.1:9000'
+$env:STORAGE_BUCKET = 'clinik-files'
+pnpm --filter @clinik/web dev
+```
+
+Open the app at `http://127.0.0.1:3000` so the browser can use Web Crypto to hash reports. Check MinIO readiness at `http://127.0.0.1:9000/minio/health/ready` and check the configured bucket in the MinIO console at `http://127.0.0.1:9001`. On startup the API verifies that bucket, creates it privately if absent, and confirms it is reachable before listening. A startup failure reports the storage step and available HTTP, S3 or system error codes. For example, `storage.config` with `STORAGE_NOT_CONFIGURED` means the API process did not inherit the storage settings, and `storage.headBucket` with `ECONNREFUSED` means it could not reach MinIO.
+
+For the owner-approved disposable run, verify `clinik-os` is stopped, use the `clinik-smoke` project, and follow the [CI workflow](../.github/workflows/ci.yml) from WF-1 through WF-3. Finish with `docker compose -p clinik-smoke down -v --rmi local`.

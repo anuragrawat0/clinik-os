@@ -1392,6 +1392,10 @@ interface RouteFixture {
   prescriptionId: string;
   diagnosisId: string;
   allergyId: string;
+  orderId: string;
+  testId: string;
+  resultId: string;
+  fileId: string;
   bookingTime: number;
 }
 
@@ -1411,6 +1415,10 @@ const platform = 'platform.org.manage';
 const appointmentPath = `${orgPrefix}/appointments`;
 const seriesPath = `${orgPrefix}/appointment-series`;
 const rxFixture = { items: [{ medicationDisplay: 'Synthetic medication' }] };
+const labOrderRoute = `${orgPrefix}/encounters/:id/lab-orders`;
+const labResultRoute = `${labOrderRoute}/:orderId/tests/:testId/results`;
+const summaryRoute = `${orgPrefix}/encounters/:id/patient-summary`;
+const labWriteCase = { permission: 'clinical.write', branchScoped: true } as const;
 const appointmentActions = [
   'get',
   'confirm',
@@ -1751,6 +1759,85 @@ const routeCases: Record<string, RouteCase> = {
     resourceKeys: ['clinicalPatientId'],
     body: () => ({ substanceDisplay: 'Synthetic edit' }),
   },
+  [`GET ${labOrderRoute}`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['encounterId'],
+  },
+  [`GET ${appointmentPath}/:id/lab-status`]: {
+    permission: 'lab.order.read',
+    status: 200,
+    branchScoped: true,
+    resourceKeys: ['clinicalAppointments'],
+  },
+  [`POST ${labOrderRoute}`]: {
+    ...labWriteCase,
+    status: 201,
+    resourceKeys: ['encounterId'],
+    body: () => ({ tests: [{ loincCode: '2345-7', testName: 'Synthetic test' }] }),
+  },
+  [`POST ${labOrderRoute}/:orderId/cancel`]: {
+    ...labWriteCase,
+    status: 200,
+    resourceKeys: ['encounterId', 'orderId'],
+  },
+  [`POST ${labOrderRoute}/:orderId/collect`]: {
+    ...labWriteCase,
+    status: 200,
+    resourceKeys: ['encounterId', 'orderId'],
+  },
+  [`POST ${labResultRoute}`]: {
+    ...labWriteCase,
+    status: 201,
+    resourceKeys: ['encounterId', 'orderId', 'testId'],
+    body: () => ({ valueNumeric: '8' }),
+  },
+  [`POST ${labResultRoute}/:resultId/correct`]: {
+    ...labWriteCase,
+    status: 201,
+    resourceKeys: ['encounterId', 'orderId', 'testId', 'resultId'],
+    body: () => ({ valueNumeric: '9', reason: 'Synthetic correction' }),
+  },
+  [`POST ${labResultRoute}/:resultId/release`]: {
+    ...labWriteCase,
+    status: 200,
+    resourceKeys: ['encounterId', 'orderId', 'testId', 'resultId'],
+  },
+  [`GET ${summaryRoute}`]: {
+    permission: 'clinical.released.read',
+    status: 200,
+    resourceKeys: ['encounterId'],
+  },
+  [`PATCH ${summaryRoute}`]: {
+    ...labWriteCase,
+    status: 200,
+    resourceKeys: ['encounterId'],
+    body: () => ({ text: 'Synthetic summary' }),
+  },
+  [`POST ${summaryRoute}/release`]: { ...labWriteCase, status: 200, resourceKeys: ['encounterId'] },
+  [`GET ${orgPrefix}/my-open-visits`]: { permission: 'clinical.read', status: 200 },
+  // The sweep has no S3 configuration. Successful upload and download are exercised with MinIO.
+  [`POST ${orgPrefix}/encounters/:id/files`]: {
+    permission: 'clinical.file.access',
+    status: 503,
+    resourceKeys: ['encounterId'],
+    body: () => ({
+      originalName: 'fixture.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 20,
+      sha256: 'a'.repeat(64),
+    }),
+  },
+  [`POST ${orgPrefix}/files/:id/confirm`]: {
+    permission: 'clinical.file.access',
+    status: 403,
+    resourceKeys: ['fileId'],
+  },
+  [`GET ${orgPrefix}/files/:id/download`]: {
+    permission: 'clinical.file.access',
+    status: 503,
+    resourceKeys: ['fileId'],
+  },
   [`GET ${orgPrefix}`]: { permission: 'org.read', status: 200 },
   [`PATCH ${orgPrefix}`]: {
     permission: 'org.update',
@@ -1951,6 +2038,10 @@ async function makeRouteFixture(
   const prescriptionId = randomUUID();
   const diagnosisId = randomUUID();
   const allergyId = randomUUID();
+  const orderId = randomUUID();
+  const testId = randomUUID();
+  const resultId = randomUUID();
+  const fileId = randomUUID();
   await harness.adminPool.query(
     `INSERT INTO patients (id, organization_id, mrn, first_name, last_name, date_of_birth, verification_status, verified_at)
      VALUES ($1, $2, 'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0'), 'Synthetic', 'Clinical', '1988-01-01', 'verified', now())`,
@@ -1990,6 +2081,28 @@ async function makeRouteFixture(
      VALUES ($1, $2, $3, 'Synthetic allergen')`,
     [allergyId, orgId, clinicalPatientId],
   );
+  await harness.adminPool.query(
+    `INSERT INTO lab_orders (id, organization_id, patient_id, encounter_id, ordering_doctor_id)
+    VALUES ($1, $2, $3, $4, $5)`,
+    [orderId, orgId, clinicalPatientId, encounterId, doctorId],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO lab_order_tests (id, organization_id, lab_order_id, test_name)
+    VALUES ($1, $2, $3, 'Synthetic test')`,
+    [testId, orgId, orderId],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO observations (id, organization_id, patient_id, encounter_id, lab_order_test_id,
+    category, code, display, value_numeric, effective_at)
+    VALUES ($1, $2, $3, $4, $5, 'laboratory', '2345-7', 'Synthetic test', 6, now())`,
+    [resultId, orgId, clinicalPatientId, encounterId, testId],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO files (id, organization_id, patient_id, uploaded_by, storage_key, original_name,
+    content_type, size_bytes, purpose, status)
+    VALUES ($1, $2, $3, $4, $5, 'fixture.pdf', 'application/pdf', 20, 'lab_report', 'available')`,
+    [fileId, orgId, clinicalPatientId, candidate.id, `${orgId}/${fileId}`],
+  );
   for (const offset of [0, 7, 14]) {
     await harness.adminPool.query(
       `INSERT INTO availability_exceptions (organization_id, doctor_id, branch_id, kind, starts_at, ends_at, created_by)
@@ -2028,6 +2141,10 @@ async function makeRouteFixture(
     prescriptionId,
     diagnosisId,
     allergyId,
+    orderId,
+    testId,
+    resultId,
+    fileId,
     bookingTime,
   };
 }
@@ -2044,22 +2161,28 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
     .replace(':prescriptionId', fixture.prescriptionId)
     .replace(':diagnosisId', fixture.diagnosisId)
     .replace(':allergyId', fixture.allergyId)
+    .replace(':orderId', fixture.orderId)
+    .replace(':testId', fixture.testId)
+    .replace(':resultId', fixture.resultId)
     .replace(':action', 'sign')
     .replace(
       ':id',
       pattern.startsWith(seriesPath)
         ? fixture.appointmentSeriesId
-        : pattern.endsWith('/appointments/:id/encounter')
+        : pattern.endsWith('/appointments/:id/encounter') ||
+            pattern.endsWith('/appointments/:id/lab-status')
           ? fixture.clinicalAppointments[verb === 'GET' ? 'GET' : 'POST']
-          : pattern.includes('/encounters/')
-            ? fixture.encounterId
-            : pattern.includes('/patients/:id/')
-              ? fixture.clinicalPatientId
-              : pattern.startsWith(`${appointmentPath}/`)
-                ? fixture.appointments[
-                    pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
-                  ]
-                : ':id',
+          : pattern.startsWith(`${orgPrefix}/files/`)
+            ? fixture.fileId
+            : pattern.includes('/encounters/')
+              ? fixture.encounterId
+              : pattern.includes('/patients/:id/')
+                ? fixture.clinicalPatientId
+                : pattern.startsWith(`${appointmentPath}/`)
+                  ? fixture.appointments[
+                      pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
+                    ]
+                  : ':id',
     )
     .replace(
       ':patientId',

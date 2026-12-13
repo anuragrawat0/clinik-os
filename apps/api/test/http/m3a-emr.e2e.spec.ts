@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AuditWriter } from '../../src/core/audit';
 import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
 import { logger } from '../../src/core/logging/logger';
-import { ClinicalReadInterceptor } from '../../src/modules/emr/clinical-read.interceptor';
+import { ClinicalReadInterceptor } from '../../src/core/access/clinical-read.interceptor';
 import { organizationA, organizationB } from '../db/harness';
 import { collectControllerRoutes } from '../helpers/express-routes';
 import { blankSoap, openAndSignVisit } from '../helpers/m3a-visit';
@@ -401,7 +401,7 @@ describe('M3a clinical HTTP workflows', () => {
     const routes = collectControllerRoutes(http.app).filter(
       ({ method, controller }) => method === 'GET' && controllers.has(controller),
     );
-    expect(routes).toHaveLength(6);
+    expect(routes).toHaveLength(10);
     for (const { controller, path } of routes) {
       expect(Reflect.getMetadata(INTERCEPTORS_METADATA, controller), path).toContain(
         ClinicalReadInterceptor,
@@ -412,7 +412,11 @@ describe('M3a clinical HTTP workflows', () => {
           ? patientId
           : visit.id;
       await http
-        .call('get', path.replace(':orgId', organizationA).replace(':id', id), colleague.cookie)
+        .call(
+          'get',
+          path.replace(':orgId', organizationA).replace(':id', id),
+          path.endsWith('/my-open-visits') ? author.cookie : colleague.cookie,
+        )
         .expect(200);
     }
     const rows = await http.harness.adminPool.query(

@@ -14,6 +14,69 @@ const clinic = `${web}/o/${slug}`;
 const email = (role: string) => `wf3-${role}-${run}@clinik.test`;
 const check = expect.configure({ timeout: 15_000 });
 type Schema = components['schemas'];
+const composeArgs = ['compose', '-p', 'clinik-smoke', '--env-file', '.env.example'];
+
+function compose(args: string[]) {
+  return execFileSync('docker', [...composeArgs, ...args], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+function loadSynthea(orgId: string) {
+  const fixturePath = `/tmp/clinik-synthea-${run}`;
+  compose([
+    'cp',
+    process.env.WF3_SYNTHEA_DIRECTORY ?? 'database/seed/synthea',
+    `api:${fixturePath}`,
+  ]);
+  function runSeed() {
+    const result: {
+      bundles: number;
+      failedBundles: number[];
+      resources: Record<string, { inserted: number; alreadyPresent: number }>;
+    } = JSON.parse(
+      compose([
+        'exec',
+        '-T',
+        'api',
+        'node',
+        'dist/cli/seed-synthea.js',
+        '--org',
+        slug,
+        fixturePath,
+      ]),
+    );
+    expect(result.bundles).toBe(6);
+    expect(result.failedBundles).toEqual([]);
+    console.info(`WF-3 Synthea counts ${JSON.stringify(result)}`);
+    return result.resources;
+  }
+  expect(runSeed().Patient.inserted).toBe(6);
+  expect(Object.values(runSeed()).map(({ inserted }) => inserted)).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(orgId).toMatch(/^[\da-f-]{36}$/);
+  const result = compose([
+    'exec',
+    '-T',
+    'postgres',
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    process.env.DB_NAME ?? 'clinik_os',
+    '-At',
+    '-c',
+    `SELECT count(*), min(p.id::text) FROM patients p WHERE p.organization_id = '${orgId}' AND p.source_system = 'synthea'
+      AND EXISTS (SELECT 1 FROM encounters e WHERE e.patient_id = p.id AND e.organization_id = p.organization_id)
+      AND EXISTS (SELECT 1 FROM diagnoses d WHERE d.patient_id = p.id AND d.organization_id = p.organization_id)
+      AND EXISTS (SELECT 1 FROM observations o WHERE o.patient_id = p.id AND o.organization_id = p.organization_id AND o.category = 'vital_signs')`,
+  ]);
+  const [count, importedId] = result.split('|');
+  expect(Number(count)).toBe(6);
+  expect(Boolean(importedId)).toBe(true);
+  return importedId;
+}
 
 test.skip(
   process.env.GITHUB_ACTIONS !== 'true' || process.env.COMPOSE_PROJECT_NAME !== 'clinik-smoke',
@@ -116,13 +179,20 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   });
   const { id: orgId }: { id: string } = await clinicResponse.json();
   const org = `/orgs/${orgId}`;
+  const importedId = loadSynthea(orgId);
   const owner = await accept(browser, 'owner', 'WF3 Owner');
   const branchResponse = await write(owner, 'POST', `${org}/branches`, 201, {
-    name: 'WF3 Clinic Main',
-    code: 'MAIN',
+    name: 'WF3 Branch B',
+    code: 'BRB',
     timezone: 'UTC',
   });
   const { id: branchId }: { id: string } = await branchResponse.json();
+  const readerBranch = await write(owner, 'POST', `${org}/branches`, 201, {
+    name: 'WF3 Branch A',
+    code: 'BRA',
+    timezone: 'UTC',
+  });
+  const { id: readerBranchId } = (await readerBranch.json()) as { id: string };
   await write(owner, 'POST', `${org}/invitations`, 201, {
     role: 'doctor',
     branchId,
@@ -130,7 +200,7 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   });
   await write(owner, 'POST', `${org}/invitations`, 201, {
     role: 'doctor',
-    branchId,
+    branchId: readerBranchId,
     email: email('reader'),
   });
   const doctor = await accept(browser, 'author', 'WF3 Author');
@@ -165,7 +235,7 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
     lastName: 'Fern',
     dateOfBirth: '1990-05-09',
   });
-  const { id: patientId, mrn }: Schema['PatientDto'] = await patientResponse.json();
+  const { id: patientId }: Schema['PatientDto'] = await patientResponse.json();
   const booked = await write(
     owner,
     'POST',
@@ -189,7 +259,12 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   await detail.getByRole('button', { name: 'Check in', exact: true }).click();
   await detail.getByRole('button', { name: 'Start visit', exact: true }).click();
   await check(doctor.getByRole('heading', { name: 'Encounter workspace' })).toBeVisible();
-  await check(doctor).toHaveTitle(mrn);
+  await check(doctor).toHaveTitle('Clinik OS');
+  await doctor.goto(`${clinic}/today`);
+  const openVisits = doctor.getByLabel('My open visits');
+  await check(openVisits.getByText(/Unsigned note/)).toBeVisible();
+  await openVisits.getByRole('link').click();
+  await check(doctor.getByRole('heading', { name: 'Encounter workspace' })).toBeVisible();
   const complete = doctor.getByRole('button', { name: 'Complete visit' });
   await check(complete).toHaveAccessibleDescription(
     'Sign the SOAP note before completing the visit.',
@@ -264,8 +339,45 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   await doctor.getByLabel('Plan').fill('Synthetic WF3 amended plan');
   await doctor.getByRole('button', { name: 'Sign SOAP note' }).click();
   await check(doctor.getByRole('heading', { name: 'Signed note · Version 2' })).toBeVisible();
+  const labs = doctor.getByLabel('Lab orders', { exact: true });
+  await labs.getByLabel('Hemoglobin A1c').check();
+  await labs.getByRole('button', { name: 'Order tests' }).click();
+  await check(labs.getByText('Hemoglobin A1c · Pending')).toBeVisible();
+  await doctor.goto(`${clinic}/today`);
+  await doctor.getByLabel('My open visits').getByRole('link').click();
+  await check(doctor.getByRole('heading', { name: 'Encounter workspace' })).toBeVisible();
   await complete.click();
   await check(doctor.getByText('Visit completed')).toBeVisible();
+  await labs.getByRole('button', { name: 'Enter result' }).click();
+  await labs.getByLabel('Numeric result').fill('5.4');
+  await labs.getByLabel('Unit', { exact: true }).fill('%');
+  const picker = labs.getByLabel('Lab report (PDF, PNG or JPEG)');
+  await picker.setInputFiles({
+    name: 'synthetic-invalid.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('<html>fixture</html>'),
+  });
+  await labs.getByRole('button', { name: 'Save result' }).click();
+  await check(labs.getByRole('alert')).toContainText('Upload rejected');
+  await check(labs.getByLabel('Numeric result')).toHaveValue('5.4');
+  await picker.setInputFiles({
+    name: 'synthetic-report.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+  });
+  await labs.getByRole('button', { name: 'Save result' }).click();
+  await check(labs.getByText('Hemoglobin A1c · Resulted')).toBeVisible();
+  await labs.getByRole('button', { name: 'Release result' }).click();
+  await check(labs.getByText(/^Released ·/)).toBeVisible();
+  await doctor.getByLabel('Summary for the patient').fill('Synthetic WF3 visit summary');
+  await doctor.getByRole('button', { name: 'Save summary' }).click();
+  await check(doctor.getByText('Summary saved')).toBeVisible();
+  await doctor.getByRole('button', { name: 'Release summary' }).click();
+  await doctor.getByRole('button', { name: 'Confirm release' }).click();
+  await check(
+    doctor.getByLabel('Visit summary').getByText('Synthetic WF3 visit summary'),
+  ).toBeVisible();
+  await check(doctor.getByLabel('Summary for the patient')).toHaveCount(0);
 
   const chart = `${clinic}/patients/${patientId}/chart`;
   const chartRead = reader.waitForResponse(
@@ -285,10 +397,28 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   await check(reader.getByRole('heading', { name: 'Patient chart' })).toBeVisible();
   await check(reader.getByText(`${diagnosisLabel} · active`, { exact: true })).toBeVisible();
   await check(reader.getByText('Synthetic WF3 medicine', { exact: true })).toBeVisible();
+  await check(reader.getByRole('heading', { name: 'Labs' })).toBeVisible();
+  await check(reader.getByRole('button', { name: 'Download lab report' })).toBeVisible();
+  const downloaded = reader.waitForEvent('download');
+  await reader.getByRole('button', { name: 'Download lab report' }).click();
+  expect((await downloaded).suggestedFilename()).toMatch(/^lab-report-[\da-f-]{36}\.pdf$/);
+  await reader.goto(`${clinic}/patients/${importedId}/chart`);
+  await check(reader.getByRole('heading', { name: 'Vitals' })).toBeVisible();
+  await check(reader.getByText('Blood pressure', { exact: true })).toBeVisible();
+  await check(reader.getByText(/Imported · closed/).first()).toBeVisible();
+  await check(reader.getByRole('heading', { name: 'Problems' })).toBeVisible();
   expect((await owner.request.get(`${api}${org}/patients/${patientId}/chart`)).status()).toBe(403);
   await owner.goto(chart);
   const panel = owner.getByLabel('Who accessed this record');
   await check(panel.getByText('WF3 Reader', { exact: true })).toBeVisible();
-  await check(panel.getByText('Patient chart', { exact: true })).toBeVisible();
+  await check(panel.getByText(/Patient chart/).first()).toBeVisible();
+  await panel.getByLabel('Clinical access filter').selectOption('all');
+  await check(panel.getByText(/denied\)/).first()).toBeVisible();
+  await check(
+    panel
+      .getByRole('listitem')
+      .filter({ hasText: 'WF3 Reader' })
+      .getByText(/^(?=.*File download)(?=.*Patient chart).*\b(?:[2-9]|\d{2,}) reads$/),
+  ).toBeVisible();
   await check(owner.getByLabel('Allergy banner')).toHaveCount(0);
 });

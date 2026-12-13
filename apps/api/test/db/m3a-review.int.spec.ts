@@ -9,7 +9,7 @@ import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
 import {
   createM2dMigrationFixture,
-  migrationsDirectory,
+  createM3aMigrationFixture,
   organizationA,
   startDatabaseHarness,
   type DatabaseHarness,
@@ -139,13 +139,18 @@ describe('M3a review: 0009 upgrade path and SQL integrity', () => {
 
   it('R3a-D1 applies 0009 to a populated 0008 database, rolls back to the identical 0008 catalog and reapplies', async () => {
     const url = db.connectionString('clinic_migrator');
-    expect(await runMigrationCommand(url, 'up', migrationsDirectory)).toBe(0);
-    const applied = await catalog();
-    expect(applied).not.toEqual(snapshot0008);
-    expect(await runMigrationCommand(url, 'down', migrationsDirectory)).toBe(0);
-    expect(await catalog()).toEqual(snapshot0008);
-    expect(await runMigrationCommand(url, 'up', migrationsDirectory)).toBe(0);
-    expect(await catalog()).toEqual(applied);
+    const { directory, dispose } = await createM3aMigrationFixture();
+    try {
+      expect(await runMigrationCommand(url, 'up', directory)).toBe(0);
+      const applied = await catalog();
+      expect(applied).not.toEqual(snapshot0008);
+      expect(await runMigrationCommand(url, 'down', directory)).toBe(0);
+      expect(await catalog()).toEqual(snapshot0008);
+      expect(await runMigrationCommand(url, 'up', directory)).toBe(0);
+      expect(await catalog()).toEqual(applied);
+    } finally {
+      await dispose();
+    }
   }, 120_000);
 
   it('R3a-D2 clinic_worker has no privilege on any clinical table', async () => {

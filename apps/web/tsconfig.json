@@ -18,7 +18,9 @@
     "src/**/*.tsx",
     ".next/types/**/*.ts",
     "test/wf2-compose-smoke.spec.ts",
-    "test/wf3-compose-smoke.spec.ts"
+    "test/wf3-compose-smoke.spec.ts",
+    "test/unit/m3b-web.spec.tsx",
+    "test/unit/m3b-storage.spec.ts"
   ],
   "exclude": ["node_modules"]
 }

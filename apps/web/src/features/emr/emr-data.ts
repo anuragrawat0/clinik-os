@@ -1,7 +1,6 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { clinicKey } from '@/features/m1/clinic-data';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
@@ -48,16 +47,6 @@ export function clinicalTime(instant: string, timeZone: string) {
     minute: '2-digit',
     hour12: true,
   }).format(new Date(instant));
-}
-
-export function useClinicalTitle(mrn: string) {
-  useEffect(() => {
-    const previous = document.title;
-    document.title = mrn;
-    return () => {
-      if (document.title === mrn) document.title = previous;
-    };
-  }, [mrn]);
 }
 
 export function useChart(orgId: string, id: string) {

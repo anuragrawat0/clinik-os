@@ -1,16 +1,7 @@
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chromium, expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
-import type { Vite } from 'vitest/node';
+import { launchChromiumFixture, skipChromiumFixture } from './chromium-fixture';
 
-const isCI = process.env.CI !== undefined;
-const playwrightChromium = chromium.executablePath();
-const candidates = isCI
-  ? [playwrightChromium]
-  : [playwrightChromium, '/usr/bin/google-chrome', '/usr/bin/chromium'];
-const executablePath = candidates.find((path) => existsSync(path));
 const origin = 'http://clinik.test';
 const clinic = '/o/test-clinic';
 const api = '/api/v1/orgs/test-org';
@@ -36,46 +27,13 @@ const existingPatient = {
   dateOfBirth: '1985-06-12',
 };
 
-describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium', () => {
+describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', () => {
   let browser: Browser;
   let page: Page;
   let bundle: string;
 
   beforeAll(async () => {
-    if (!executablePath) {
-      throw new Error(
-        'Playwright Chromium is missing in CI. Run `pnpm exec playwright install --with-deps chromium` before `pnpm test`.',
-      );
-    }
-
-    const root = fileURLToPath(new URL('../../', import.meta.url));
-    const entry = fileURLToPath(new URL('./ui-accessibility-fixture.tsx', import.meta.url));
-    // Resolve the bundler already installed with Vitest.
-    const vitestRequire = createRequire(import.meta.resolve('vitest/node'));
-    const viteUrl = pathToFileURL(vitestRequire.resolve('vite')).href;
-    const { build }: typeof Vite = await import(viteUrl);
-    const output = await build({
-      root,
-      configFile: false,
-      logLevel: 'error',
-      define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-      resolve: {
-        alias: {
-          '@': fileURLToPath(new URL('../../src', import.meta.url)),
-          'next/link': fileURLToPath(new URL('./m2a-browser-next.tsx', import.meta.url)),
-          'next/navigation': fileURLToPath(new URL('./m2a-browser-next.tsx', import.meta.url)),
-        },
-      },
-      oxc: { jsx: { runtime: 'automatic', development: false } },
-      build: { write: false, lib: { entry, name: 'Fixture', formats: ['iife'] } },
-    });
-    if (!Array.isArray(output)) throw new Error('Expected a browser bundle.');
-    const script = output
-      .flatMap(({ output: files }) => files)
-      .find(({ type }) => type === 'chunk');
-    if (script?.type !== 'chunk') throw new Error('Expected a JavaScript chunk.');
-    bundle = script.code;
-    browser = await chromium.launch({ executablePath });
+    ({ browser, bundle } = await launchChromiumFixture());
   }, 30_000);
 
   afterAll(async () => {
@@ -117,7 +75,10 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     await page.route(`${origin}/**`, async (route) => {
       const path = new URL(route.request().url()).pathname;
       if (route.request().isNavigationRequest()) {
-        await route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' });
+        await route.fulfill({
+          contentType: 'text/html',
+          body: '<title>Clinik OS</title><div id="root"></div>',
+        });
       } else if (path === api) {
         await route.fulfill({ json: { defaultTimezone: 'Asia/Kolkata' } });
       } else if (path === `${api}/branches`) {
@@ -490,7 +451,7 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     await expect(complete).toHaveAccessibleDescription(
       'Sign the SOAP note before completing the visit.',
     );
-    await expect(page).toHaveTitle(patient.mrn);
+    await expect(page).toHaveTitle('Clinik OS');
     await expect(page.getByText(/7:30 PM/)).toBeVisible();
     const subjective = page.getByLabel('Subjective');
     await subjective.fill('Synthetic draft first edit');
@@ -768,7 +729,7 @@ describe.skipIf(!executablePath && !isCI)('UI keyboard accessibility in Chromium
     await panel.getByLabel('Clinical access filter').selectOption('clinical.read.denied');
     await expect(panel.getByText('Synthetic Denied Actor')).toBeVisible();
     expect(actions).toEqual(['clinical.read', 'clinical.read.denied']);
-    await expect(page).toHaveTitle(patient.mrn);
+    await expect(page).toHaveTitle('Clinik OS');
     await expect(page.getByLabel('Allergy banner')).toHaveCount(0);
     expect(chartReads).toBe(0);
   });

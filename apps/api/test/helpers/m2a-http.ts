@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { CLOCK, type Clock } from '../../src/core/clock/clock';
 import { PasswordService, SessionService, TokenService } from '../../src/modules/identity/core';
+import { FILE_STORAGE, type FileStorage } from '../../src/modules/files/storage';
 import {
   organizationA,
   organizationB,
@@ -24,7 +25,11 @@ export interface Assignment {
   branchId: string | null;
 }
 
-export async function startM2aHttp(clock?: Clock, migrationsDirectory?: string) {
+export async function startM2aHttp(
+  clock?: Clock,
+  migrationsDirectory?: string,
+  storage?: FileStorage,
+) {
   const harness = await startDatabaseHarness(migrationsDirectory);
   let app: INestApplication | undefined;
   try {
@@ -33,6 +38,7 @@ export async function startM2aHttp(clock?: Clock, migrationsDirectory?: string) 
     const { configureHttpApp } = await import('../../src/http-app');
     const builder = Test.createTestingModule({ imports: [AppModule] });
     if (clock) builder.overrideProvider(CLOCK).useValue(clock);
+    if (storage) builder.overrideProvider(FILE_STORAGE).useValue(storage);
     const testing = await builder.compile();
     const application = testing.createNestApplication();
     app = application;

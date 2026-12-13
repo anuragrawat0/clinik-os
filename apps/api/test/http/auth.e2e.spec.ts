@@ -1542,6 +1542,7 @@ describe('provisioning and tenant access', () => {
         port: mailpit.getMappedPort(1025),
         connectionTimeout: 5_000,
       });
+      await vi.waitFor(() => smtp.verify(), { timeout: 15_000, interval: 250 });
       const owner = await accessUser({ orgId: organizationA, roles: [ownerRole] });
       const email = 'mailpit-invite@clinik.test';
       sendMail.mockImplementationOnce(async (message) => {

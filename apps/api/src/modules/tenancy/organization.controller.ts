@@ -187,6 +187,7 @@ export class OrganizationController {
     description: 'Filters existing audit history. Patient registry validation is planned for M3.',
   })
   @ApiQuery({ name: 'action', type: String, required: false })
+  @ApiQuery({ name: 'clinicalReads', enum: ['all'], required: false })
   @ApiQuery({ name: 'from', type: String, format: 'date-time', required: false })
   @ApiQuery({ name: 'to', type: String, format: 'date-time', required: false })
   @ApiOkResponse({ type: AuditLogPageDto })

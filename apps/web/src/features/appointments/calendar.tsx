@@ -2,6 +2,7 @@
 
 import { canonicalTimeZone } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Badge } from '@/components/ui/badge';
@@ -12,9 +13,10 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clockFormatter, groupSlots } from '@/features/doctors/availability-time';
+import { MyOpenVisits } from '@/features/emr/lab-workspace';
 import { useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission, hasTodayRole } from '@/features/m1/permissions';
-import { useClinic } from '@/features/m1/shell';
+import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
@@ -164,6 +166,16 @@ function TodayRow({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <VisitAction appointment={item} own={own} />
+        {!hasPermission(roles, 'clinical.read') &&
+          canManageBranch(roles, 'lab.order.read', item.branchId) &&
+          ['in_progress', 'completed'].includes(item.status) && (
+            <Link
+              className="text-primary underline"
+              href={`${clinicPath(membership.organizationSlug)}/appointments/${item.id}/lab-status`}
+            >
+              Lab status
+            </Link>
+          )}
         {actionNames
           .filter((action) => allowed[action])
           .map((action) => (
@@ -393,6 +405,7 @@ function Schedule({ today }: { today: boolean }) {
   return (
     <>
       <Heading title={today ? 'Today' : 'Calendar'} />
+      {today && hasPermission(roles, 'clinical.read') && <MyOpenVisits />}
       {branches.isPending && <LoadingSkeleton label="Loading branches" />}
       {branches.isError && <ReadError error={branches.error} />}
       {!!options.length && (

@@ -17,3 +17,5 @@ export {
 } from './time-zone.js';
 export * from './patient.js';
 export * from './diagnosis.js';
+export * from './loinc.js';
+export * from './lab-result.js';

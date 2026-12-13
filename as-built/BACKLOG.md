@@ -6,8 +6,9 @@
 - **F7 unsigned cancelled prescriptions.** Consider a forward migration to make unsigned cancellation terminal at the database boundary if a future writer bypasses the transition service. DATABASE_DESIGN §10 assigns transition checks to the service in this slice. [Review](audits/2026-12-12-m3a-review.md#3-findings)
 - **Abandon visit.** Revisit a dedicated workflow if early-departure handling needs one. For M3a, OD-4 uses a short signed SOAP note and visit completion. [D45](adr/D45-encounter-lifecycle.md)
 
-- M3b covers lab orders and results, observations, files and MinIO, the Synthea seed, and patient-summary write and release. These tasks are scheduled for the next M3 slice. [M3 roadmap](../docs/DEVELOPMENT_ROADMAP.md#m3--electronic-medical-records--synthea-seed-m--instruction-3)
-- Record the live WF-2 and WF-3 results from the CI `compose-smoke` job. `AGENTS.md` keeps local verification on the test suites and reserves Compose smoke for CI. [CI workflow](../.github/workflows/ci.yml)
+- **M6 clinical portal.** Apply D5 to released lab results, attachments and visit summaries when implementing portal routes. M3b establishes the staff release state. [D50](adr/D50-lab-workflow.md) · [D51](adr/D51-visit-summary.md)
+- **Abandoned upload cleanup and malware scanning.** M3b deletes files rejected at confirmation. Cleanup of abandoned pending uploads and malware scanning remain deferred. [D49](adr/D49-file-storage.md)
+  - Scope MinIO credentials to the storage bucket and clean up orphan objects created when a PUT link is reused after rejection. [D49](adr/D49-file-storage.md)
 
 - Future appointments of a deactivated patient stay booked; decide whether deactivation cancels them.
 

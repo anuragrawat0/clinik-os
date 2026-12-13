@@ -506,11 +506,12 @@ describe('M2a patient workflows', () => {
     expect(sessionStorage.setItem).not.toHaveBeenCalled();
   });
 
-  it('uses the MRN as the patient profile document title and restores it on exit', () => {
+  it('keeps patient identifiers out of the profile document title', () => {
     vi.stubGlobal('document', { title: 'Clinik OS' });
     render(<PatientProfile patientId={patient.id} />);
     const cleanup = ui.effects.map((effect) => effect());
-    expect(document.title).toContain(patient.mrn);
+    expect(document.title).toBe('Clinik OS');
+    expect(document.title).not.toContain(patient.mrn);
     expect(document.title).not.toMatch(/Synthetic|Orchid/);
     for (const dispose of cleanup) dispose?.();
     expect(document.title).toBe('Clinik OS');

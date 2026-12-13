@@ -128,15 +128,18 @@ export class PermissionGuard implements CanActivate {
     );
     if (!permission) return true;
     const req = context.switchToHttp().getRequest<ClinicalReadRequest>();
-    if (permission === 'clinical.read') {
-      return this.clinicalReads.authorize(
-        req,
-        this.reflector.get<ClinicalReadResource>(CLINICAL_READ_RESOURCE, context.getHandler()),
-      );
-    }
     const permissions = typeof permission === 'string' ? [permission] : permission;
-    if (req.tenant?.roles.some(({ role }) => permissions.some((p) => rolePermissions[role][p])))
-      return true;
+    const declaredGrant =
+      req.tenant?.roles.some(({ role }) => permissions.some((p) => rolePermissions[role][p])) ??
+      false;
+    const clinicalResource = this.reflector.get<ClinicalReadResource>(
+      CLINICAL_READ_RESOURCE,
+      context.getHandler(),
+    );
+    if (permission === 'clinical.read' || clinicalResource) {
+      return this.clinicalReads.authorize(req, clinicalResource, declaredGrant);
+    }
+    if (declaredGrant) return true;
     if (req.tenantWork) await req.tenantWork.finish(async () => forbidden());
     return forbidden();
   }

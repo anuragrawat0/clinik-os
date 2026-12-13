@@ -27,6 +27,7 @@ export interface DomainEvents {
   };
   'appointment.rescheduled': AppointmentEvent & { previousVersion: number };
   'appointment.completed': AppointmentEvent;
+  'lab.results_released': { orgId: string; patientId: string; observationId: string };
   'appointment.cancelled': AppointmentEvent & {
     seriesCancellation?: { id: string; appointmentIds?: string[] };
   };
@@ -53,6 +54,7 @@ export class DomainEventBus {
     'appointment.booked': new Set(),
     'appointment.rescheduled': new Set(),
     'appointment.completed': new Set(),
+    'lab.results_released': new Set(),
     'appointment.cancelled': new Set(),
   };
 

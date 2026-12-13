@@ -2,7 +2,14 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { logger } from '../logging/logger';
-import { errorClass, errorCode, errorConstraint } from '../logging/startup-failure';
+import {
+  errorClass,
+  errorCode,
+  errorConstraint,
+  StorageFailure,
+  storageFailureDetails,
+} from '../logging/startup-failure';
+import { InvalidFieldsException } from './http-validation';
 
 export function setApiCachePolicy(path: string, response: Response): void {
   if (/^\/api\/v1(?:\/|$)/i.test(path) && !/^\/api\/v1\/health\/?$/i.test(path))
@@ -16,6 +23,8 @@ const pgPoolTimeoutMessages = new Set([
 ]);
 
 const registryPath = /^\/api\/v1\/orgs\/[^/]+\/(patients|insurance-policies)(?:\/|$)/i;
+const clinicalPath = /^\/api\/v1\/orgs\/[^/]+\/(encounters|files|my-open-visits)(?:\/|$)/i;
+const labStatusPath = /^\/api\/v1\/orgs\/[^/]+\/appointments\/[^/]+\/lab-status\/?$/i;
 const safeRegistryPath =
   /^\/api\/v1\/orgs\/[\da-f-]{36}\/(?:patients(?:\/search|\/[\da-f-]{36}(?:\/(?:possible-duplicates|verify|mark-duplicate|deactivate|insurance-policies))?)?|insurance-policies\/[\da-f-]{36})\/?$/i;
 
@@ -30,6 +39,7 @@ interface ProblemDetails {
   matches?: unknown[];
   truncated?: boolean;
   conflicts?: unknown[];
+  fieldErrors?: Readonly<Record<string, string>>;
 }
 
 @Catch()
@@ -41,6 +51,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const requestPath = (request.originalUrl ?? request.path).split(/[?#]/)[0];
     const invitationPath = /^\/api\/v1\/auth\/invitations(?:\/|$)/i.test(requestPath);
     const registry = registryPath.exec(requestPath)?.[1];
+    const clinical = clinicalPath.exec(requestPath)?.[1];
     const cause = exception instanceof HttpException ? (exception.cause ?? exception) : exception;
     const error = cause instanceof DrizzleQueryError ? (cause.cause ?? cause) : cause;
     const poolTimedOut = error instanceof Error && pgPoolTimeoutMessages.has(error.message);
@@ -77,11 +88,18 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       // Invitation URLs carry a credential, including when a path parameter fails to decode.
       instance: invitationPath
         ? '/api/v1/auth/invitations'
-        : registry && !safeRegistryPath.test(requestPath)
-          ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
-          : requestPath,
+        : labStatusPath.test(requestPath)
+          ? '/api/v1/orgs/:orgId/appointments/:id/lab-status'
+          : clinical
+            ? `/api/v1/orgs/:orgId/${clinical.toLowerCase()}`
+            : registry && !safeRegistryPath.test(requestPath)
+              ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
+              : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
+      ...(exception instanceof InvalidFieldsException && Object.keys(exception.fieldErrors).length
+        ? { fieldErrors: exception.fieldErrors }
+        : {}),
       ...(status === 409 &&
       code === 'SERIES_CONFLICT' &&
       body &&
@@ -103,7 +121,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
         : {}),
     };
 
-    if (status >= 500) {
+    if (error instanceof StorageFailure) {
+      logger.error(storageFailureDetails(error), 'File storage request failed');
+    } else if (status >= 500) {
       logger.error(
         {
           requestId: request.id,

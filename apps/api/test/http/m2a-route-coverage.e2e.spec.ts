@@ -4,7 +4,13 @@ import type { OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { HIDE_FROM_PLATFORM_ADMIN } from '../../src/core/access/access';
-import { m2aRouteRows, m2bRouteRows, m2cRouteRows, m3aRouteRows } from '../fixtures/rbac-matrix';
+import {
+  m2aRouteRows,
+  m2bRouteRows,
+  m2cRouteRows,
+  m3aRouteRows,
+  m3bRouteRows,
+} from '../fixtures/rbac-matrix';
 import {
   collectControllerRoutes,
   collectMountedRoutes,
@@ -120,6 +126,7 @@ it('exposes exactly the appointment routes with oracle permissions in Express an
   const expected = [
     ...m2cRouteRows,
     ...m3aRouteRows.filter(({ row }) => row.includes(' /appointments/')),
+    ...m3bRouteRows.filter(({ row }) => row.includes(' /appointments/')),
   ]
     .map(({ row, permission }) => {
       const [method, path] = row.split(' ');
