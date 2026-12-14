@@ -62,6 +62,7 @@ jobs:
 
     env:
       COMPOSE_PROJECT_NAME: clinik-smoke
+      DAILY_DOMAIN: video-smoke.daily.co
 
     steps:
       - uses: actions/checkout@v4
@@ -166,6 +167,9 @@ jobs:
         env:
           WF3_SYNTHEA_DIRECTORY: database/seed/synthea
         run: pnpm exec playwright test apps/web/test/wf3-compose-smoke.spec.ts --workers=1
+
+      - name: Run WF-4 telehealth smoke test
+        run: pnpm exec playwright test apps/web/test/wf4-compose-smoke.spec.ts --workers=1
 
       - name: Scan captured smoke logs for synthetic PHI
         id: phi-scan

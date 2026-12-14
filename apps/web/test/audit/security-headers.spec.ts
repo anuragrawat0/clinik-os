@@ -13,7 +13,33 @@ const pages = [
   '/app',
   '/admin/organizations',
   '/o/any/settings/members',
+  '/portal',
 ];
+
+test('video room and join documents alone allow media and the configured Daily iframe', async ({
+  request,
+}) => {
+  const domain = process.env.DAILY_DOMAIN;
+  const origin = domain ? `https://${domain}` : null;
+  const media = origin ? `self "${origin}"` : 'self';
+  for (const path of ['/o/any/appointments/fixture/room', '/portal/fixture/visits/fixture/join']) {
+    const response = await request.get(web + path);
+    expect(response.ok()).toBe(true);
+    expect(response.headers()['content-security-policy']).toContain(
+      `frame-src ${origin ?? "'none'"}`,
+    );
+    expect(response.headers()['permissions-policy']).toBe(
+      `camera=(${media}), microphone=(${media}), geolocation=()`,
+    );
+  }
+  for (const path of pages) {
+    const response = await request.get(web + path);
+    expect(response.headers()['content-security-policy']).not.toContain('frame-src');
+    expect(response.headers()['permissions-policy']).toBe(
+      'camera=(), microphone=(), geolocation=()',
+    );
+  }
+});
 
 for (const path of pages) {
   test(`${path} sends anti-framing, nosniff and no framework banner`, async ({ request }) => {

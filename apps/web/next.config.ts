@@ -4,6 +4,11 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 const apiOrigin = process.env.API_INTERNAL_ORIGIN ?? 'http://127.0.0.1:3001';
 
 export default function nextConfig(phase: string): NextConfig {
+  const dailyDomain = process.env.DAILY_DOMAIN?.trim().toLowerCase();
+  if (dailyDomain && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.daily\.co$/.test(dailyDomain))
+    throw new Error('DAILY_DOMAIN is invalid');
+  const dailyOrigin = dailyDomain ? `https://${dailyDomain}` : null;
+  const media = dailyOrigin ? `self "${dailyOrigin}"` : 'self';
   const scriptSrc =
     "script-src 'self' 'unsafe-inline'" +
     (phase === PHASE_DEVELOPMENT_SERVER ? " 'unsafe-eval'" : '');
@@ -35,6 +40,22 @@ export default function nextConfig(phase: string): NextConfig {
             { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
           ],
         },
+        ...[
+          '/o/:orgSlug/appointments/:appointmentId/room',
+          '/portal/:clinicId/visits/:sessionId/join',
+        ].map((source) => ({
+          source,
+          headers: [
+            {
+              key: 'Content-Security-Policy',
+              value: `${contentSecurityPolicy}; frame-src ${dailyOrigin ?? "'none'"}`,
+            },
+            {
+              key: 'Permissions-Policy',
+              value: `camera=(${media}), microphone=(${media}), geolocation=()`,
+            },
+          ],
+        })),
         ...['/reset-password', '/invite/:path*', '/verify-email'].map((source) => ({
           source,
           headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],

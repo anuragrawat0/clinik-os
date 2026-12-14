@@ -1397,6 +1397,9 @@ interface RouteFixture {
   resultId: string;
   fileId: string;
   bookingTime: number;
+  videoId: string;
+  videoAppointmentId: string;
+  portalInvitationId: string;
 }
 
 type ResourceKey = Exclude<keyof RouteFixture, 'orgId' | 'memberRole'>;
@@ -1437,6 +1440,48 @@ const bookingBody = ({ branchId, doctorId, registryPatientId }: RouteFixture) =>
   visitMode: 'in_person',
 });
 const routeCases: Record<string, RouteCase> = {
+  [`POST ${orgPrefix}/portal-invitations`]: {
+    permission: 'patient.verify',
+    status: 201,
+    resourceKeys: ['clinicalPatientId'],
+    body: ({ clinicalPatientId }) => ({ patientId: clinicalPatientId }),
+  },
+  [`DELETE ${orgPrefix}/portal-invitations/:id`]: {
+    permission: 'patient.verify',
+    status: 204,
+    resourceKeys: ['portalInvitationId'],
+  },
+  [`GET ${appointmentPath}/:id/video-session`]: {
+    permission: 'telehealth.participate',
+    status: 403,
+    resourceKeys: ['videoAppointmentId'],
+  },
+  [`POST ${orgPrefix}/video-sessions/:id/token`]: {
+    permission: 'telehealth.participate',
+    status: 403,
+    resourceKeys: ['videoId'],
+  },
+  [`POST ${orgPrefix}/video-sessions/:id/end`]: {
+    permission: 'telehealth.consult',
+    status: 403,
+    resourceKeys: ['videoId'],
+  },
+  [`GET ${orgPrefix}/video-sessions/:id/chart`]: {
+    permission: 'telehealth.consult',
+    status: 403,
+    resourceKeys: ['videoId'],
+  },
+  [`GET ${orgPrefix}/video-sessions/:id/messages`]: {
+    permission: 'telehealth.participate',
+    status: 403,
+    resourceKeys: ['videoId'],
+  },
+  [`POST ${orgPrefix}/video-sessions/:id/messages`]: {
+    permission: 'telehealth.participate',
+    status: 403,
+    resourceKeys: ['videoId'],
+    body: () => ({ body: 'Synthetic portal chat' }),
+  },
   [`GET ${appointmentPath}`]: {
     permission: 'appointment.read',
     status: 200,
@@ -2033,6 +2078,9 @@ async function makeRouteFixture(
     appointmentIds[action] = id;
   }
   const clinicalPatientId = randomUUID();
+  const videoId = randomUUID();
+  const videoAppointmentId = randomUUID();
+  const portalInvitationId = randomUUID();
   const encounterId = randomUUID();
   const clinicalAppointments = { GET: randomUUID(), POST: randomUUID() };
   const prescriptionId = randomUUID();
@@ -2046,6 +2094,31 @@ async function makeRouteFixture(
     `INSERT INTO patients (id, organization_id, mrn, first_name, last_name, date_of_birth, verification_status, verified_at)
      VALUES ($1, $2, 'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0'), 'Synthetic', 'Clinical', '1988-01-01', 'verified', now())`,
     [clinicalPatientId, orgId],
+  );
+  await harness.adminPool.query('UPDATE patients SET email = $2 WHERE id = $1', [
+    clinicalPatientId,
+    `d25-${clinicalPatientId}@example.test`,
+  ]);
+  await harness.adminPool.query(
+    `INSERT INTO invitations (id, organization_id, email, role, patient_id, token_hash, invited_by, expires_at)
+     VALUES ($1,$2,$3,'patient',$4,gen_random_uuid()::text::bytea,$5,now()+interval '7 days')`,
+    [
+      portalInvitationId,
+      orgId,
+      `d25-pending-${portalInvitationId}@example.test`,
+      clinicalPatientId,
+      candidate.id,
+    ],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO appointments (id, organization_id, branch_id, doctor_id, patient_id, status, visit_mode, starts_at, ends_at, booking_channel, booked_by)
+     VALUES ($1,$2,$3,$4,$5,'scheduled','video','2025-01-02T09:30Z','2025-01-02T10:00Z','staff',$6)`,
+    [videoAppointmentId, orgId, branchId, doctorId, clinicalPatientId, candidate.id],
+  );
+  await harness.adminPool.query(
+    `INSERT INTO video_sessions (id, organization_id, appointment_id, provider_room_name, opens_at, closes_at)
+     VALUES ($1,$2,$3,$4,'2025-01-02T09:20Z','2025-01-02T10:30Z')`,
+    [videoId, orgId, videoAppointmentId, videoId.replaceAll('-', '')],
   );
   await harness.adminPool.query(
     `INSERT INTO appointments (id, organization_id, branch_id, doctor_id, patient_id, status, visit_mode, starts_at, ends_at, booking_channel, booked_by)
@@ -2146,6 +2219,9 @@ async function makeRouteFixture(
     resultId,
     fileId,
     bookingTime,
+    videoId,
+    videoAppointmentId,
+    portalInvitationId,
   };
 }
 
@@ -2169,20 +2245,26 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
       ':id',
       pattern.startsWith(seriesPath)
         ? fixture.appointmentSeriesId
-        : pattern.endsWith('/appointments/:id/encounter') ||
-            pattern.endsWith('/appointments/:id/lab-status')
-          ? fixture.clinicalAppointments[verb === 'GET' ? 'GET' : 'POST']
-          : pattern.startsWith(`${orgPrefix}/files/`)
-            ? fixture.fileId
-            : pattern.includes('/encounters/')
-              ? fixture.encounterId
-              : pattern.includes('/patients/:id/')
-                ? fixture.clinicalPatientId
-                : pattern.startsWith(`${appointmentPath}/`)
-                  ? fixture.appointments[
-                      pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
-                    ]
-                  : ':id',
+        : pattern.endsWith('/appointments/:id/video-session')
+          ? fixture.videoAppointmentId
+          : pattern.includes('/video-sessions/')
+            ? fixture.videoId
+            : pattern.includes('/portal-invitations/')
+              ? fixture.portalInvitationId
+              : pattern.endsWith('/appointments/:id/encounter') ||
+                  pattern.endsWith('/appointments/:id/lab-status')
+                ? fixture.clinicalAppointments[verb === 'GET' ? 'GET' : 'POST']
+                : pattern.startsWith(`${orgPrefix}/files/`)
+                  ? fixture.fileId
+                  : pattern.includes('/encounters/')
+                    ? fixture.encounterId
+                    : pattern.includes('/patients/:id/')
+                      ? fixture.clinicalPatientId
+                      : pattern.startsWith(`${appointmentPath}/`)
+                        ? fixture.appointments[
+                            pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
+                          ]
+                        : ':id',
     )
     .replace(
       ':patientId',
@@ -2405,7 +2487,8 @@ describe('D25 M1 authorization acceptance', () => {
     for (const { key, scenario } of tenantRoutes) {
       const cookie =
         key === `POST ${appointmentPath}/:id/complete` ||
-        scenario.permission.startsWith('clinical.')
+        scenario.permission.startsWith('clinical.') ||
+        scenario.permission.startsWith('telehealth.')
           ? completingDoctor.cookie
           : owner.cookie;
       const crossOrg = await exerciseRoute(key, cookie, foreign);

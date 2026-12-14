@@ -1,3 +1,4 @@
+import { patientInvitationInput, PatientInvitationDto } from './invitation.dto';
 import {
   Body,
   Controller,
@@ -237,6 +238,55 @@ export class OrganizationController {
     @Req() req: Request,
   ): Promise<void> {
     return this.invitations.revoke(tenant, resourceId(id), requestMetaFrom(req, this.ipResolver));
+  }
+
+  @Post('portal-invitations')
+  @Require('patient.verify')
+  @ApiBody({ type: PatientInvitationDto })
+  @ApiCreatedResponse({ type: InvitationDeliveryDto })
+  @ApiResponse({ status: 409, description: 'PATIENT_ALREADY_LINKED or INVITATION_PENDING' })
+  @ApiResponse({
+    status: 422,
+    description: 'PATIENT_PORTAL_INVITE_UNVERIFIED or PATIENT_EMAIL_REQUIRED',
+  })
+  async invitePatient(
+    @CurrentTenant() tenant: TenantOperation,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ): Promise<InvitationDeliveryDto> {
+    const { patientId } = parseInput(patientInvitationInput, body);
+    const invitation = await this.invitations.issuePatient(
+      tenant,
+      patientId,
+      requestMetaFrom(req, this.ipResolver),
+    );
+    const response: InvitationDeliveryDto = {
+      id: invitation.id,
+      expiresAt: invitation.expiresAt,
+      emailDelivery: 'failed',
+    };
+    tenant.afterCommit(async () => {
+      response.emailDelivery = (await this.invitations.deliver(invitation)).emailDelivery;
+    });
+    return response;
+  }
+
+  @Delete('portal-invitations/:id')
+  @Require('patient.verify')
+  @HttpCode(204)
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiNoContentResponse()
+  revokePatientInvitation(
+    @CurrentTenant() tenant: TenantOperation,
+    @Param('id') id: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    return this.invitations.revoke(
+      tenant,
+      resourceId(id),
+      requestMetaFrom(req, this.ipResolver),
+      true,
+    );
   }
 
   @Put('members/:userId/roles')

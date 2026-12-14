@@ -693,3 +693,213 @@ The web file matches its original bytes outside these four test blocks. The API 
 | F02 missing bucket    | `4ad6546bdc3db66a35deb7eb62b2a4a978df7daf1078c30b9574a7ef6de1772b` | `574860a229857c487a6c1104f78711b9b74abd008c90dd0c458bd0ca020c90a0` | `AssertionError: expected 200 to be 503`                                                                           |
 | F03 fetch diagnostics | `4ad6546bdc3db66a35deb7eb62b2a4a978df7daf1078c30b9574a7ef6de1772b` | `d50b5c76b0c58e2bb602652098a70e502df89ca8dd978da46ceb4e61303cdb5c` | `AssertionError: expected "warn" to be called once with arguments` with received `{ method: 'PUT', status: 502 }`. |
 | F08 inspect deadline  | `6e45e88e96876338e9737c5c6688cc7282a4b2a63ea1d9e77d2391fffbbbae32` | `c492564bbe1acea2de6af335e7768ba1ba01fbfb84417c8c0820ecc584de7070` | `Error: Timeout of 2000ms exceeded`                                                                                |
+
+## M4 · Slice 4 · Telehealth
+
+| Area                                                    | Status                 | Evidence                                                                                                                                                                                                  |
+| ------------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Video sessions, Daily tokens and doctor visit lifecycle | Verified               | Nine M4 HTTP tests and four Daily contract tests passed. [M4 HTTP](../apps/api/test/http/m4-telehealth.e2e.spec.ts) · [Daily contract](../apps/api/test/unit/daily.spec.ts)                               |
+| Migration 0011                                          | Verified               | Applied 0011 to populated 0010, rolled it back, reapplied it, and checked the retained appointment, RLS, composite FK and runtime grants. [Migration test](../apps/api/test/db/m4-telehealth.int.spec.ts) |
+| Portal invitations, patient linkage, chat and D46       | Verified               | The M4 HTTP suite covered invitation lifecycle, current link checks, chat participants and audit rows. [M4 HTTP](../apps/api/test/http/m4-telehealth.e2e.spec.ts)                                         |
+| Doctor consultation and patient join                    | Verified               | Four local Chromium and header cases passed. [Chromium coverage](../apps/web/test/unit/m4-web.spec.tsx) · [Headers](../apps/web/test/unit/telehealth-headers.spec.ts)                                     |
+| Live WF-1–WF-4                                          | Verified               | All four workflows passed on a fresh `clinik-smoke` stack with fake Daily after the owner confirmed `clinik-os` was stopped. [WF-4](../apps/web/test/wf4-compose-smoke.spec.ts)                           |
+| Local Mailpit patient invitation                        | Verified               | WF-4 delivered the invitation, accepted it in Chromium, and signed the linked patient in from a fresh browser context. [WF-4](../apps/web/test/wf4-compose-smoke.spec.ts)                                 |
+| Real Daily sandbox browser check                        | Implemented-unverified | [Local workflow](LOCAL_DEV_NOTES.md#daily-and-patient-invitations)                                                                                                                                        |
+
+### M4 local checks
+
+- `pnpm build` passed. The build regenerated the OpenAPI snapshot and client byte-for-byte.
+- The built web app returned the expected headers for the room, join, portal, login and Today documents on an isolated loopback port. Playwright discovered the WF-4 and live header tests.
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check` and `git diff --check` passed locally. Repository-wide formatting reports the pre-existing ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`.
+- The first `pnpm test` run reported 770 passed, 3 failed and 1 skipped across 72 API files. The web command did not run after the API failed. The failed cases identified an incomplete migration fixture, a stale appointment route inventory and a legacy encounter fixture that needed to retain its checked-in state.
+- The second `pnpm test` run passed all 775 API tests across 72 files and all 166 web tests across 18 files. After tightening chat authorization order for malformed cross-patient requests, the focused M4 HTTP suite passed all nine cases again.
+- The PHI scan found zero matching lines in 4,654 lines from the first full run, 4,587 lines from the second, and 124 lines from the final focused M4 capture.
+- The compiled API refused to start in production without `DAILY_API_KEY`. Its startup log identified the field name.
+- `pnpm audit --prod` requires registry access. It was deferred under the local-only permission limit.
+
+### Live smoke verification · 2026-12-14
+
+The local run used the current checkout's build artifacts, cached runtime images and packages already installed in the workspace. A separate subnet avoided the stopped owner's network. Migration 0011 applied to the fresh database, pg-boss started, and API health passed through the web proxy.
+
+The first startup exposed missing S3 SDK files in the cached API base. Packaging the installed SDK files restored startup. WF-4 then reached invitation acceptance and stopped on an exact logout URL assertion. The corrected fixture uses a fresh browser context to verify that the linked patient can sign in.
+
+```text
+WF-1 passed.
+Video headers: 1 passed (4.7s)
+WF-2: 1 passed (32.8s)
+WF-3: 1 passed (33.5s), six Synthea bundles, zero inserts on rerun
+WF-4 booking, portal invite, login and waiting passed
+WF-4 participant tokens, colleague denial, chart and bidirectional chat passed
+WF-4 prescription and SOAP signed, call ended, visit completed and expired token refused
+WF-4: 1 passed (29.4s)
+Log 1: 652 lines, 0 matching lines
+```
+
+Cleanup left zero `clinik-smoke` containers, volumes, networks or image tags. The owner stack remained stopped.
+
+### M4 spot reverts
+
+Each mutation ran in Vitest's transform hook with a disposable PostgreSQL database. SHA-256 of the source file was identical before and after each run. The mutated module hash identifies the code executed for the negative control.
+
+| Guard                                       | Source SHA-256 before and after                                    | Mutated SHA-256                                                    | Failing assertion                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Token participant                           | `ae627694ce559f3a34eb91bb42f808cde7f3baaccb41336254bc67f6da13c0bb` | `ffc5e6e57ff440c1a5b43c83789056bc207b65c516a67d8e46022eee294a18b2` | Expected 403, received 200 for another doctor.                                                          |
+| Token time window                           | `ae627694ce559f3a34eb91bb42f808cde7f3baaccb41336254bc67f6da13c0bb` | `d4c3c2aa0a52ef609b7600b11dc107460c892575b14a6947735c9f734a036ac0` | Expected 409, received 200 just before the window opened.                                               |
+| Daily room privacy and expiry               | `ae627694ce559f3a34eb91bb42f808cde7f3baaccb41336254bc67f6da13c0bb` | `113b74503988a5f7b876c9a809d2d1a40149e37804d268bf4432739b6b09b34b` | Expected private and `exp=1935741240`, received public and `exp=1935741300`.                            |
+| Daily call outside the database transaction | `634a3e3122a646f935a51315ff10828cd090a2f2a8fbe190fe3873e24963cdad` | `47a8877070f3578949d852bb9835b3c99e95185a96d1c6d49c4983adf9dd26f5` | PostgreSQL reported an open transaction in the provider probe. The request returned 500 instead of 200. |
+| Chat participant                            | `ae627694ce559f3a34eb91bb42f808cde7f3baaccb41336254bc67f6da13c0bb` | `ffc5e6e57ff440c1a5b43c83789056bc207b65c516a67d8e46022eee294a18b2` | Expected 403, received 200 on a chat read by another doctor.                                            |
+| Portal patient link                         | `ae627694ce559f3a34eb91bb42f808cde7f3baaccb41336254bc67f6da13c0bb` | `4c546f2e6e23572e75245f6c4186c53dd2db877c7aa1ad0623de8e4fdfb2b988` | Expected one linked video visit, received visits for two patients.                                      |
+
+### Existing test changes
+
+| Test                                                                                                                                                    | Before M4                                                                                    | Current                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [M3 encounter fixture](../apps/api/test/http/m3a-emr.e2e.spec.ts#L68)                                                                                   | Started a checked-in video appointment from a fixed historical date without a video session. | Keeps legacy check-in and derives the video session from the appointment timestamps so the visit starts in its window. |
+| [Appointment route inventory](../apps/api/test/http/m2a-route-coverage.e2e.spec.ts#L122)                                                                | Enumerated the M2 and M3 appointment routes.                                                 | Includes the consultation-session lookup and its telehealth participant permission.                                    |
+| [D25 route inventory](../apps/api/test/http/access-review.e2e.spec.ts#L649)                                                                             | Enumerated M1–M3 staff routes.                                                               | Includes staff consultation and portal invitation routes.                                                              |
+| [D25 staff sweep](../apps/api/test/http/tenancy-slice2-review.e2e.spec.ts#L1442)                                                                        | Covered existing staff and platform routes.                                                  | Includes M4 permission, same-clinic nonparticipant and foreign-resource cases.                                         |
+| [Independent RBAC table](../apps/api/test/fixtures/rbac-matrix.ts#L732) and [role snapshot](../apps/api/test/unit/__snapshots__/rbac.spec.ts.snap#L116) | Had no implemented portal video grant.                                                       | Adds the D57 Own grant for the patient role.                                                                           |
+| [Live browser security headers](../apps/web/test/audit/security-headers.spec.ts#L21)                                                                    | Checked the common headers and anti-framing defaults.                                        | Also checks camera, microphone and Daily frame policy on room and join pages.                                          |
+| [Migration fixtures](../apps/api/test/db/harness.ts#L58) and [Chromium fixture loader](../apps/web/test/unit/chromium-fixture.ts#L15)                   | Used schema versions through 0010 and a fixed browser fixture entry.                         | Adds the 0011 migration fixture and allows a separate M4 Chromium entry.                                               |
+
+### M4 worktree
+
+`git status --short --untracked-files=all` on `m4-telehealth` at `86ebad723d57bea298366733515c65e07298f4d3`.
+
+```text
+ M .env.host.example
+ M .github/workflows/ci.yml
+ M apps/api/openapi/openapi.json
+ M apps/api/src/app.module.ts
+ M apps/api/src/core/access/access.module.ts
+ M apps/api/src/core/access/clinical-read-access.ts
+ M apps/api/src/core/config/config.ts
+ M apps/api/src/core/db/schema/m1a.ts
+ M apps/api/src/core/errors/problem-details.filter.ts
+ M apps/api/src/core/events/index.ts
+ M apps/api/src/core/logging/startup-failure.ts
+ M apps/api/src/core/openapi/generate.ts
+ M apps/api/src/main.ts
+ M apps/api/src/modules/emr/emr.controller.ts
+ M apps/api/src/modules/emr/index.ts
+ M apps/api/src/modules/identity/auth-profile.service.ts
+ M apps/api/src/modules/identity/auth.dto.ts
+ M apps/api/src/modules/scheduling/appointment.service.ts
+ M apps/api/src/modules/tenancy/invitation.dto.ts
+ M apps/api/src/modules/tenancy/invitation.service.ts
+ M apps/api/src/modules/tenancy/organization.controller.ts
+ M apps/api/test/db/harness.ts
+ M apps/api/test/fixtures/rbac-matrix.ts
+ M apps/api/test/http/access-review.e2e.spec.ts
+ M apps/api/test/http/m2a-route-coverage.e2e.spec.ts
+ M apps/api/test/http/m3a-emr.e2e.spec.ts
+ M apps/api/test/http/tenancy-slice2-review.e2e.spec.ts
+ M apps/api/test/unit/__snapshots__/rbac.spec.ts.snap
+ M apps/web/next.config.ts
+ M apps/web/src/components/auth/account.tsx
+ M apps/web/src/features/appointments/appointment-data.ts
+ M apps/web/src/features/appointments/visit-action.tsx
+ M apps/web/src/features/emr/encounter-workspace.tsx
+ M apps/web/src/features/m1/shell.tsx
+ M apps/web/src/features/patients/profile.tsx
+ M apps/web/src/lib/api-client/client.ts
+ M apps/web/src/lib/api-client/problems.ts
+ M apps/web/src/lib/api-client/schema.d.ts
+ M apps/web/test/audit/security-headers.spec.ts
+ M apps/web/test/unit/chromium-fixture.ts
+ M as-built/AS_BUILT.md
+ M as-built/BACKLOG.md
+ M as-built/LOCAL_DEV_NOTES.md
+ M as-built/STATUS.md
+ M as-built/adr/README.md
+ M docker-compose.yml
+ M docker/Dockerfile
+ M packages/shared/src/rbac.ts
+ M scripts/phi-log-scan.mjs
+?? apps/api/migrations/0011_m4_telehealth.down.sql
+?? apps/api/migrations/0011_m4_telehealth.up.sql
+?? apps/api/src/core/db/schema/m4.ts
+?? apps/api/src/modules/telehealth/daily.ts
+?? apps/api/src/modules/telehealth/index.ts
+?? apps/api/src/modules/telehealth/telehealth.controller.ts
+?? apps/api/src/modules/telehealth/telehealth.dto.ts
+?? apps/api/src/modules/telehealth/telehealth.service.ts
+?? apps/api/src/modules/telehealth/video-window.ts
+?? apps/api/test/db/m4-telehealth.int.spec.ts
+?? apps/api/test/http/m4-telehealth.e2e.spec.ts
+?? apps/api/test/unit/daily.spec.ts
+?? apps/web/src/app/(workspace)/o/[orgSlug]/appointments/[appointmentId]/room/page.tsx
+?? apps/web/src/app/portal/[clinicId]/visits/[sessionId]/join/page.tsx
+?? apps/web/src/app/portal/page.tsx
+?? apps/web/src/features/patients/portal-invitation.tsx
+?? apps/web/src/features/telehealth/call.tsx
+?? apps/web/src/features/telehealth/doctor-room.tsx
+?? apps/web/src/features/telehealth/portal.tsx
+?? apps/web/src/features/telehealth/video-data.ts
+?? apps/web/test/unit/m4-browser-fixture.tsx
+?? apps/web/test/unit/m4-web.spec.tsx
+?? apps/web/test/unit/telehealth-headers.spec.ts
+?? apps/web/test/wf4-compose-smoke.spec.ts
+?? as-built/adr/D54-video-visit-lifecycle.md
+?? as-built/adr/D55-daily-rooms-and-tokens.md
+?? as-built/adr/D56-daily-provider.md
+?? as-built/adr/D57-patient-video-portal.md
+?? as-built/adr/D58-video-security-headers.md
+```
+
+## M4 · Slice 4 · Review fixes
+
+| Area                           | Status   | Evidence                                                                                                                                                                                                                                   |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Room closure and retry         | Verified | HTTP tests cover End, cancellation, no-show, completion and conversion to in-person. The provider failure cases return 503 after commit and a retry expires the room. The End provider probe observed zero open `clinik-api` transactions. |
+| Post-provider eligibility      | Verified | The End and conversion probes pause the provider operation, close the room, resume the stale request and check that the API refuses the token and expires the room again.                                                                  |
+| Patient access and invitations | Verified | Tests cover invitation email changes after issue, a linked patient losing verification and independent staff and patient grants. The invitation-specific error preserves the visit-start message.                                          |
+| Full chart and chat audit      | Verified | The browser fixture opens the full D59 chart and retries End after a provider failure. D46 chart reads remain audited. HTTP checks verify the two nonempty chat pages, empty polling and the refused-token audit fields.                   |
+| Daily recording setting        | Verified | The local request contract checks `enable_recording: false`. Hosted Daily behavior and participant renaming require the browser check in [BACKLOG](BACKLOG.md).                                                                            |
+
+### Authorized Opus probe changes
+
+| Probe and current file line                                                    | Previous assertion                                                                                         | Current assertion                                                                                                                                                                            |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [R4-E1](../apps/api/test/http/m4-review.e2e.spec.ts#L359), originally line 359 | End and cancellation made no Daily update. An earlier patient credential worked until the scheduled close. | Each operation sends one expiry update with `exp` equal to the current time. End refuses the previous credential. The setup stays byte-identical.                                            |
+| [R4-E2](../apps/api/test/http/m4-review.e2e.spec.ts#L409), originally line 402 | The stale token request restored the old room expiry and the earlier credential worked after conversion.   | The stale request returns 404 and the final expiry matches the conversion expiry. The earlier credential is refused. The setup stays byte-identical.                                         |
+| [R4-C1](../apps/api/test/http/m4-review.e2e.spec.ts#L551), originally line 537 | `expect(rows.length).toBeGreaterThanOrEqual(3)` counted an empty poll.                                     | `expect(rows).toHaveLength(2)` checks one row per nonempty page. The empty poll's response request ID is absent from the audit rows. The setup and remaining assertions stay byte-identical. |
+
+The other review specs and the review report retain their original bytes. `docs/`, `AGENTS.md`, `core/auth/` and `modules/identity/core/` have no worktree diff.
+
+### Review spot-reverts
+
+Each test ran with a single in-memory Vitest transform. SHA-256 matched before and after each run, so the worktree source retained its exact bytes. Each isolated mutant exited 1 at the corresponding acceptance assertion.
+
+| Change removed              | Source SHA-256 before and after                                    | Mutated source SHA-256                                             | Failing output                                                  |
+| --------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------- |
+| End after-commit expiry     | `741600430b620df67715c3fb1b572f14e722280914f2db6525a3940e560996b4` | `9fec6d3517cb3c76dc170a76c30eeb389f7b9828a1e9a8c024f7207aad5d08bb` | Expected 503 Service Unavailable, got 204 No Content.           |
+| Post-provider token recheck | `741600430b620df67715c3fb1b572f14e722280914f2db6525a3940e560996b4` | `56a39c1d8df130a2075dbdd0633dea1f2f20fb7428a9b0b035935da472601f86` | Expected 409 Conflict, got 200 OK.                              |
+| Invitation email match      | `62119f685dc72d0c663132216398e64844f4e764133839c85a769cabf8fefde8` | `1c1f79dc37aa7a7c91c3439e4820aed0a9e96fac00302b26060265737791be69` | Expected 404 Not Found, got 204 No Content.                     |
+| Verified portal link        | `741600430b620df67715c3fb1b572f14e722280914f2db6525a3940e560996b4` | `27912ebe7ff4306c3e67db68a1b6715037dd0f667dfa0d7dad9bf780bb86329a` | Expected `[]`, got one appointment for the de-verified profile. |
+| Explicit recording off      | `741600430b620df67715c3fb1b572f14e722280914f2db6525a3940e560996b4` | `34a2eade35507d4db2f9094b6dd483aa75734c8a209ed522e67fb0320bbff7b5` | Expected `enable_recording: false`, received `null`.            |
+
+### Review-fix checks
+
+- The first verification run found two M2d notification regressions on the historical test schema. The final event handlers skip the video-session lookup for ordinary in-person rescheduling and terminal in-person transitions. All 52 focused M2d and M4 API tests passed on the corrected code.
+- Two full `pnpm test` runs passed on the final code on 14 December 2026. Each passed 800 API tests across 74 files and 176 web tests across 20 files. Run 1 completed at 19:31:56 IST and run 2 at 19:38:39 IST. SHA-256 matched before and after both runs for all 75 changed non-documentation paths. `pnpm phi:log-scan` found zero matches in each 5,031-line test log.
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check`, `pnpm build` and `git diff --check` passed. OpenAPI and the TypeScript client regenerated byte-identically. The scoped as-built links resolved.
+- `pnpm audit --prod` exited 0 with `No known vulnerabilities found`.
+- Prettier passed on the changed files in scope. Workspace-wide `pnpm format:check` flagged two pre-existing files, the ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs` and the read-only `as-built/audits/2026-12-14-m4-review.md`.
+
+### Review-fix live smoke
+
+The owner confirmed `clinik-os` was stopped and Docker showed zero running owner services. The disposable `clinik-smoke` stack passed API/database and web proxy health checks on the final build. The workflows used the fake Daily provider. The evidence directory is `%TEMP%/clinik-smoke-m4-review-20261214-192446`.
+
+| Workflow               | Result   | Output                                                                                                                                                          |
+| ---------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WF-1                   | Verified | `WF-1 passed.` Exit 0.                                                                                                                                          |
+| WF-2                   | Verified | `1 passed (39.3s)`. Booking, reschedule and completion passed.                                                                                                  |
+| WF-3                   | Verified | `1 passed (23.5s)`. Six synthetic bundles imported and the rerun found them already present. Chart access passed.                                               |
+| WF-4                   | Verified | `1 passed (21.2s)`. Invitation, sign-in, waiting, participant tokens, colleague denial, chart, chat, signing, End, completion and expired-token refusal passed. |
+| Video security headers | Verified | `1 passed (3.7s)`.                                                                                                                                              |
+| PHI scan               | Verified | `Log 1: 642 lines, 0 matching lines`.                                                                                                                           |
+
+`docker compose -p clinik-smoke down -v --rmi local` completed. Follow-up checks found zero `clinik-smoke` containers, volumes, networks or named images. The temporary build context was removed and the workflow logs were retained.
+
+The final test logs, spot-revert output and 78-line `git status --short` are in `%TEMP%/clinik-m4-review-fixes-20261214`. Branch `m4-telehealth` remains uncommitted at `86ebad723d57bea298366733515c65e07298f4d3`.

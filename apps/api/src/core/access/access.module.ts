@@ -14,6 +14,7 @@ import { database } from '../../app.wiring';
 import { AuditModule } from '../audit/audit.module';
 import { DATABASE, DatabaseConnection } from '../db/database.module';
 import { organizationMembers, organizations, staffRoleAssignments } from '../db/schema/m1a';
+import { patientAccounts } from '../db/schema/m4';
 import { withTenantTransaction } from '../db/transaction-context';
 import {
   TenantTransactionInterceptor,
@@ -119,6 +120,7 @@ export class PermissionGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(ClinicalReadAccess) private readonly clinicalReads: ClinicalReadAccess,
+    @Inject(DATABASE) private readonly connection: DatabaseConnection,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -128,6 +130,19 @@ export class PermissionGuard implements CanActivate {
     );
     if (!permission) return true;
     const req = context.switchToHttp().getRequest<ClinicalReadRequest>();
+    if (permission === 'portal.video.read' && !req.tenant) {
+      const userId = req.auth?.userId;
+      if (!userId || !rolePermissions.patient[permission]) notFound();
+      const [link] = await withTenantTransaction(this.connection.db, { orgId: '', userId }, (tx) =>
+        tx
+          .select({ id: patientAccounts.id })
+          .from(patientAccounts)
+          .where(eq(patientAccounts.userId, userId))
+          .limit(1),
+      );
+      if (!link) notFound();
+      return true;
+    }
     const permissions = typeof permission === 'string' ? [permission] : permission;
     const declaredGrant =
       req.tenant?.roles.some(({ role }) => permissions.some((p) => rolePermissions[role][p])) ??

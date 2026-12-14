@@ -2,9 +2,13 @@
 
 ## Backlog
 
-- **M3-F07 chart pagination.** The largest seeded chart returned 566,995 bytes in 155, 112 and 103 ms across three requests. It contained 1,057 labs and 109 timeline entries. Agree on chart bounds and audited pagination in an ADR before embedding the chart in the M4 call panel. [M3 audit](audits/2026-12-14-m3-audit.md)
+- **M3-F07 chart bounds and pagination.** D59 approves the full chart in the M4 call panel for the demo. Define chart bounds and audited pagination. The largest seeded chart returned 566,995 bytes in 155, 112 and 103 ms across three requests and contained 1,057 labs and 109 timeline entries. [D59](adr/D59-in-call-chart.md) · [M3 audit](audits/2026-12-14-m3-audit.md)
+- **Pending portal invitations.** Show pending patient invitations after a page reload and let authorized staff revoke them from that view. [M4 review](audits/2026-12-14-m4-review.md#5-fix-list-one-sol-prompt)
+- **Daily participant renaming.** Verify a supported room or token property for locking the displayed role name and check the Prebuilt controls in a browser. [M4 review](audits/2026-12-14-m4-review.md#7-owner-browser-checks)
 - **M3-F09 check-in date limit.** Check-in currently has no date limit for demo testing. Revisit the appropriate allowed date window before M7.
-- **M4 video visit start.** The assigned doctor will start the video visit without a desk check-in. Record the D45 amendment and implementation in M4. [D45](adr/D45-encounter-lifecycle.md)
+- **Real Daily browser check.** With a sandbox key, verify that both browser profiles join the same private Prebuilt room using the expected roles and that recording and screen sharing are unavailable. Verify timed ejection and device access. Recording remains off for M4. [D55](adr/D55-daily-rooms-and-tokens.md)
+- **Completed in M4.** WF-1 through WF-4 passed on `clinik-smoke`. WF-4 delivered and accepted the patient invitation through Mailpit and verified a fresh sign-in. [Smoke evidence](STATUS.md#live-smoke-verification--2026-12-14)
+- **Completed in the M4 review fixes.** Nonempty chat pages and refused token requests are audited. Empty polling responses do not generate clinical-read rows. [D55](adr/D55-daily-rooms-and-tokens.md)
 
 - **F6 diagnosis authorship.** Revisit a composite encounter authorship foreign key if a future diagnosis writer cannot enforce ownership in the service. OD-3 keeps the §7 schema and service enforcement for M3a. [Review](audits/2026-12-12-m3a-review.md#3-findings)
 - **F7 unsigned cancelled prescriptions.** Consider a forward migration to make unsigned cancellation terminal at the database boundary if a future writer bypasses the transition service. DATABASE_DESIGN §10 assigns transition checks to the service in this slice. [Review](audits/2026-12-12-m3a-review.md#3-findings)
@@ -26,7 +30,7 @@
 - The branch-name lookup used to sort auth profile roles and the schedule inputs used by the slot engine return unordered SQL rows. The role sorter and slot engine order the corresponding API outputs. [Auth profile](../apps/api/src/modules/identity/auth-profile.service.ts), [Availability service](../apps/api/src/modules/scheduling/availability.service.ts)
 - Synchronize `doctors.display_name` when the linked user is renamed. The profile currently retains the name stored at creation after a user rename. [Doctor service](../apps/api/src/modules/scheduling/doctor.service.ts)
 
-- Add a patient invitation acceptance path in M6 for invitations with `role='patient'`. The staff acceptance path handles staff assignments. [Invitation service](../apps/api/src/modules/tenancy/invitation.service.ts)
+- **Completed in M4.** Patient invitation acceptance links the verified profile using the existing invitation and sign-in flow. [D57](adr/D57-patient-video-portal.md)
 - Use separate accounts for platform administration and clinic staff work. The existing dual-role account model remains in place. [RBAC_MATRIX §2](../docs/RBAC_MATRIX.md#2-scope-legend)
 
 - Recheck `lockedUntil` after acquiring the user row lock during login. The current login checks lockout before password verification and rechecks the password hash and account status inside the transaction. [auth.service.ts:141](../apps/api/src/modules/identity/core/auth.service.ts#L141), [auth.service.ts:157](../apps/api/src/modules/identity/core/auth.service.ts#L157)

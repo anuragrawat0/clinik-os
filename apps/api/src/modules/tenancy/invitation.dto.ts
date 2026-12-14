@@ -30,3 +30,10 @@ export class InvitationPreviewDto {
   @ApiProperty({ type: String, format: 'email' })
   email!: string;
 }
+
+export const patientInvitationInput = z.strictObject({ patientId: z.guid().toLowerCase() });
+
+export class PatientInvitationDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  patientId!: string;
+}

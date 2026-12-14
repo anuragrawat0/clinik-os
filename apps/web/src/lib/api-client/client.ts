@@ -13,7 +13,7 @@ apiClient.use({
   onResponse({ schemaPath, response }) {
     if (
       response.status === 401 &&
-      /^\/api\/v1\/(orgs|admin)\//.test(schemaPath) &&
+      /^\/api\/v1\/(orgs|admin|portal)\//.test(schemaPath) &&
       typeof window !== 'undefined'
     ) {
       getQueryClient().clear();

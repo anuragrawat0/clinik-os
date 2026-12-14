@@ -29,5 +29,6 @@ import { VisitSummaryService } from './visit-summary.service';
     LabService,
     VisitSummaryService,
   ],
+  exports: [ClinicalRecordsService, ClinicalReadInterceptor],
 })
 export class EmrModule {}

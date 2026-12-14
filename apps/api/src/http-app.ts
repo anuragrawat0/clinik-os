@@ -8,6 +8,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import pinoHttp from 'pino-http';
+import { AuditWriter } from './core/audit';
 import { SESSION_COOKIE_NAME } from './core/auth/session-cookie';
 import { loadSwaggerEnabled } from './core/config/config';
 import { ProblemDetailsFilter, setApiCachePolicy } from './core/errors/problem-details.filter';
@@ -32,7 +33,7 @@ export function configureHttpApp(app: INestApplication): OpenAPIObject {
   express.disable('x-powered-by');
   express.set('etag', false);
   app.setGlobalPrefix('api/v1');
-  app.useGlobalFilters(new ProblemDetailsFilter());
+  app.useGlobalFilters(new ProblemDetailsFilter(() => app.get(AuditWriter)));
   app.useGlobalInterceptors(new ApiCacheInterceptor());
   app.use(contentTypePolicy);
   app.use(

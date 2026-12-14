@@ -21,11 +21,18 @@ class ClinicalRead<T> {
     readonly resourceId: string,
     readonly body: T,
     readonly patients?: readonly { patientId: string; resourceId: string }[],
+    readonly hasRead = true,
   ) {}
 }
 
-export function clinicalRead<T>(patientId: string, resource: string, resourceId: string, body: T) {
-  return new ClinicalRead(patientId, resource, resourceId, body);
+export function clinicalRead<T>(
+  patientId: string,
+  resource: string,
+  resourceId: string,
+  body: T,
+  hasRead = true,
+) {
+  return new ClinicalRead(patientId, resource, resourceId, body, undefined, hasRead);
 }
 
 export function clinicalReadCollection<T>(
@@ -65,6 +72,7 @@ export class ClinicalReadInterceptor implements NestInterceptor {
           request.clinicalTarget.resource !== resource
         )
           throw new Error('Clinical read response does not match its authorized resource.');
+        if (!result.hasRead) return body;
         const actorRoles = clinicalActorRoles(actor);
         const entries = result.patients?.length ? result.patients : [{ patientId, resourceId }];
         for (const entry of entries)

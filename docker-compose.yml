@@ -87,6 +87,8 @@ services:
       STORAGE_BUCKET: ${STORAGE_BUCKET:-clinik-files}
       STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
       STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      DAILY_API_KEY: ${DAILY_API_KEY:-}
+      DAILY_DOMAIN: ${DAILY_DOMAIN:-}
       DATABASE_URL: postgresql://clinic_app:${CLINIC_APP_PASSWORD:?Set CLINIC_APP_PASSWORD in .env}@postgres:5432/${DB_NAME:-clinik_os}
     init: true
     # Not published to the host: the API is reached only through web (same-origin /api).
@@ -136,6 +138,7 @@ services:
       target: web
       args:
         API_INTERNAL_ORIGIN: http://api:3001
+        DAILY_DOMAIN: ${DAILY_DOMAIN:-}
     environment:
       NODE_ENV: production
       STORAGE_INTERNAL_ORIGIN: http://minio:9000

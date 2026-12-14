@@ -55,6 +55,10 @@ export function createM3bMigrationFixture() {
   return createMigrationFixture([...m3aMigrations, '0010_m3b_labs_files']);
 }
 
+export function createM4MigrationFixture() {
+  return createMigrationFixture([...m3aMigrations, '0010_m3b_labs_files', '0011_m4_telehealth']);
+}
+
 async function createMigrationFixture(migrations: readonly string[]) {
   const directory = await mkdtemp(resolve(tmpdir(), 'clinik-migrations-'));
   const copied: string[] = [];

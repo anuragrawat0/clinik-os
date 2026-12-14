@@ -1,6 +1,8 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
+import type { AuditWriter } from '../audit';
+import type { TenantRequest } from '../tenancy-context/request-transaction';
 import { logger } from '../logging/logger';
 import {
   errorClass,
@@ -25,6 +27,8 @@ const pgPoolTimeoutMessages = new Set([
 const registryPath = /^\/api\/v1\/orgs\/[^/]+\/(patients|insurance-policies)(?:\/|$)/i;
 const clinicalPath = /^\/api\/v1\/orgs\/[^/]+\/(encounters|files|my-open-visits)(?:\/|$)/i;
 const labStatusPath = /^\/api\/v1\/orgs\/[^/]+\/appointments\/[^/]+\/lab-status\/?$/i;
+const videoTokenPath =
+  /^\/api\/v1\/(?:orgs\/[^/]+|portal\/clinics\/[^/]+)\/video-sessions\/[^/]+\/token\/?$/i;
 const safeRegistryPath =
   /^\/api\/v1\/orgs\/[\da-f-]{36}\/(?:patients(?:\/search|\/[\da-f-]{36}(?:\/(?:possible-duplicates|verify|mark-duplicate|deactivate|insurance-policies))?)?|insurance-policies\/[\da-f-]{36})\/?$/i;
 
@@ -44,14 +48,24 @@ interface ProblemDetails {
 
 @Catch()
 export class ProblemDetailsFilter implements ExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost): void {
+  constructor(private readonly auditWriter?: () => AuditWriter) {}
+
+  async catch(exception: unknown, host: ArgumentsHost): Promise<void> {
+    await this.respond(exception, host);
+  }
+
+  private async respond(exception: unknown, host: ArgumentsHost, audit = true): Promise<void> {
     const http = host.switchToHttp();
-    const request = http.getRequest<Request & { id?: string }>();
+    const request = http.getRequest<Request & TenantRequest & { id?: string }>();
     const response = http.getResponse<Response>();
     const requestPath = (request.originalUrl ?? request.path).split(/[?#]/)[0];
     const invitationPath = /^\/api\/v1\/auth\/invitations(?:\/|$)/i.test(requestPath);
     const registry = registryPath.exec(requestPath)?.[1];
     const clinical = clinicalPath.exec(requestPath)?.[1];
+    const video =
+      /^\/api\/v1\/(?:portal(?:\/|$)|orgs\/[^/]+\/(?:video-sessions|portal-invitations)(?:\/|$)|orgs\/[^/]+\/appointments\/[^/]+\/video-session\/?$)/i.test(
+        requestPath,
+      );
     const cause = exception instanceof HttpException ? (exception.cause ?? exception) : exception;
     const error = cause instanceof DrizzleQueryError ? (cause.cause ?? cause) : cause;
     const poolTimedOut = error instanceof Error && pgPoolTimeoutMessages.has(error.message);
@@ -80,6 +94,32 @@ export class ProblemDetailsFilter implements ExceptionFilter {
           : status === HttpStatus.NOT_FOUND
             ? 'NOT_FOUND'
             : 'REQUEST_FAILED';
+    if (
+      audit &&
+      this.auditWriter &&
+      request.method === 'POST' &&
+      videoTokenPath.test(requestPath)
+    ) {
+      try {
+        // The request transaction is finished. Use only the authenticated actor and resolved tenant.
+        await this.auditWriter().record({
+          action: status >= 500 ? 'video.join.failed' : 'video.join.denied',
+          outcome: status >= 500 ? 'error' : 'denied',
+          organizationId: request.tenant?.orgId,
+          actorUserId: request.auth?.userId,
+          resourceType: 'video_session',
+          requestId: request.id,
+          metadata: { status },
+        });
+      } catch (cause) {
+        await this.respond(
+          new HttpException({ code: 'SERVICE_UNAVAILABLE' }, 503, { cause }),
+          host,
+          false,
+        );
+        return;
+      }
+    }
     const problem: ProblemDetails = {
       type: 'about:blank',
       title,
@@ -88,13 +128,15 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       // Invitation URLs carry a credential, including when a path parameter fails to decode.
       instance: invitationPath
         ? '/api/v1/auth/invitations'
-        : labStatusPath.test(requestPath)
-          ? '/api/v1/orgs/:orgId/appointments/:id/lab-status'
-          : clinical
-            ? `/api/v1/orgs/:orgId/${clinical.toLowerCase()}`
-            : registry && !safeRegistryPath.test(requestPath)
-              ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
-              : requestPath,
+        : video
+          ? '/api/v1/telehealth'
+          : labStatusPath.test(requestPath)
+            ? '/api/v1/orgs/:orgId/appointments/:id/lab-status'
+            : clinical
+              ? `/api/v1/orgs/:orgId/${clinical.toLowerCase()}`
+              : registry && !safeRegistryPath.test(requestPath)
+                ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
+                : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
       ...(exception instanceof InvalidFieldsException && Object.keys(exception.fieldErrors).length

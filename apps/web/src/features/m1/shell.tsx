@@ -127,6 +127,14 @@ function WorkspaceHeader({ account, selected }: { account: Account; selected?: s
                 Platform administration
               </Link>
             )}
+            {!account.user.isPlatformAdmin && !!account.patientProfiles?.length && (
+              <Link
+                className="flex items-center gap-2 rounded-md px-2 py-2 font-semibold hover:bg-muted"
+                href="/portal"
+              >
+                My video visits
+              </Link>
+            )}
             <Button
               type="button"
               tone="ghost"
@@ -192,6 +200,20 @@ export function ClinicShell({ slug, children }: { slug: string; children: ReactN
         const roles = membership.roles.flatMap(({ role, branchId }) =>
           isStaffRole(role) ? [{ role, branchId }] : [],
         );
+        if (pathname?.endsWith('/room'))
+          return (
+            <Clinic.Provider value={{ membership, roles, user: account.user }}>
+              <main className={`${mainClass} mx-auto max-w-[100rem]`}>
+                <a
+                  className="mb-4 inline-block text-primary underline"
+                  href={`${clinicPath(slug)}/today`}
+                >
+                  Back to Today
+                </a>
+                {children}
+              </main>
+            </Clinic.Provider>
+          );
         return (
           <Clinic.Provider value={{ membership, roles, user: account.user }}>
             <WorkspaceHeader account={account} selected={slug} />

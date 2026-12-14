@@ -408,7 +408,7 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
   );
 }
 
-function ChartContent({
+export function ChartContent({
   chart,
   orgId,
   patientId,
@@ -417,7 +417,7 @@ function ChartContent({
 }: {
   chart: Chart;
   orgId: string;
-  patientId: string;
+  patientId?: string;
   reload: () => Promise<unknown>;
   audit: boolean;
 }) {
@@ -434,20 +434,24 @@ function ChartContent({
   );
   return (
     <div className="grid gap-4">
-      <Link
-        className="text-sm font-semibold text-primary underline underline-offset-4"
-        href={`${base}/patients/${patientId}`}
-      >
-        Patient profile
-      </Link>
-      <Heading title="Patient chart" />
+      {patientId && (
+        <>
+          <Link
+            className="text-sm font-semibold text-primary underline underline-offset-4"
+            href={`${base}/patients/${patientId}`}
+          >
+            Patient profile
+          </Link>
+          <Heading title="Patient chart" />
+        </>
+      )}
       <p>{chart.mrn}</p>
       <Allergies
         orgId={orgId}
-        id={patientId}
+        id={patientId ?? ''}
         allergies={chart.allergies}
         reload={reload}
-        canEdit={hasPermission(roles, 'clinical.allergy.write')}
+        canEdit={!!patientId && hasPermission(roles, 'clinical.allergy.write')}
       />
       <Card className="grid gap-3">
         <CardTitle>Problems</CardTitle>
@@ -457,7 +461,7 @@ function ChartContent({
               <li key={problem.id}>
                 {problem.display} ({problem.code}) ·{' '}
                 {problem.clinicalStatus === 'resolved' ? 'Resolved' : problem.clinicalStatus}
-                {problem.canCorrect && problem.encounterId && (
+                {patientId && problem.canCorrect && problem.encounterId && (
                   <DiagnosisActions
                     orgId={orgId}
                     encounterId={problem.encounterId}
@@ -535,12 +539,16 @@ function ChartContent({
           <ul className="divide-y divide-border">
             {chart.timeline.map((visit) => (
               <li key={visit.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <Link
-                  className="font-semibold text-primary underline underline-offset-4"
-                  href={`${base}/encounters/${visit.id}`}
-                >
-                  {clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}
-                </Link>
+                {patientId ? (
+                  <Link
+                    className="font-semibold text-primary underline underline-offset-4"
+                    href={`${base}/encounters/${visit.id}`}
+                  >
+                    {clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}
+                  </Link>
+                ) : (
+                  <span>{clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}</span>
+                )}
                 <span>
                   {visit.encounterType === 'in_person'
                     ? 'In person'
@@ -558,7 +566,7 @@ function ChartContent({
           <p>No encounters recorded.</p>
         )}
       </Card>
-      {audit && <AccessPanel orgId={orgId} patientId={patientId} />}
+      {audit && patientId && <AccessPanel orgId={orgId} patientId={patientId} />}
     </div>
   );
 }
