@@ -7,7 +7,9 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { isStorageBucket, isStorageOrigin } from '@clinik/shared';
 import { createHash } from 'node:crypto';
+import { addAbortSignal, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { fileTypes, type files } from '../../core/db/schema/m3b';
 import {
@@ -18,27 +20,22 @@ import {
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const FILE_STORAGE = Symbol('FILE_STORAGE');
+export const STORAGE_INSPECT_TIMEOUT_MS = 15_000;
+export const STORAGE_REMOVE_TIMEOUT_MS = 5_000;
 type ContentType = (typeof fileTypes)[number];
 type File = typeof files.$inferSelect;
 type ObjectInfo = { sizeBytes: number; type: ContentType | null; sha256: Buffer };
 
 export interface FileStorage {
   upload(file: File): Promise<string>;
-  inspect(key: string): Promise<ObjectInfo | null>;
-  remove(key: string): Promise<void>;
+  inspect(key: string, signal: AbortSignal): Promise<ObjectInfo | null>;
+  remove(key: string, signal: AbortSignal): Promise<void>;
   download(file: File): Promise<string>;
 }
 
 const configSchema = z.object({
-  STORAGE_INTERNAL_ORIGIN: z.url({ protocol: /^https?$/ }).refine((value) => {
-    const url = new URL(value);
-    return !url.username && !url.password && url.href === `${url.origin}/`;
-  }),
-  STORAGE_BUCKET: z
-    .string()
-    .min(3)
-    .max(63)
-    .regex(/^[a-z\d][a-z\d-]*[a-z\d]$/),
+  STORAGE_INTERNAL_ORIGIN: z.string().refine(isStorageOrigin),
+  STORAGE_BUCKET: z.string().refine(isStorageBucket),
   STORAGE_ACCESS_KEY: z.string().min(3),
   STORAGE_SECRET_KEY: z.string().min(8),
 });
@@ -132,16 +129,21 @@ export class S3Storage implements FileStorage {
     );
   }
 
-  async inspect(key: string): Promise<ObjectInfo | null> {
+  async inspect(
+    key: string,
+    abortSignal = AbortSignal.timeout(STORAGE_INSPECT_TIMEOUT_MS),
+  ): Promise<ObjectInfo | null> {
     try {
       const object = await this.client.send(
         new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+        { abortSignal },
       );
       if (!object.Body) return null;
       const hash = createHash('sha256');
       let sizeBytes = 0;
       let prefix = Buffer.alloc(0);
-      for await (const part of object.Body as AsyncIterable<Buffer>) {
+      const body = addAbortSignal(abortSignal, object.Body as Readable) as AsyncIterable<Buffer>;
+      for await (const part of body) {
         sizeBytes += part.length;
         if (sizeBytes > MAX_FILE_BYTES) break;
         if (prefix.length < 8)
@@ -156,8 +158,10 @@ export class S3Storage implements FileStorage {
     }
   }
 
-  async remove(key: string) {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  async remove(key: string, abortSignal = AbortSignal.timeout(STORAGE_REMOVE_TIMEOUT_MS)) {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }), {
+      abortSignal,
+    });
   }
 
   async download(file: File) {

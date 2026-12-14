@@ -8,4 +8,4 @@ Confirmation checks the signature bytes, size and SHA-256 before changing a pend
 
 The API issues download URLs for available files. The D46 audit must succeed before the API responds. Each URL expires after 60 seconds and includes the generated attachment name `lab-report-<file_id>.<ext>`. The allowed formats are PDF, PNG and JPEG. The size limit is 20 MB.
 
-When the proxy or MinIO refuses a link, including an expired link, the web proxy logs the HTTP method and status only. These refusals have no clinical-read audit row. D46 covers the authenticated API request that issues the link.
+When the proxy or MinIO refuses a link, including an expired link, the web proxy logs the fixed step, method and status with allowlisted error diagnostics when available. These refusals have no clinical-read audit row. D46 covers the authenticated API request that issues the link.

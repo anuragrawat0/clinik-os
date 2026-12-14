@@ -1,0 +1,52 @@
+import { createReadStream } from 'node:fs';
+import { createInterface } from 'node:readline';
+
+// Synthetic clinical values used by WF-3 and the M3 HTTP audit suites.
+const sentinels = [
+  'audit-sentinel-',
+  'synthetic-private-',
+  'review-private-',
+  'synthetic-invalid-quantity',
+  'synthetic-invalid-file',
+  'synthetic fern',
+  '1990-05-09',
+  'synthetic wf3 note',
+  'synthetic wf3 medicine',
+  'synthetic wf3 second medicine',
+  'synthetic edit after signing',
+  'synthetic wf3 correction',
+  'synthetic wf3 amended plan',
+  'synthetic wf3 visit summary',
+  'synthetic-invalid.pdf',
+  'synthetic-report.pdf',
+  'x-amz-credential=',
+  'x-amz-signature=',
+].flatMap((value) => [value, encodeURIComponent(value).toLowerCase(), value.replaceAll(' ', '+')]);
+
+async function scan(file) {
+  const log = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity });
+  let lines = 0;
+  let matches = 0;
+  for await (const line of log) {
+    lines++;
+    const candidate = line.toLowerCase();
+    if (sentinels.some((value) => candidate.includes(value))) matches++;
+  }
+  return { lines, matches };
+}
+
+const files = process.argv.slice(2);
+if (!files.length) {
+  console.error('Usage: pnpm phi:log-scan <captured-log> [<captured-log> ...]');
+  process.exitCode = 1;
+}
+for (const [index, file] of files.entries()) {
+  try {
+    const { lines, matches } = await scan(file);
+    console.log(`Log ${index + 1}: ${lines} lines, ${matches} matching lines`);
+    if (!lines || matches) process.exitCode = 1;
+  } catch {
+    console.error(`Log ${index + 1} could not be read`);
+    process.exitCode = 1;
+  }
+}

@@ -1,3 +1,4 @@
+import { knownS3Error, knownSystemCode, networkErrorClass, systemErrorCode } from '@clinik/shared';
 import { DatabaseError } from 'pg';
 import type { Logger } from 'pino';
 import { ZodError } from 'zod';
@@ -39,43 +40,7 @@ export class StorageFailure extends Error {
   }
 }
 
-const systemCodes = new Set([
-  'EACCES',
-  'EADDRINUSE',
-  'EADDRNOTAVAIL',
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'EAI_AGAIN',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENOTFOUND',
-  'ETIMEDOUT',
-]);
-
-const s3Errors = new Set([
-  'AbortError',
-  'AccessDenied',
-  'AuthorizationHeaderMalformed',
-  'BucketAlreadyExists',
-  'BucketAlreadyOwnedByYou',
-  'Forbidden',
-  'InternalError',
-  'InvalidAccessKeyId',
-  'InvalidBucketName',
-  'NoSuchBucket',
-  'NoSuchKey',
-  'NotFound',
-  'PermanentRedirect',
-  'RequestTimeout',
-  'ServiceUnavailable',
-  'SignatureDoesNotMatch',
-  'SlowDown',
-  'TimeoutError',
-]);
-
-function knownS3Error(value: unknown) {
-  return typeof value === 'string' && s3Errors.has(value) ? value : undefined;
-}
+export { systemErrorCode };
 
 export function storageErrorName(error: unknown) {
   if (!(error instanceof Error)) return undefined;
@@ -121,10 +86,7 @@ export function storageFailureDetails({ step, cause }: StorageFailure) {
 export function errorClass(error: unknown): string {
   if (error instanceof DatabaseError) return 'DatabaseError';
   if (error instanceof ZodError) return 'ZodError';
-  if (error instanceof TypeError) return 'TypeError';
-  if (error instanceof SyntaxError) return 'SyntaxError';
-  if (error instanceof Error) return 'Error';
-  return 'UnknownError';
+  return networkErrorClass(error);
 }
 
 export function errorCode(error: unknown): string | undefined {
@@ -133,11 +95,6 @@ export function errorCode(error: unknown): string | undefined {
   if (error instanceof DatabaseError)
     return /^[A-Z0-9]{5}$/.test(error.code) ? error.code : undefined;
   return /^[A-Z][A-Z0-9_]{1,31}$/.test(error.code) ? error.code : undefined;
-}
-
-export function systemErrorCode(error: unknown): string | undefined {
-  const code = errorCode(error);
-  return code && systemCodes.has(code) ? code : undefined;
 }
 
 export function errorConstraint(error: unknown): string | undefined {
@@ -159,6 +116,7 @@ export function logApiStartupFailure(
   }
   const error = failure instanceof StartupFailure ? failure.cause : failure;
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
+  const systemCode = knownSystemCode(code);
   const connectionClosed =
     error instanceof Error && error.message === 'Connection terminated unexpectedly';
 
@@ -170,7 +128,7 @@ export function logApiStartupFailure(
         error instanceof DatabaseError && typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code)
           ? code
           : null,
-      ...(typeof code === 'string' && systemCodes.has(code) ? { systemCode: code } : {}),
+      ...(systemCode ? { systemCode } : {}),
       ...(connectionClosed ? { reason: 'database-connection-closed' } : {}),
     },
     'API startup failed',

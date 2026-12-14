@@ -8,8 +8,10 @@ For an EMR read refused with 403, the denial hook records `clinical.read.denied`
 
 `access.canReadClinicalRecord(actor, patient)` is the D2 policy check for every staff clinical read. A doctor assignment grants organization-wide access. The owner and admin access panel filters by patient and allows switching between `clinical.read` and `clinical.read.denied`. Its timestamps use the labeled organization time zone.
 
-Staff chart and encounter routes use the existing `clinical.read` grant. The catalogue retains `clinical.released.read` for the planned patient-facing surface.
-
 - [Read scope and denial audit](../../apps/api/src/core/access/clinical-read-access.ts)
-- [Interceptor](../../apps/api/src/modules/emr/clinical-read.interceptor.ts)
+- [Interceptor](../../apps/api/src/core/access/clinical-read.interceptor.ts)
 - [Route enumeration and fail-closed tests](../../apps/api/test/http/m3a-emr.e2e.spec.ts)
+
+## Amendment · 2026-12-14
+
+Staff chart and encounter routes use `clinical.read`. The staff visit-summary GET uses `clinical.released.read` for the `visit_summary.read` permission in RBAC_MATRIX §3.4. [Staff route](../../apps/api/src/modules/emr/lab.controller.ts#L229)

@@ -46,21 +46,45 @@ describe('M3b storage routing', () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
-  it('logs only method and status when storage refuses a link', async () => {
-    upstream.mockResolvedValueOnce(new Response('Private upstream diagnostic', { status: 403 }));
+  it('logs allowlisted diagnostics when storage refuses a link', async () => {
+    upstream.mockResolvedValueOnce(
+      new Response('Private upstream diagnostic', {
+        status: 403,
+        headers: { 'x-minio-error-code': 'Private upstream header' },
+      }),
+    );
     const response = await invoke('GET', [bucket, organization, file]);
     expect(response.status).toBe(403);
     expect(await response.text()).toBe('');
     expect(console.warn).toHaveBeenCalledExactlyOnceWith('Storage request refused', {
+      step: 'proxy.upstream',
       method: 'GET',
-      status: 403,
+      errorClass: null,
+      code: null,
+      systemCode: null,
+      httpStatus: 403,
+      s3ErrorName: null,
     });
   });
 
   it('returns storage unavailable when the upstream upload bucket is missing', async () => {
-    upstream.mockResolvedValueOnce(new Response('<Code>NoSuchBucket</Code>', { status: 404 }));
+    upstream.mockResolvedValueOnce(
+      new Response('<Code>NoSuchBucket</Code>', {
+        status: 404,
+        headers: { 'x-minio-error-code': 'NoSuchBucket' },
+      }),
+    );
     const response = await invoke('PUT', [bucket, organization, file]);
     expect(response.status).toBe(503);
     expect(await response.text()).toBe('');
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith('Storage request refused', {
+      step: 'proxy.upstream',
+      method: 'PUT',
+      errorClass: null,
+      code: 'NoSuchBucket',
+      systemCode: null,
+      httpStatus: 404,
+      s3ErrorName: 'NoSuchBucket',
+    });
   });
 });

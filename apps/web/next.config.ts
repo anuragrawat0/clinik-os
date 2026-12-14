@@ -21,6 +21,7 @@ export default function nextConfig(phase: string): NextConfig {
   ].join('; ');
   return {
     poweredByHeader: false,
+    logging: { incomingRequests: { ignore: [/^\/storage(?:\/|\?|$)/i] } },
     allowedDevOrigins: ['127.0.0.1'],
     async headers() {
       return [

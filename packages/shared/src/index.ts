@@ -19,3 +19,6 @@ export * from './patient.js';
 export * from './diagnosis.js';
 export * from './loinc.js';
 export * from './lab-result.js';
+export * from './prescription.js';
+export * from './storage-config.js';
+export * from './storage-diagnostics.js';

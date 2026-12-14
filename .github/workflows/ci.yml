@@ -167,6 +167,13 @@ jobs:
           WF3_SYNTHEA_DIRECTORY: database/seed/synthea
         run: pnpm exec playwright test apps/web/test/wf3-compose-smoke.spec.ts --workers=1
 
+      - name: Scan captured smoke logs for synthetic PHI
+        id: phi-scan
+        if: ${{ always() && !cancelled() }}
+        run: |
+          docker compose --env-file .env.example logs --no-color api web worker postgres > "$RUNNER_TEMP/clinik-smoke.log"
+          pnpm phi:log-scan "$RUNNER_TEMP/clinik-smoke.log"
+
       - name: Upload WF-1 failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -176,7 +183,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Debug Docker containers on failure
-        if: failure()
+        if: failure() && steps.phi-scan.outcome == 'success'
         run: |
           echo "===== Container status ====="
           docker compose --env-file .env.example ps -a || true

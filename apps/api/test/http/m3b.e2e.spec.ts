@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { HIDE_FROM_PLATFORM_ADMIN } from '../../src/core/access/access';
 import { CLINICAL_READ_RESOURCE } from '../../src/core/access/clinical-read-access';
 import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
+import { logger } from '../../src/core/logging/logger';
 import { seedDirectory } from '../../src/modules/fhir-import/seed';
 import { S3Storage } from '../../src/modules/files/storage';
 import { organizationA, organizationB } from '../db/harness';
@@ -404,6 +405,82 @@ describe('M3b HTTP and MinIO', () => {
       .send({ ...body, storageKey: 'user-controlled' })
       .expect(400);
   });
+
+  it('returns safe per-item field codes when creating or editing a prescription', async () => {
+    const path = `${visit.path}/prescriptions`;
+    const draft = await http
+      .call('post', path, author.cookie)
+      .send({ items: [{ medicationDisplay: 'Synthetic medication' }] })
+      .expect(201);
+    const payload = {
+      items: [
+        { medicationDisplay: 'Synthetic medication', durationDays: 0 },
+        {
+          medicationDisplay: 'Synthetic second medication',
+          quantity: 'synthetic-invalid-quantity',
+          refills: 13,
+        },
+      ],
+    };
+    for (const request of [
+      http.call('post', path, author.cookie),
+      http.call('patch', `${path}/${draft.body.id}`, author.cookie),
+    ]) {
+      const response = await request.send(payload).expect(400);
+      expect(response.body.code).toBe('INVALID_REQUEST');
+      expect(response.body.fieldErrors).toEqual({
+        'items.0.durationDays': 'INVALID_PRESCRIPTION_DURATION',
+        'items.1.quantity': 'INVALID_PRESCRIPTION_QUANTITY',
+        'items.1.refills': 'INVALID_PRESCRIPTION_REFILLS',
+      });
+      expect(response.text).not.toContain('synthetic-invalid-quantity');
+      expect(response.text).not.toContain('Synthetic second medication');
+    }
+  });
+
+  it.each(['inspect', 'remove'] as const)(
+    'bounds a hung storage %s and logs its step',
+    async (step) => {
+      const { id } = await startFile(Buffer.from('synthetic-invalid-file'));
+      const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+      const ms = step === 'inspect' ? 15_000 : 5_000;
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockImplementation((duration) => realTimeout(duration === ms ? 50 : duration));
+      const stalled = vi
+        .spyOn(storage, step)
+        .mockImplementation(() => new Promise<never>(() => {}));
+      const log = vi.spyOn(logger, 'error');
+      try {
+        const result = await http
+          .call('post', `${org}/files/${id}/confirm`, author.cookie)
+          .timeout({ deadline: 2_000 })
+          .expect(503);
+        expect(result.body.code).toBe('STORAGE_UNAVAILABLE');
+        expect(stalled.mock.calls[0]?.[1]?.aborted).toBe(true);
+        expect(log).toHaveBeenCalledWith(
+          {
+            step: `storage.${step}`,
+            errorClass: 'Error',
+            code: 'TimeoutError',
+            systemCode: null,
+            httpStatus: null,
+            s3ErrorName: 'TimeoutError',
+          },
+          'File storage request failed',
+        );
+        const { rows } = await http.harness.adminPool.query(
+          'SELECT status FROM files WHERE id = $1',
+          [id],
+        );
+        expect(rows).toEqual([{ status: 'pending_upload' }]);
+      } finally {
+        log.mockRestore();
+        stalled.mockRestore();
+        timeout.mockRestore();
+      }
+    },
+  );
 
   it('refuses a second doctor confirming an uploaded report and retains its pending state', async () => {
     const { id } = await startFile(pdf);
