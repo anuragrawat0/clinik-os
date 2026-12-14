@@ -43,7 +43,7 @@ Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and
 
 ## Host-run worker
 
-A host-run worker (`pnpm worker:dev`) needs `SMTP_HOST=127.0.0.1`. The hostname `mailpit` resolves inside Compose. Run one reminder worker at a time.
+From the repository root, run `pnpm --filter @clinik/api worker:dev` in its own terminal. The [host-run setup](#host-run-api-and-web) supplies `WORKER_DATABASE_URL` for the `clinic_worker` role and `SMTP_HOST=127.0.0.1` for Mailpit. `MAIL_FROM` comes from the root `.env`. Run one reminder worker at a time and leave the Compose worker stopped when running the host worker.
 
 ## Swagger
 
@@ -145,38 +145,23 @@ The API uses `STORAGE_INTERNAL_ORIGIN`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY` a
 
 ### Host-run API and web
 
-With Postgres, Mailpit and MinIO running in Docker, use separate PowerShell terminals from the repository root for the API and web. PostgreSQL must already have the schema for this checkout. Run the API setup in the same terminal that launches `start:dev` so its Node process inherits the settings. Use the credentials from the running services. The example below reads them from the root `.env`.
+With PostgreSQL, Mailpit and MinIO running on their published local ports, copy the host template once from the repository root. PostgreSQL must already have the schema for this checkout. The template matches the development credentials in `.env.example`. If you changed credentials, database name, bucket or ports, set the matching values in `.env.host`, and URL-encode any special characters in the database passwords.
 
 ```powershell
-$local = node -p "JSON.stringify(require('node:util').parseEnv(require('node:fs').readFileSync('.env','utf8')))" | ConvertFrom-Json
-$db = [uri]::EscapeDataString($local.DB_NAME)
-$appPassword = [uri]::EscapeDataString($local.CLINIC_APP_PASSWORD)
-$env:DATABASE_URL = "postgresql://clinic_app:${appPassword}@127.0.0.1:5432/$db"
-$env:NODE_ENV = 'development'
-$env:API_PORT = '3001'
-$env:APP_BASE_URL = 'http://127.0.0.1:3000'
-$env:TRUSTED_PROXY_CIDRS = '127.0.0.1/32'
-$env:SMTP_HOST = '127.0.0.1'
-$env:SMTP_PORT = '1025'
-$env:MAIL_FROM = 'no-reply@clinik.test'
-$env:STORAGE_INTERNAL_ORIGIN = 'http://127.0.0.1:9000'
-$env:STORAGE_BUCKET = 'clinik-files'
-$env:STORAGE_ACCESS_KEY = $local.MINIO_ROOT_USER
-$env:STORAGE_SECRET_KEY = $local.MINIO_ROOT_PASSWORD
+Copy-Item .env.host.example .env.host
 pnpm --filter @clinik/shared build
-pnpm --filter @clinik/api start:dev
 ```
 
-Set the same storage origin and bucket in the web terminal. Only the API needs the MinIO credentials. If the Docker services use different published ports or a custom bucket, use those values in both terminals wherever the settings are shared.
+Run each command in its own terminal from the repository root, with the Compose API, worker and web stopped. Each script loads `.env` first, then applies the optional `.env.host` overrides. Existing shell variables take precedence, so clear any old per-terminal exports. Compose continues to use `.env` independently. [Host template](../.env.host.example)
 
 ```powershell
-$env:PORT = '3000'
-$env:API_INTERNAL_ORIGIN = 'http://127.0.0.1:3001'
-$env:STORAGE_INTERNAL_ORIGIN = 'http://127.0.0.1:9000'
-$env:STORAGE_BUCKET = 'clinik-files'
+pnpm --filter @clinik/api start:dev
+pnpm --filter @clinik/api worker:dev
 pnpm --filter @clinik/web dev
 ```
 
 Open the app at `http://127.0.0.1:3000` so the browser can use Web Crypto to hash reports. Check MinIO readiness at `http://127.0.0.1:9000/minio/health/ready` and check the configured bucket in the MinIO console at `http://127.0.0.1:9001`. On startup the API verifies that bucket, creates it privately if absent, and confirms it is reachable before listening. A startup failure reports the storage step and available HTTP, S3 or system error codes. For example, `storage.config` with `STORAGE_NOT_CONFIGURED` means the API process did not inherit the storage settings, and `storage.headBucket` with `ECONNREFUSED` means it could not reach MinIO.
 
 For the owner-approved disposable run, verify `clinik-os` is stopped, use the `clinik-smoke` project, and follow the [CI workflow](../.github/workflows/ci.yml) from WF-1 through WF-3. Finish with `docker compose -p clinik-smoke down -v --rmi local`.
+
+Run `pnpm phi:log-scan <captured-log>` against UTF-8 test or service logs. The CI smoke gate scans captured API, worker, web and PostgreSQL logs for synthetic clinical sentinels and signed storage query parameters. The script reports counts and fails on matches, empty files or unreadable logs. [Scanner](../scripts/phi-log-scan.mjs)

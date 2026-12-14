@@ -101,6 +101,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('The browser fixture requires a root element.');
 
 const queryClient = getQueryClient();
+document.addEventListener('fixture:cancel-queries', () => void queryClient.cancelQueries());
 queryClient.setQueryData(['fixture', 'patient'], 'synthetic');
 queryClient.getQueryCache().subscribe(() => {
   root.dataset.hasPatientCache = String(

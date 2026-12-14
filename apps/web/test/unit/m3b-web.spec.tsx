@@ -442,6 +442,85 @@ describe.skipIf(skipChromiumFixture)('M3b clinical screens in Chromium', () => {
     });
   });
 
+  it('keeps a completed visit visible when its workspace refetch is cancelled', async () => {
+    await setupVisit('open');
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error));
+    await mount(encounter);
+    const complete = page.getByRole('button', { name: 'Complete visit' });
+    await expect(complete).toBeEnabled();
+    let releaseRefetch: () => void = () => {};
+    const blocked = new Promise<void>((resolve) => {
+      releaseRefetch = resolve;
+    });
+    await page.route(visitApi, async () => blocked);
+    try {
+      const refetch = page.waitForRequest(visitApi);
+      await complete.click();
+      await refetch;
+      const canceled = page.waitForEvent('requestfailed', (request) => request.url() === visitApi);
+      await page.evaluate(() => document.dispatchEvent(new Event('fixture:cancel-queries')));
+      await canceled;
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      await expect(page.getByText('Visit completed')).toBeVisible();
+      await expect(page.getByText('Something went wrong. Please try again.')).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      releaseRefetch();
+    }
+  });
+
+  it('validates prescription numbers inline and maps server errors to the submitted item', async () => {
+    await setupVisit('open');
+    let saves = 0;
+    await page.route(`${visitApi}/prescriptions`, (route) => {
+      if (route.request().method() === 'GET') return route.fallback();
+      saves++;
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: 'INVALID_REQUEST',
+          fieldErrors: { 'items.1.quantity': 'INVALID_PRESCRIPTION_QUANTITY' },
+        },
+      });
+    });
+    await mount(encounter);
+    await page.getByRole('button', { name: 'New prescription' }).click();
+    const first = page.getByRole('group', { name: 'Medication 1', exact: true });
+    await first
+      .getByRole('textbox', { name: 'Medication', exact: true })
+      .fill('Synthetic medication');
+    const duration = first.getByRole('spinbutton', { name: 'Duration in days' });
+    const quantity = first.getByRole('spinbutton', { name: 'Quantity' });
+    const refills = first.getByRole('spinbutton', { name: 'Refills' });
+    await duration.fill('0');
+    await quantity.fill('0');
+    await refills.fill('13');
+    await expect(duration).toHaveAccessibleDescription('Enter a whole number from 1 to 32,767.');
+    await expect(quantity).toHaveAccessibleDescription(/Enter a quantity from 0.01/);
+    await expect(refills).toHaveAccessibleDescription('Enter a whole number from 0 to 12.');
+    const save = page.getByRole('button', { name: 'Save prescription draft' });
+    await save.click();
+    expect(saves).toBe(0);
+    await duration.fill('1');
+    await quantity.fill('0.01');
+    await refills.fill('12');
+    await page.getByRole('button', { name: 'Add medication' }).click();
+    const second = page.getByRole('group', { name: 'Medication 2', exact: true });
+    await second
+      .getByRole('textbox', { name: 'Medication', exact: true })
+      .fill('Synthetic second medication');
+    const secondQuantity = second.getByRole('spinbutton', { name: 'Quantity' });
+    await secondQuantity.fill('1.25');
+    await save.click();
+    await expect(secondQuantity).toHaveAccessibleDescription(/Enter a quantity from 0.01/);
+    await expect(secondQuantity).toHaveValue('1.25');
+    await expect(quantity).not.toHaveAttribute('aria-invalid');
+    expect(saves).toBe(1);
+  });
+
   it('maps server validation codes to the corresponding field and keeps the form open', async () => {
     await setupVisit('closed', true);
     await page.route(resultApi, (route) =>

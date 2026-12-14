@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isCancelledError, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
@@ -284,7 +284,11 @@ function VisitPage({ id, fromAppointment }: { id: string; fromAppointment: boole
         cache.setQueryData([...emrKey(orgId), fromAppointment ? 'appointment' : 'visit', id], next)
       }
       reload={async () => {
-        await visit.refetch({ throwOnError: true });
+        try {
+          await visit.refetch({ throwOnError: true });
+        } catch (error) {
+          if (!isCancelledError(error)) throw error;
+        }
       }}
     />
   );

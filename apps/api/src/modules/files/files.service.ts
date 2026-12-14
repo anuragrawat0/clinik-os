@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { addAbortListener } from 'node:events';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { forbidden, notFound } from '../../core/access/access';
@@ -9,7 +10,12 @@ import { files, fileTypes } from '../../core/db/schema/m3b';
 import { runInTenant } from '../../core/jobs/run-in-tenant';
 import { StorageFailure } from '../../core/logging/startup-failure';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
-import { FILE_STORAGE, type FileStorage } from './storage';
+import {
+  FILE_STORAGE,
+  STORAGE_INSPECT_TIMEOUT_MS,
+  STORAGE_REMOVE_TIMEOUT_MS,
+  type FileStorage,
+} from './storage';
 
 type File = typeof files.$inferSelect;
 export type UploadInput = {
@@ -20,6 +26,19 @@ export type UploadInput = {
 };
 
 const unavailableFile = () => new HttpException({ code: 'FILE_NOT_AVAILABLE' }, 409);
+
+async function withStorageTimeout<T>(ms: number, call: (signal: AbortSignal) => Promise<T>) {
+  const signal = AbortSignal.timeout(ms);
+  let listener: ReturnType<typeof addAbortListener> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    listener = addAbortListener(signal, () => reject(signal.reason));
+  });
+  try {
+    return await Promise.race([deadline, call(signal)]);
+  } finally {
+    listener?.[Symbol.dispose]();
+  }
+}
 
 @Injectable()
 export class FilesService {
@@ -80,7 +99,9 @@ export class FilesService {
 
     actor.afterCommit(async () => {
       const actual = await this.storageCall('inspect', (storage) =>
-        storage.inspect(file.storageKey),
+        withStorageTimeout(STORAGE_INSPECT_TIMEOUT_MS, (signal) =>
+          storage.inspect(file.storageKey, signal),
+        ),
       );
       if (!actual) throw new HttpException({ code: 'FILE_UPLOAD_MISSING' }, 409);
       const valid =
@@ -88,7 +109,12 @@ export class FilesService {
         actual.sizeBytes === file.sizeBytes &&
         file.sha256?.equals(actual.sha256);
       const status = valid ? 'available' : 'rejected';
-      if (!valid) await this.storageCall('remove', (storage) => storage.remove(file.storageKey));
+      if (!valid)
+        await this.storageCall('remove', (storage) =>
+          withStorageTimeout(STORAGE_REMOVE_TIMEOUT_MS, (signal) =>
+            storage.remove(file.storageKey, signal),
+          ),
+        );
       response.status = await runInTenant(this.database.db, actor.orgId, async (tx) => {
         const [updated] = await tx
           .update(files)

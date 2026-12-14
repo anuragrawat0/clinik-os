@@ -44,7 +44,13 @@ const messages: Readonly<Record<string, string>> = {
   INVALID_TOKEN: 'This link has expired or was already used. Request a new one.',
   INVALID_CREDENTIALS: 'Unable to sign in. Check your email and password.',
   SELF_GRANT_FORBIDDEN: 'You cannot change your own roles.',
+  LAST_ROLE: 'Assign another clinic role before revoking this role.',
   EMPTY_ROLES: 'Keep at least one role or use Remove to remove this member from the clinic.',
+  CSRF_REJECTED: 'Reload the page before trying again.',
+  REAUTH_IN_PROGRESS: 'Another security check is in progress. Wait a moment and try again.',
+  REQUEST_FAILED: 'The request could not be completed. Try again.',
+  SERVICE_UNAVAILABLE: 'The service is temporarily unavailable. Try again later.',
+  // REQUEST_CLOSED is returned after the client disconnects, so there is no UI message.
   RATE_LIMITED: 'Too many attempts. Wait a moment and try again.',
   UNAUTHENTICATED: 'Your session ended. Sign in again to continue.',
   VALIDATION_ERROR: 'Check the fields and try again.',
@@ -82,6 +88,7 @@ const fallbackMessages: Readonly<Partial<Record<number, string>>> = {
   401: messages.UNAUTHENTICATED,
   403: messages.FORBIDDEN,
   404: messages.NOT_FOUND,
+  503: messages.SERVICE_UNAVAILABLE,
 };
 
 type SeriesConflict = { startsAt: string; reason: string };

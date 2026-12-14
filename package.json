@@ -19,6 +19,7 @@
     "seed:synthea": "node apps/api/dist/cli/seed-synthea.js",
     "api:openapi": "pnpm --filter @clinik/api openapi:generate",
     "api:client": "pnpm --filter @clinik/web api:client",
+    "phi:log-scan": "node scripts/phi-log-scan.mjs",
     "boundary:check": "depcruise --config dependency-cruiser.config.cjs apps/api/src apps/web/src packages/shared/src --output-type err"
   },
   "devDependencies": {

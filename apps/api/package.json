@@ -7,9 +7,9 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs && pnpm openapi:generate",
-    "start:dev": "tsx watch src/main.ts",
+    "start:dev": "node --env-file=../../.env --env-file-if-exists=../../.env.host --watch --import tsx src/main.ts",
     "start:prod": "node dist/main.js",
-    "worker:dev": "tsx watch src/worker.ts",
+    "worker:dev": "node --env-file=../../.env --env-file-if-exists=../../.env.host --watch --import tsx src/worker.ts",
     "worker:start": "node dist/worker.js",
     "db:migrate": "node dist/core/db/migrate.js up",
     "db:rollback": "node dist/core/db/migrate.js down",

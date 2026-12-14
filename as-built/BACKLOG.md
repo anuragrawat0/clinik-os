@@ -2,6 +2,10 @@
 
 ## Backlog
 
+- **M3-F07 chart pagination.** The largest seeded chart returned 566,995 bytes in 155, 112 and 103 ms across three requests. It contained 1,057 labs and 109 timeline entries. Agree on chart bounds and audited pagination in an ADR before embedding the chart in the M4 call panel. [M3 audit](audits/2026-12-14-m3-audit.md)
+- **M3-F09 check-in date limit.** Check-in currently has no date limit for demo testing. Revisit the appropriate allowed date window before M7.
+- **M4 video visit start.** The assigned doctor will start the video visit without a desk check-in. Record the D45 amendment and implementation in M4. [D45](adr/D45-encounter-lifecycle.md)
+
 - **F6 diagnosis authorship.** Revisit a composite encounter authorship foreign key if a future diagnosis writer cannot enforce ownership in the service. OD-3 keeps the §7 schema and service enforcement for M3a. [Review](audits/2026-12-12-m3a-review.md#3-findings)
 - **F7 unsigned cancelled prescriptions.** Consider a forward migration to make unsigned cancellation terminal at the database boundary if a future writer bypasses the transition service. DATABASE_DESIGN §10 assigns transition checks to the service in this slice. [Review](audits/2026-12-12-m3a-review.md#3-findings)
 - **Abandon visit.** Revisit a dedicated workflow if early-departure handling needs one. For M3a, OD-4 uses a short signed SOAP note and visit completion. [D45](adr/D45-encounter-lifecycle.md)

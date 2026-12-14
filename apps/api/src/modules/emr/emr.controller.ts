@@ -53,7 +53,7 @@ import {
   amendInput,
   diagnosisInput,
   diagnosisUpdateInput,
-  prescriptionInput,
+  parsePrescriptionInput,
   soapInput,
 } from './emr-input';
 
@@ -281,7 +281,7 @@ export class EmrController {
     return this.records.savePrescription(
       actor,
       tenantResourceId(id),
-      parseInput(prescriptionInput, body),
+      parsePrescriptionInput(body),
       meta,
     );
   }
@@ -301,7 +301,7 @@ export class EmrController {
     return this.records.savePrescription(
       actor,
       tenantResourceId(id),
-      parseInput(prescriptionInput, body),
+      parsePrescriptionInput(body),
       meta,
       tenantResourceId(prescriptionId),
     );

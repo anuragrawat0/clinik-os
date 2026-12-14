@@ -1,6 +1,10 @@
 'use client';
 
-import { commonIcd10Diagnoses } from '@clinik/shared';
+import {
+  commonIcd10Diagnoses,
+  isPrescriptionQuantity,
+  prescriptionNumberLimits,
+} from '@clinik/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
@@ -12,7 +16,11 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { LoadError, ReadError, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
-import { resourceData, unconfirmedPrescriptionSave } from '@/lib/api-client/problems';
+import {
+  problemFieldErrors,
+  resourceData,
+  unconfirmedPrescriptionSave,
+} from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { DiagnosisActions } from './diagnosis-actions';
 import {
@@ -130,6 +138,17 @@ const itemFields = [
   ['frequency', 'Frequency', 100],
   ['instructions', 'Instructions', 1000],
 ] as const;
+const numberFields = [
+  ['durationDays', 'Duration in days', 'Enter a whole number from 1 to 32,767.'],
+  [
+    'quantity',
+    'Quantity',
+    'Enter a quantity from 0.01 to 99,999,999.99 with up to two decimal places.',
+  ],
+  ['refills', 'Refills', 'Enter a whole number from 0 to 12.'],
+] as const;
+const invalidField = 'Check this field and try again.';
+type FieldErrors = Partial<Record<string, string>>;
 
 function PrescriptionForm({
   initial,
@@ -139,7 +158,7 @@ function PrescriptionForm({
   error,
 }: {
   initial?: Prescription;
-  onSave: (body: PrescriptionInput) => void;
+  onSave: (body: PrescriptionInput, onError: (error: unknown) => void) => void;
   onCancel: () => void;
   busy: boolean;
   error?: unknown;
@@ -148,7 +167,30 @@ function PrescriptionForm({
   const [rows, setRows] = useState<{ key: number; item?: Item }[]>(
     () => initial?.items.map((item, key) => ({ key, item })) ?? [{ key: 0 }],
   );
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const next = useRef(rows.length);
+
+  function fieldError(name: string, message?: string) {
+    setFieldErrors((errors) => ({ ...errors, [name]: message }));
+  }
+
+  function showServerErrors(failure: unknown) {
+    const codes = problemFieldErrors(failure);
+    const errors: FieldErrors = {};
+    if (codes.notes === 'INVALID_PRESCRIPTION_FIELD') errors.notes = invalidField;
+    rows.forEach(({ key }, index) => {
+      for (const [name, , message] of numberFields) {
+        if (Object.hasOwn(codes, `items.${index}.${name}`)) errors[`${name}-${key}`] = message;
+      }
+      for (const [name] of itemFields) {
+        if (codes[`items.${index}.${name}`] === 'INVALID_PRESCRIPTION_FIELD') {
+          errors[`${name}-${key}`] = invalidField;
+        }
+      }
+    });
+    setFieldErrors(errors);
+  }
+
   return (
     <form
       method="post"
@@ -159,8 +201,12 @@ function PrescriptionForm({
         event.preventDefault();
         if (!hydrated || busy) return;
         const data = new FormData(event.currentTarget);
+        const errors: FieldErrors = {};
         const items = rows.map(({ key, item }) => {
           const durationDays = textField(data, `durationDays-${key}`);
+          const quantity = textField(data, `quantity-${key}`);
+          if (quantity && !isPrescriptionQuantity(quantity))
+            errors[`quantity-${key}`] = numberFields[1][2];
           return {
             medicationDisplay: textField(data, `medicationDisplay-${key}`),
             medicationCode: item?.medicationCode,
@@ -169,12 +215,14 @@ function PrescriptionForm({
             route: textField(data, `route-${key}`) || null,
             frequency: textField(data, `frequency-${key}`) || null,
             instructions: textField(data, `instructions-${key}`) || null,
-            quantity: textField(data, `quantity-${key}`) || null,
+            quantity: quantity || null,
             durationDays: durationDays ? Number(durationDays) : null,
             refills: Number(textField(data, `refills-${key}`) || '0'),
           };
         });
-        onSave({ notes: textField(data, 'notes') || null, items });
+        setFieldErrors(errors);
+        if (Object.keys(errors).length) return;
+        onSave({ notes: textField(data, 'notes') || null, items }, showServerErrors);
       }}
     >
       {rows.map(({ key, item }, index) => (
@@ -185,7 +233,7 @@ function PrescriptionForm({
         >
           <legend className="px-1 font-semibold">Medication {index + 1}</legend>
           {itemFields.map(([name, label, limit]) => (
-            <FormField key={name} label={label}>
+            <FormField key={name} label={label} error={fieldErrors[`${name}-${key}`]}>
               {(props) => (
                 <Input
                   {...props}
@@ -193,47 +241,40 @@ function PrescriptionForm({
                   defaultValue={item?.[name] ?? ''}
                   maxLength={limit}
                   required={name === 'medicationDisplay'}
+                  onChange={() => fieldError(`${name}-${key}`)}
                 />
               )}
             </FormField>
           ))}
-          <FormField label="Duration in days">
-            {(props) => (
-              <Input
-                {...props}
-                type="number"
-                min={1}
-                max={32767}
-                name={`durationDays-${key}`}
-                defaultValue={item?.durationDays ?? ''}
-              />
-            )}
-          </FormField>
-          <FormField label="Quantity">
-            {(props) => (
-              <Input
-                {...props}
-                type="number"
-                min="0.01"
-                max="99999999.99"
-                step="0.01"
-                name={`quantity-${key}`}
-                defaultValue={item?.quantity ?? ''}
-              />
-            )}
-          </FormField>
-          <FormField label="Refills">
-            {(props) => (
-              <Input
-                {...props}
-                type="number"
-                min={0}
-                max={12}
-                name={`refills-${key}`}
-                defaultValue={item?.refills ?? 0}
-              />
-            )}
-          </FormField>
+          {numberFields.map(([name, label, message]) => {
+            const field = `${name}-${key}`;
+            return (
+              <FormField key={name} label={label} error={fieldErrors[field]}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    {...prescriptionNumberLimits[name]}
+                    type="number"
+                    name={field}
+                    defaultValue={item?.[name] ?? (name === 'refills' ? 0 : '')}
+                    onChange={({ currentTarget: { validity, value } }) =>
+                      fieldError(
+                        field,
+                        !validity.valid ||
+                          (name === 'quantity' && value && !isPrescriptionQuantity(value))
+                          ? message
+                          : undefined,
+                      )
+                    }
+                    onInvalid={(event) => {
+                      event.preventDefault();
+                      fieldError(field, message);
+                    }}
+                  />
+                )}
+              </FormField>
+            );
+          })}
           {rows.length > 1 && (
             <Button
               type="button"
@@ -245,7 +286,7 @@ function PrescriptionForm({
           )}
         </fieldset>
       ))}
-      <FormField label="Prescription notes">
+      <FormField label="Prescription notes" error={fieldErrors.notes}>
         {(props) => (
           <Input
             {...props}
@@ -253,6 +294,7 @@ function PrescriptionForm({
             maxLength={2000}
             defaultValue={initial?.notes ?? ''}
             disabled={busy}
+            onChange={() => fieldError('notes')}
           />
         )}
       </FormField>
@@ -453,9 +495,12 @@ export function Prescriptions({
               change.reset();
               setEditing(undefined);
             }}
-            onSave={(body) =>
+            onSave={(body, onError) =>
               void run(() =>
-                change.mutateAsync({ body, id: editing === 'new' ? undefined : editing.id }),
+                change.mutateAsync(
+                  { body, id: editing === 'new' ? undefined : editing.id },
+                  { onError },
+                ),
               )
             }
           />
