@@ -27,6 +27,16 @@ const timeLabel = (instant: string, zone: string) =>
     timeZone: zone,
   }).format(new Date(instant));
 
+function countdown(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    return `${days} ${days === 1 ? 'day' : 'days'} ${hours % 24} h`;
+  }
+  if (hours > 0) return `${hours} h ${Math.floor((seconds % 3600) / 60)} min`;
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 function Waiting({ visit }: { visit: Visit }) {
   const initialSeconds = Math.max(
     0,
@@ -49,10 +59,7 @@ function Waiting({ visit }: { visit: Visit }) {
         Opens at {clinicalTime(visit.opensAt, visit.timezone)} · {visit.timezone}
       </p>
       <p>
-        Opens in{' '}
-        <time>
-          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-        </time>
+        Opens in <time>{countdown(seconds)}</time>
       </p>
     </>
   );
@@ -88,12 +95,12 @@ function DeviceCheck() {
   );
 }
 
-function JoinVideo({ target }: { target: VideoTarget }) {
+function JoinVideo({ target, videoMode }: { target: VideoTarget; videoMode: Visit['videoMode'] }) {
   const run = useSingleFlightSubmit();
   const hydrated = useHydrated();
   const join = useMutation({ gcTime: 0, mutationFn: () => videoToken(target) });
   if (join.data) {
-    return join.data.roomUrl ? (
+    return videoMode === 'daily' && join.data.roomUrl ? (
       <iframe
         className="aspect-video min-h-64 w-full rounded-md border-0 bg-muted"
         title="Video call"
@@ -122,17 +129,35 @@ function JoinVideo({ target }: { target: VideoTarget }) {
   );
 }
 
-export function CallPanel({ visit, patient }: { visit: Visit; patient: boolean }) {
+export function CallPanel({
+  visit,
+  patient,
+  closeConfirmed = true,
+  endedMessage = 'The call has ended.',
+}: {
+  visit: Visit;
+  patient: boolean;
+  closeConfirmed?: boolean;
+  endedMessage?: string;
+}) {
   const active = visit.state === 'ready' || visit.state === 'live';
   return (
     <Card className="grid justify-items-start gap-3" aria-label="Video call">
       <CardTitle>Video call</CardTitle>
       {visit.state === 'waiting' && <Waiting visit={visit} />}
-      {visit.state === 'ended' && <p role="status">The call has ended.</p>}
+      {visit.state === 'ended' && (
+        <p role="status">{closeConfirmed ? endedMessage : 'New joins are closed.'}</p>
+      )}
       {visit.state === 'expired' && <p role="status">The video visit window has expired.</p>}
       {visit.state === 'unavailable' && <p role="status">This video visit is unavailable.</p>}
       {patient && (active || visit.state === 'waiting') && <DeviceCheck />}
-      {active && <JoinVideo target={{ orgId: visit.organizationId, id: visit.id, patient }} />}
+      {active && (
+        <JoinVideo
+          key={visit.videoMode}
+          videoMode={visit.videoMode}
+          target={{ orgId: visit.organizationId, id: visit.id, patient }}
+        />
+      )}
     </Card>
   );
 }

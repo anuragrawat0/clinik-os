@@ -22,6 +22,7 @@ export class VideoVisitDto {
   @ApiProperty({ type: Date }) closesAt!: Date;
   @ApiProperty({ type: Date }) serverNow!: Date;
   @ApiProperty({ enum: videoStates }) state!: (typeof videoStates)[number];
+  @ApiProperty({ enum: ['daily', 'fake'] }) videoMode!: 'daily' | 'fake';
   @ApiProperty({ type: Boolean }) canStart!: boolean;
   @ApiProperty({ type: Boolean }) canChat!: boolean;
   @ApiProperty({ type: Boolean }) visitStarted!: boolean;

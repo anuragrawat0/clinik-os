@@ -3,6 +3,7 @@ import { runMigrations } from '../../src/core/db/migrate';
 import {
   createM3bMigrationFixture,
   createM4MigrationFixture,
+  createM4ProvisioningMigrationFixture,
   organizationA,
   organizationB,
   startDatabaseHarness,
@@ -135,5 +136,42 @@ describe('0011 migration', () => {
     await runMigrations(url, 'up', m4.directory);
     expect(await catalog()).toEqual(applied);
     expect(await session()).toMatchObject({ opens_at: first.opens_at, closes_at: first.closes_at });
+  });
+
+  it('rolls 0012 up/down/up from populated 0011 and retains the existing room name', async () => {
+    const provision = await createM4ProvisioningMigrationFixture();
+    const url = db.connectionString('clinic_migrator');
+    try {
+      await runMigrations(url, 'up', m4.directory);
+      const select = async (columns: string) =>
+        (
+          await db.adminPool.query(
+            `SELECT ${columns} FROM video_sessions WHERE appointment_id = $1`,
+            [appointment],
+          )
+        ).rows[0];
+      const existing = await select('id, provider_room_name');
+      await db.adminPool.query(
+        `INSERT INTO audit_logs (organization_id,actor_type,action,resource_type,resource_id,outcome)
+         VALUES ($1,'user','video.join','video_session',$2,'success')`,
+        [organizationA, existing.id],
+      );
+      const fields = 'id, provider_room_name, room_creation_claimed, pending_room_deletions';
+      for (const phase of ['up', 'down', 'up'] as const) {
+        await runMigrations(url, phase, provision.directory);
+        if (phase === 'up')
+          expect(await select(fields)).toEqual({
+            ...existing,
+            room_creation_claimed: true,
+            pending_room_deletions: [],
+          });
+        else {
+          await expect(select(fields)).rejects.toMatchObject({ code: '42703' });
+          expect(await select('id, provider_room_name')).toEqual(existing);
+        }
+      }
+    } finally {
+      await provision.dispose();
+    }
   });
 });

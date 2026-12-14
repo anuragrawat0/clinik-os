@@ -12,6 +12,8 @@ const doctorPage = `/o/fixture/appointments/${appointment}/room`;
 const patientPage = `/portal/${org}/visits/${session}/join`;
 const stamp = '2030-05-06T12:15:00.000Z';
 const before = '2030-05-06T11:59:45.000Z';
+const longBefore = '2030-05-04T23:59:00.000Z';
+const unexpectedRoom = 'https://fake-mode-fixture.daily.co/should-not-load';
 const authorMessage = 'synthetic-wf4-private-chat doctor';
 const patientMessage = 'synthetic-wf4-private-chat patient';
 const check = expect.configure({ timeout: 12_000 });
@@ -27,6 +29,7 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
 
   it('waits, checks devices, joins fake video, keeps failed chat text, and signs SOAP and a prescription', async () => {
     let state: Schema['VideoVisitDto']['state'] = 'waiting';
+    let waitingNow = longBefore;
     let visitStarted = false;
     let closed = false;
     let failChat = true;
@@ -47,6 +50,7 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
       amendmentReason: null,
     };
     const readPaths: string[] = [];
+    const externalRequests: string[] = [];
     async function open(path: string, patient: boolean): Promise<Page> {
       const page = await browser.newPage();
       await page.addInitScript(() => {
@@ -58,6 +62,10 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
       });
       await page.route('**/*', async (route) => {
         const url = new URL(route.request().url());
+        if (url.origin !== origin) {
+          externalRequests.push(url.origin);
+          return route.abort();
+        }
         const resource = url.pathname;
         const method = route.request().method();
         const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
@@ -102,8 +110,9 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
             startsAt: '2030-05-06T12:10:00.000Z',
             opensAt: '2030-05-06T12:00:00.000Z',
             closesAt: '2030-05-06T12:45:00.000Z',
-            serverNow: state === 'waiting' ? before : stamp,
+            serverNow: state === 'waiting' ? waitingNow : stamp,
             state,
+            videoMode: 'fake',
             canStart: !patient && state === 'ready',
             visitStarted: !patient && visitStarted,
             canChat: state === 'ready' || state === 'live',
@@ -147,7 +156,7 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
           } satisfies Schema['ChatPageDto']);
         }
         if (resource.endsWith('/token'))
-          return reply({ roomUrl: null } satisfies Schema['VideoTokenDto']);
+          return reply({ roomUrl: unexpectedRoom } satisfies Schema['VideoTokenDto']);
         if (resource.endsWith('/end')) {
           state = 'ended';
           if (++endCalls === 1) return reply({ code: 'DAILY_UNAVAILABLE' }, 503);
@@ -228,7 +237,9 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
     try {
       await check(doctor.getByText('Waiting for the video visit')).toBeVisible();
       await check(patient.getByText('Waiting for the video visit')).toBeVisible();
-      await check(patient.getByText(/Opens in/)).toBeVisible();
+      await check(patient.getByText('Opens in 1 day 12 h')).toBeVisible();
+      waitingNow = before;
+      await check(patient.getByText(/^Opens in 00:\d\d$/)).toBeVisible();
       for (const page of [doctor, patient]) {
         await check(page.getByText(/5:40\s*PM.*Asia\/Kolkata/)).toBeVisible();
       }
@@ -239,7 +250,9 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
       for (const page of [doctor, patient]) {
         await page.getByRole('button', { name: 'Join video' }).click();
         await check(page.getByText('Video unavailable (test mode)')).toBeVisible();
+        await check(page.locator('iframe')).toHaveCount(0);
       }
+      expect(externalRequests).toEqual([]);
       await doctor.getByLabel('Message', { exact: true }).fill(authorMessage);
       await doctor.getByRole('button', { name: 'Send message' }).click();
       await check(doctor.getByRole('alert')).toBeVisible();
@@ -267,7 +280,9 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
       await check(
         doctor.getByText('The provider could not close the room. Select End call again to retry.'),
       ).toBeVisible();
-      await check(doctor.getByText('The call has ended.')).toBeVisible();
+      await check(doctor.getByText('New joins are closed.')).toBeVisible();
+      await check(doctor.getByText('The call has ended.')).toHaveCount(0);
+      await check(doctor.getByRole('button', { name: 'End call' })).toBeEnabled();
       await doctor.getByRole('button', { name: 'End call' }).click();
       await check(doctor.getByRole('button', { name: 'End call' })).toHaveCount(0);
       expect(endCalls).toBe(2);
@@ -283,6 +298,9 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
       }
       await doctor.getByRole('button', { name: 'Complete visit' }).click();
       await check(doctor.getByText('Visit completed')).toBeVisible();
+      await doctor.reload();
+      await check(doctor.getByText('This call has ended', { exact: true })).toBeVisible();
+      await check(doctor.getByRole('button', { name: 'End call' })).toHaveCount(0);
       expect(readPaths).toContain(`/api/v1/orgs/${org}/video-sessions/${session}/chart`);
       expect(readPaths.some((path) => path.includes(chartPatient))).toBe(false);
     } finally {
@@ -290,4 +308,83 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
       await patient.close();
     }
   }, 60_000);
+
+  it('shows a cancelled video appointment normally after the staff endpoint saves it', async () => {
+    const page = await browser.newPage();
+    const path = `/o/fixture/appointments/${appointment}/cancel-fixture`;
+    const api = `/api/v1/orgs/${org}/appointments/${appointment}`;
+    const visit: Schema['AppointmentDto'] = {
+      id: appointment,
+      doctorId: userId,
+      branchId,
+      patientId: chartPatient,
+      seriesId: null,
+      patientName: 'Synthetic Patient',
+      doctorName: 'Synthetic Doctor',
+      branchName: 'Synthetic Branch',
+      timezone: 'Asia/Kolkata',
+      visitMode: 'video',
+      status: 'scheduled',
+      startsAt: stamp,
+      endsAt: '2030-05-06T12:45:00.000Z',
+      reason: null,
+      version: 1,
+    };
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === path)
+        return route.fulfill({
+          contentType: 'text/html',
+          body: '<meta charset="utf-8"><main id="root"></main><script src="/fixture.js"></script>',
+        });
+      if (url.pathname === '/fixture.js')
+        return route.fulfill({ contentType: 'text/javascript', body: bundle });
+      if (url.pathname === '/api/v1/auth/me')
+        return route.fulfill({
+          json: {
+            user: {
+              id: userId,
+              email: 'synthetic@example.test',
+              fullName: 'Synthetic Owner',
+              isPlatformAdmin: false,
+              emailVerifiedAt: stamp,
+            },
+            memberships: [
+              {
+                organizationId: org,
+                organizationName: 'Synthetic Clinic',
+                organizationSlug: 'fixture',
+                status: 'active',
+                organizationStatus: 'active',
+                roles: [{ role: 'org_owner', branchId: null }],
+              },
+            ],
+            patientProfiles: [],
+          } satisfies Schema['MeResponseDto'],
+        });
+      if (url.pathname === api) return route.fulfill({ json: visit });
+      if (url.pathname === `${api}/cancel`) {
+        expect(route.request().postDataJSON()).toEqual({ reasonCode: 'patient_request' });
+        visit.status = 'cancelled';
+        visit.version = 2;
+        return route.fulfill({
+          json: { id: appointment, status: visit.status, version: visit.version },
+        });
+      }
+      return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
+    });
+    try {
+      await page.goto(origin + path);
+      const drawer = page.getByRole('dialog', { name: 'Appointment' });
+      await drawer.getByRole('button', { name: 'Cancel appointment', exact: true }).click();
+      await drawer.getByLabel('Cancellation reason').selectOption('patient_request');
+      await drawer.getByRole('button', { name: 'Cancel this appointment' }).click();
+      await check(drawer.getByText('Cancelled · Video')).toBeVisible();
+      await check(drawer.getByRole('alert')).toHaveCount(0);
+      await check(drawer.getByRole('button', { name: 'Cancel this appointment' })).toHaveCount(0);
+    } finally {
+      await page.close();
+    }
+  });
 });

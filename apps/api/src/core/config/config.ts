@@ -50,6 +50,7 @@ const apiConfigSchema = commonConfigSchema
     ENABLE_SWAGGER: swaggerEnabled,
     API_PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
     DATABASE_URL: z.string().url(),
+    DAILY_MODE: z.enum(['real', 'fake']).optional(),
     DAILY_API_KEY: z
       .string()
       .trim()
@@ -71,13 +72,24 @@ const apiConfigSchema = commonConfigSchema
       .default('http://127.0.0.1:3000'),
   })
   .superRefine((config, context) => {
-    if (!config.DAILY_API_KEY && config.NODE_ENV === 'production')
+    if (config.NODE_ENV === 'production' && config.DAILY_MODE === 'fake') {
+      context.addIssue({
+        code: 'custom',
+        path: ['DAILY_MODE'],
+        message: 'Fake video is development or test only',
+      });
+      return;
+    }
+    const real =
+      config.DAILY_MODE !== 'fake' &&
+      (config.DAILY_MODE === 'real' || config.NODE_ENV === 'production' || !!config.DAILY_API_KEY);
+    if (real && !config.DAILY_API_KEY)
       context.addIssue({
         code: 'custom',
         path: ['DAILY_API_KEY'],
         message: 'DAILY_API_KEY is required',
       });
-    if (config.DAILY_API_KEY && !config.DAILY_DOMAIN)
+    if (real && !config.DAILY_DOMAIN)
       context.addIssue({
         code: 'custom',
         path: ['DAILY_DOMAIN'],
@@ -94,7 +106,13 @@ export type ApiConfig = z.infer<typeof apiConfigSchema>;
 export type WorkerConfig = z.infer<typeof workerConfigSchema>;
 
 export function loadApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
-  return apiConfigSchema.parse({ ...env, DAILY_DOMAIN: env.DAILY_DOMAIN?.trim() || undefined });
+  const mode = env.DAILY_MODE?.trim() || undefined;
+  return apiConfigSchema.parse({
+    ...env,
+    DAILY_MODE: mode,
+    DAILY_API_KEY: mode === 'fake' ? undefined : env.DAILY_API_KEY,
+    DAILY_DOMAIN: mode === 'fake' ? undefined : env.DAILY_DOMAIN?.trim() || undefined,
+  });
 }
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {

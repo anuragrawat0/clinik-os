@@ -120,7 +120,9 @@ export function logApiStartupFailure(
       ? [
           ...new Set(
             error.issues.flatMap(({ path: [field] }) =>
-              field === 'DAILY_API_KEY' || field === 'DAILY_DOMAIN' ? [field] : [],
+              field === 'DAILY_MODE' || field === 'DAILY_API_KEY' || field === 'DAILY_DOMAIN'
+                ? [field]
+                : [],
             ),
           ),
         ]

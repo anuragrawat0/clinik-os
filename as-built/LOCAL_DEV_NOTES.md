@@ -168,8 +168,8 @@ Run `pnpm phi:log-scan <captured-log>` against UTF-8 test or service logs. The C
 
 ### Daily and patient invitations
 
-Leave `DAILY_API_KEY` empty in development to use the fake provider. Joining displays “Video unavailable (test mode)” and leaves the chat and clinical side panel available.
+The host template sets `DAILY_MODE=fake`. The API ignores Daily credentials in this mode, and the web blocks Daily frames. Joining displays “Video unavailable (test mode)” and leaves chat and the clinical side panel available.
 
-For a real call on a disposable host setup, set `DAILY_API_KEY` to the sandbox API key in `.env.host` and `DAILY_DOMAIN` to the Daily hostname, such as `clinic-sandbox.daily.co`. Restart the host API and web processes after changing these settings. The web needs the domain at build time when using a production build. The Daily API key belongs to the API environment only.
+For a real call on a disposable host setup, set `DAILY_MODE=real` and `DAILY_DOMAIN` to the Daily hostname, such as `clinic-sandbox.daily.co`. Supply `DAILY_API_KEY` in the API terminal environment. Restart the host API and web processes after changing these settings. Supply the mode and domain at web build time for a production build.
 
 Create a synthetic, verified patient with an email address, book a video visit, and send **Invite to portal** from their profile. Open the invitation from local Mailpit at `http://127.0.0.1:8025` in a separate browser profile. Accept it and sign in to **My video visits**. Use **Today** or the appointment's **Consultation room** link in the doctor's browser. [Host template](../.env.host.example)

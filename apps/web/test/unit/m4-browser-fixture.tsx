@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { Providers } from '@/components/providers';
+import { AppointmentDrawer } from '@/features/appointments/appointment-drawer';
 import { ClinicShell } from '@/features/m1/shell';
 import { DoctorRoom } from '@/features/telehealth/doctor-room';
 import { PortalJoin } from '@/features/telehealth/portal';
@@ -14,7 +15,11 @@ createRoot(root).render(
       <PortalJoin clinicId={params[2]} sessionId={params[4]} />
     ) : (
       <ClinicShell slug={params[2]}>
-        <DoctorRoom appointmentId={params[4]} />
+        {params[5] === 'cancel-fixture' ? (
+          <AppointmentDrawer id={params[4]} doctors={[]} onClose={() => {}} />
+        ) : (
+          <DoctorRoom appointmentId={params[4]} />
+        )}
       </ClinicShell>
     )}
   </Providers>,

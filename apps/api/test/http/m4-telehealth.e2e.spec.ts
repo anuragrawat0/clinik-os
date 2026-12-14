@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '../../src/core/logging/logger';
 import { DAILY, DailyClient, type FakeDailyClient } from '../../src/modules/telehealth/daily';
 import { AuthMailer } from '../../src/modules/notifications/auth-mailer';
 import { organizationA, organizationB } from '../db/harness';
@@ -188,7 +189,6 @@ describe('M4 telehealth and portal acceptance', () => {
       name: expect.stringMatching(/^[a-f0-9]{32}$/),
       privacy: 'private',
       properties: {
-        nbf: session.opens.getTime() / 1000,
         exp: session.closes.getTime() / 1000,
         eject_at_room_exp: true,
         enable_recording: false,
@@ -225,6 +225,33 @@ describe('M4 telehealth and portal acceptance', () => {
     ).toBe('VIDEO_WINDOW_CLOSED');
   });
 
+  it('logs create-room when the first join cannot create a missing Daily room', async () => {
+    const session = await room((await book()).appointment);
+    clock.set(session.opens);
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ info: 'synthetic-provider-detail' }, { status: 502 }));
+    const client = new DailyClient('synthetic-m4-key', 'fixture.daily.co', fetcher);
+    vi.spyOn(provider, 'ensureRoom').mockImplementationOnce((input) => client.ensureRoom(input));
+    const diagnostics = vi.spyOn(logger, 'warn');
+    const response = await http.call('post', `${session.staff}/token`, doctor.cookie).expect(503);
+    expect(response.body.code).toBe('DAILY_UNAVAILABLE');
+    expect(response.text).not.toContain('synthetic-provider-detail');
+    expect(fetcher.mock.calls.map(([url, options]) => [String(url), options?.method])).toEqual([
+      [expect.stringMatching(/^https:\/\/api\.daily\.co\/v1\/rooms\/[a-f0-9]{32}$/), 'POST'],
+      ['https://api.daily.co/v1/rooms', 'POST'],
+    ]);
+    expect(
+      diagnostics.mock.calls.filter(([, message]) => message === 'Video provider request failed'),
+    ).toEqual([
+      [
+        { step: 'create-room', httpStatus: 502, errorName: 'HttpError' },
+        'Video provider request failed',
+      ],
+    ]);
+  });
+
   it('moves the provider window after commit and handles visit mode conversions', async () => {
     const { appointment } = await book(patientId, 11, 'in_person');
     await http.call('get', `${appointment}/video-session`, doctor.cookie).expect(404);
@@ -247,7 +274,6 @@ describe('M4 telehealth and portal acceptance', () => {
       room: {
         privacy: 'private',
         properties: {
-          nbf: (movedTo.getTime() - 10 * MINUTE) / 1000,
           exp: (movedTo.getTime() + 35 * MINUTE) / 1000,
         },
       },
@@ -258,6 +284,48 @@ describe('M4 telehealth and portal acceptance', () => {
       .send({ visitMode: 'in_person', startsAt: movedTo, override: { durationMinutes: 5 } })
       .expect(200);
     await http.call('post', `${session.staff}/token`, doctor.cookie).expect(404);
+  });
+
+  it('moves a future provider gate into an open window with a fresh room name', async () => {
+    const { appointment } = await book();
+    const session = await room(appointment);
+    clock.set(session.opens);
+    await http.call('post', `${session.staff}/token`, doctor.cookie).expect(200);
+    const previous = issuedRoom();
+    const later = new Date(initial.getTime() + 35 * MINUTE);
+    await http
+      .call('post', `${appointment}/reschedule`, owner.cookie)
+      .set('If-Match', '1')
+      .send({ startsAt: later, override: { durationMinutes: 5 } })
+      .expect(200);
+    expect(provider.calls.at(-1)).toMatchObject({
+      step: 'update',
+      room: {
+        name: previous.name,
+        properties: { nbf: later.getTime() / 1000 - 600 },
+      },
+    });
+    expect(provider.accepts(previous.token, previous.name)).toBe(false);
+    const remove = vi
+      .spyOn(provider, 'deleteRoom')
+      .mockImplementationOnce((name) => unavailableDaily().deleteRoom(name));
+    await http
+      .call('post', `${appointment}/reschedule`, owner.cookie)
+      .set('If-Match', '2')
+      .send({
+        startsAt: new Date(initial.getTime() + 7 * MINUTE),
+        override: { durationMinutes: 5 },
+      })
+      .expect(200);
+    await http.call('post', `${session.staff}/token`, doctor.cookie).expect(200);
+    const replacement = issuedRoom();
+    expect(remove.mock.calls).toEqual([[previous.name], [previous.name]]);
+    expect(replacement.name).not.toBe(previous.name);
+    expect(provider.calls.findLast((call) => call.step === 'ensure')).not.toHaveProperty(
+      'room.properties.nbf',
+    );
+    expect(provider.accepts(replacement.token, replacement.name)).toBe(true);
+    expect(provider.accepts(previous.token, previous.name)).toBe(false);
   });
 
   it('starts video without check-in, rejects outside the window, and requires a signed note', async () => {
@@ -371,7 +439,7 @@ describe('M4 telehealth and portal acceptance', () => {
     ).toEqual(['GET', 'GET', 'POST', 'POST']);
   });
 
-  it('expires issued credentials after End commits and retries a failed provider update', async () => {
+  it('deletes the room after End commits and retries a failed provider deletion', async () => {
     const { appointment } = await book();
     const session = await room(appointment);
     const linked = await accept((await invite()).path);
@@ -380,18 +448,18 @@ describe('M4 telehealth and portal acceptance', () => {
     await http.call('post', `${session.portal}/token`, linked).expect(200);
     const { token, name } = issuedRoom();
     expect(provider.accepts(token, name)).toBe(true);
-    const real = provider.updateRoom.bind(provider);
+    const real = provider.deleteRoom.bind(provider);
     const failing = unavailableDaily();
-    const update = vi
-      .spyOn(provider, 'updateRoom')
-      .mockImplementation(async (room) => {
+    const remove = vi
+      .spyOn(provider, 'deleteRoom')
+      .mockImplementation(async (roomName) => {
         const { rows } = await http.harness.adminPool.query(
           "SELECT pid FROM pg_stat_activity WHERE application_name = 'clinik-api' AND xact_start IS NOT NULL",
         );
         expect(rows).toEqual([]);
-        return real(room);
+        return real(roomName);
       })
-      .mockImplementationOnce((room) => failing.updateRoom(room));
+      .mockImplementationOnce((roomName) => failing.deleteRoom(roomName));
     const end = `${session.staff}/end`;
     expect((await http.call('post', end, doctor.cookie).expect(503)).body.code).toBe(
       'DAILY_UNAVAILABLE',
@@ -399,13 +467,7 @@ describe('M4 telehealth and portal acceptance', () => {
     expect((await room(appointment)).state).toBe('ended');
     expect(provider.accepts(token, name)).toBe(true);
     await http.call('post', end, doctor.cookie).expect(204);
-    expect(update).toHaveBeenCalledTimes(2);
-    expect(update.mock.calls[1][0]).toMatchObject({
-      name,
-      privacy: 'private',
-      properties: { exp: session.opens.getTime() / 1000, eject_at_room_exp: true },
-    });
-    clock.advance(1);
+    expect(remove.mock.calls).toEqual([[name], [name]]);
     expect(provider.accepts(token, name)).toBe(false);
     await http.call('post', `${session.portal}/token`, linked).expect(409);
     expect(
@@ -415,7 +477,7 @@ describe('M4 telehealth and portal acceptance', () => {
   });
 
   it.each(['cancel', 'no-show', 'complete', 'convert'] as const)(
-    'keeps %s committed when Daily fails and retries expiry on the next join',
+    'keeps %s committed when Daily fails and retries deletion on the next join',
     async (action) => {
       const { appointment, startsAt } = await book();
       const session = await room(appointment);
@@ -423,9 +485,9 @@ describe('M4 telehealth and portal acceptance', () => {
       await http.call('post', `${session.staff}/token`, doctor.cookie).expect(200);
       const { token, name } = issuedRoom();
       if (action === 'complete') await openAndSignVisit(http.call, appointment, doctor.cookie);
-      vi.spyOn(provider, 'updateRoom').mockImplementationOnce((room) =>
-        unavailableDaily().updateRoom(room),
-      );
+      const remove = vi
+        .spyOn(provider, 'deleteRoom')
+        .mockImplementationOnce((roomName) => unavailableDaily().deleteRoom(roomName));
       const transition =
         action === 'convert'
           ? http
@@ -442,7 +504,12 @@ describe('M4 telehealth and portal acceptance', () => {
                   : owner.cookie,
             );
       if (action === 'cancel') transition.send({ reasonCode: 'other' });
-      expect((await transition.expect(503)).body.code).toBe('DAILY_UNAVAILABLE');
+      const diagnostics = vi.spyOn(logger, 'warn');
+      await transition.expect(200);
+      expect(diagnostics.mock.calls).toContainEqual([
+        { step: 'delete-room' },
+        'Video room deletion deferred',
+      ]);
       const { body } = await http.call('get', appointment, doctor.cookie).expect(200);
       expect(body).toMatchObject(
         action === 'convert'
@@ -455,40 +522,90 @@ describe('M4 telehealth and portal acceptance', () => {
       await http
         .call('post', `${session.staff}/token`, doctor.cookie)
         .expect(action === 'convert' ? 404 : 409);
+      expect(remove.mock.calls).toEqual([[name], [name]]);
       expect(provider.accepts(token, name)).toBe(false);
+      await http.call('post', `${session.staff}/end`, doctor.cookie).expect(204);
+      expect(
+        (await http.harness.adminPool.query("SELECT 1 FROM audit_logs WHERE action = 'video.end'"))
+          .rowCount,
+      ).toBe(0);
     },
   );
 
-  it.each(['End', 'conversion'] as const)(
-    're-expires the room after a stale token request races %s',
+  it.each(['End', 'conversion', 'cancel'] as const)(
+    'refuses a stale token after %s without recreating the deleted room (20 runs)',
     async (transition) => {
-      const { appointment, startsAt } = await book();
-      const session = await room(appointment);
-      clock.set(session.opens);
-      await http.call('post', `${session.staff}/token`, doctor.cookie).expect(200);
-      const { token, name } = issuedRoom();
-      const ensure = provider.ensureRoom.bind(provider);
-      vi.spyOn(provider, 'ensureRoom').mockImplementationOnce(async (room) => {
-        if (transition === 'End') {
-          await http.call('post', `${session.staff}/end`, doctor.cookie).expect(204);
-        } else {
-          await http
-            .call('post', `${appointment}/reschedule`, owner.cookie)
-            .set('If-Match', '1')
-            .send({ visitMode: 'in_person', startsAt, override: { durationMinutes: 5 } })
-            .expect(200);
-        }
-        expect(provider.accepts(token, name)).toBe(false);
-        await ensure(room);
-      });
-      await http
-        .call('post', `${session.staff}/token`, doctor.cookie)
-        .expect(transition === 'End' ? 409 : 404);
-      expect(provider.accepts(token, name)).toBe(false);
-      expect(provider.calls.at(-1)).toMatchObject({
-        step: 'update',
-        room: { name, properties: { exp: session.opens.getTime() / 1000 } },
-      });
+      const rooms = new Set<string>();
+      const requests: string[] = [];
+      const credentials = new Map<string, string>();
+      const client = new DailyClient(
+        'synthetic-m4-key',
+        'fixture.daily.co',
+        async (input, init) => {
+          const path = new URL(String(input)).pathname;
+          const method = init?.method;
+          requests.push(`${method} ${path}`);
+          const name = path.split('/').at(-1)!;
+          if (method === 'DELETE')
+            return Response.json({}, { status: rooms.delete(name) ? 200 : 404 });
+          const body = JSON.parse(String(init?.body));
+          if (path === '/v1/rooms') {
+            rooms.add(body.name);
+            return Response.json({});
+          }
+          if (path === '/v1/meeting-tokens') {
+            const token = randomUUID();
+            credentials.set(token, body.properties.room_name);
+            return Response.json({ token });
+          }
+          return Response.json({}, { status: rooms.has(name) ? 200 : 404 });
+        },
+      );
+      const ensure = vi
+        .spyOn(provider, 'ensureRoom')
+        .mockImplementation((input) => client.ensureRoom(input));
+      vi.spyOn(provider, 'issueToken').mockImplementation((input) => client.issueToken(input));
+      vi.spyOn(provider, 'deleteRoom').mockImplementation((name) => client.deleteRoom(name));
+      for (let run = 0; run < 20; run++) {
+        clock.set(initial);
+        const { appointment, startsAt } = await book(patientId, 11 + run * 5);
+        const session = await room(appointment);
+        clock.set(session.opens);
+        const { body } = await http
+          .call('post', `${session.staff}/token`, doctor.cookie)
+          .expect(200);
+        const token = new URL(body.roomUrl).searchParams.get('t')!;
+        const name = credentials.get(token)!;
+        expect(rooms.has(name)).toBe(true);
+        requests.length = 0;
+        ensure.mockImplementationOnce(async (stale) => {
+          if (transition === 'End') {
+            await http.call('post', `${session.staff}/end`, doctor.cookie).expect(204);
+          } else if (transition === 'cancel') {
+            await http
+              .call('post', `${appointment}/cancel`, owner.cookie)
+              .send({ reasonCode: 'other' })
+              .expect(200);
+          } else {
+            await http
+              .call('post', `${appointment}/reschedule`, owner.cookie)
+              .set('If-Match', '1')
+              .send({ visitMode: 'in_person', startsAt, override: { durationMinutes: 5 } })
+              .expect(200);
+          }
+          expect(rooms.has(name)).toBe(false);
+          await client.ensureRoom(stale);
+        });
+        await http
+          .call('post', `${session.staff}/token`, doctor.cookie)
+          .expect(transition === 'conversion' ? 404 : 409);
+        expect(requests).toEqual([
+          `DELETE /v1/rooms/${name}`,
+          `POST /v1/rooms/${name}`,
+          `DELETE /v1/rooms/${name}`,
+        ]);
+        expect(rooms.has(credentials.get(token)!)).toBe(false);
+      }
     },
   );
 

@@ -19,7 +19,7 @@ const pages = [
 test('video room and join documents alone allow media and the configured Daily iframe', async ({
   request,
 }) => {
-  const domain = process.env.DAILY_DOMAIN;
+  const domain = process.env.DAILY_MODE === 'fake' ? undefined : process.env.DAILY_DOMAIN;
   const origin = domain ? `https://${domain}` : null;
   const media = origin ? `self "${origin}"` : 'self';
   for (const path of ['/o/any/appointments/fixture/room', '/portal/fixture/visits/fixture/join']) {

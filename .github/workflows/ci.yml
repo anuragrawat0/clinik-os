@@ -62,6 +62,7 @@ jobs:
 
     env:
       COMPOSE_PROJECT_NAME: clinik-smoke
+      DAILY_MODE: fake
       DAILY_DOMAIN: video-smoke.daily.co
 
     steps:

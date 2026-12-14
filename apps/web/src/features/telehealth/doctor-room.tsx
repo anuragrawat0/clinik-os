@@ -135,7 +135,12 @@ function Room({
           <LoadError error={end.error} />
         ))}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <CallPanel visit={visit} patient={false} />
+        <CallPanel
+          visit={visit}
+          patient={false}
+          closeConfirmed={!end.isPending && !end.isError}
+          endedMessage={end.isSuccess ? 'The call has ended.' : 'This call has ended'}
+        />
         <aside className="grid min-w-0 gap-4" aria-label="Consultation side panel">
           <ChartSummary orgId={orgId} id={id} />
           {chatAvailable && <Chat key={id} visit={visit} patient={false} />}

@@ -40,3 +40,14 @@ it('allows local device checks in fake mode and rejects a malformed host without
   vi.stubEnv('DAILY_DOMAIN', 'unsafe.example/path');
   expect(() => config(PHASE_PRODUCTION_BUILD)).toThrow('DAILY_DOMAIN is invalid');
 });
+
+it('blocks Daily frames in explicit fake mode even with a configured hostname', async () => {
+  vi.stubEnv('DAILY_MODE', 'fake');
+  vi.stubEnv('DAILY_DOMAIN', 'fixture.daily.co');
+  const rules = await config(PHASE_PRODUCTION_BUILD).headers!();
+  expect(rules[1].headers.map(({ value }) => value).join(' ')).toContain("frame-src 'none'");
+  expect(JSON.stringify(rules)).not.toContain('fixture.daily.co');
+  vi.stubEnv('DAILY_MODE', 'real');
+  vi.stubEnv('DAILY_DOMAIN', '');
+  expect(() => config(PHASE_PRODUCTION_BUILD)).toThrow('DAILY_DOMAIN is required');
+});

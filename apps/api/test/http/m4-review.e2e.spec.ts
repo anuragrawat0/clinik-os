@@ -356,7 +356,7 @@ describe('Opus M4 review probes', () => {
     expect(JSON.stringify(audit.rows)).not.toMatch(/Rfour|synthetic-r4|@example/i);
   });
 
-  it('R4-E1 End and cancel expire the Daily room and refuse credentials issued earlier', async () => {
+  it('R4-E1 End and cancel delete the Daily room and refuse credentials issued earlier', async () => {
     const patientId = await patient('synthetic-r4-e1@example.test');
     const appointment = await book(patientId);
     const video = await session(appointment.path);
@@ -376,10 +376,8 @@ describe('Opus M4 review probes', () => {
     await http.call('post', `${appointment.path}/encounter`, doctor.cookie).expect(201);
     const before = provider.calls.length;
     await http.call('post', `${video.staff}/end`, doctor.cookie).expect(204);
-    expect(provider.calls.slice(before)).toEqual([
-      expect.objectContaining({ step: 'update', room: expect.objectContaining({ name }) }),
-    ]);
-    expect(rooms().get(name)?.properties.exp).toBe(video.opens.getTime() / 1000);
+    expect(provider.calls.slice(before)).toEqual([{ step: 'delete', name }]);
+    expect(rooms().has(name)).toBe(false);
     await http.call('post', `${video.portal()}/token`, linked).expect(409);
     clock.set(new Date(video.closes.getTime() - 1000));
     expect(provider.accepts(issued, name)).toBe(false);
@@ -398,15 +396,12 @@ describe('Opus M4 review probes', () => {
       .send({ reasonCode: 'other' })
       .expect(200);
     expect(provider.calls.slice(callsBeforeCancel)).toEqual([
-      expect.objectContaining({
-        step: 'update',
-        room: expect.objectContaining({ name: cancelledRoom }),
-      }),
+      { step: 'delete', name: cancelledRoom },
     ]);
-    expect(rooms().get(cancelledRoom)?.properties.exp).toBe(cancelledVideo.opens.getTime() / 1000);
+    expect(rooms().has(cancelledRoom)).toBe(false);
   });
 
-  it('R4-E2 a token request racing conversion to in-person leaves the Daily room expired', async () => {
+  it('R4-E2 a token request racing conversion to in-person leaves the Daily room deleted', async () => {
     const patientId = await patient('synthetic-r4-e2@example.test');
     const appointment = await book(patientId);
     const video = await session(appointment.path);
@@ -421,7 +416,7 @@ describe('Opus M4 review probes', () => {
       user_name: 'Doctor',
     });
     const ensure = provider.ensureRoom.bind(provider);
-    let expiredByConversion: number | undefined;
+    let deletedByConversion = false;
     vi.spyOn(provider, 'ensureRoom').mockImplementationOnce(async (stale) => {
       await http
         .call('post', `${appointment.path}/reschedule`, owner.cookie)
@@ -432,13 +427,13 @@ describe('Opus M4 review probes', () => {
           override: { durationMinutes: 5 },
         })
         .expect(200);
-      expiredByConversion = rooms().get(name)?.properties.exp;
+      deletedByConversion = !rooms().has(name);
       expect(provider.accepts(earlier, name)).toBe(false);
       await ensure(stale);
     });
     await http.call('post', `${video.staff}/token`, doctor.cookie).expect(404);
-    expect(expiredByConversion).toBe(Math.floor(video.opens.getTime() / 1000));
-    expect(rooms().get(name)?.properties.exp).toBe(expiredByConversion);
+    expect(deletedByConversion).toBe(true);
+    expect(rooms().has(name)).toBe(false);
     expect(provider.accepts(earlier, name)).toBe(false);
   });
 
@@ -587,8 +582,8 @@ describe('Opus M4 review probes', () => {
       ([, message]) => message === 'Video provider request failed',
     );
     expect(providerLogs.map(([fields]) => fields)).toEqual([
-      { step: 'create-room', httpStatus: 500, errorName: 'HttpError' },
-      { step: 'create-room', httpStatus: undefined, errorName: 'TimeoutError' },
+      { step: 'update-room', httpStatus: 500, errorName: 'HttpError' },
+      { step: 'update-room', httpStatus: undefined, errorName: 'TimeoutError' },
     ]);
     expect(
       (await http.harness.adminPool.query("SELECT 1 FROM audit_logs WHERE action = 'video.join'"))

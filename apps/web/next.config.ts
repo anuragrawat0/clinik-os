@@ -4,7 +4,10 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 const apiOrigin = process.env.API_INTERNAL_ORIGIN ?? 'http://127.0.0.1:3001';
 
 export default function nextConfig(phase: string): NextConfig {
-  const dailyDomain = process.env.DAILY_DOMAIN?.trim().toLowerCase();
+  const dailyMode = process.env.DAILY_MODE?.trim();
+  const dailyDomain =
+    dailyMode === 'fake' ? undefined : process.env.DAILY_DOMAIN?.trim().toLowerCase();
+  if (dailyMode === 'real' && !dailyDomain) throw new Error('DAILY_DOMAIN is required');
   if (dailyDomain && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.daily\.co$/.test(dailyDomain))
     throw new Error('DAILY_DOMAIN is invalid');
   const dailyOrigin = dailyDomain ? `https://${dailyDomain}` : null;

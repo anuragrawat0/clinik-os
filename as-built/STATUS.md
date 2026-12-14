@@ -903,3 +903,127 @@ The owner confirmed `clinik-os` was stopped and Docker showed zero running owner
 `docker compose -p clinik-smoke down -v --rmi local` completed. Follow-up checks found zero `clinik-smoke` containers, volumes, networks or named images. The temporary build context was removed and the workflow logs were retained.
 
 The final test logs, spot-revert output and 78-line `git status --short` are in `%TEMP%/clinik-m4-review-fixes-20261214`. Branch `m4-telehealth` remains uncommitted at `86ebad723d57bea298366733515c65e07298f4d3`.
+
+## M4 · Owner browser-check fixes
+
+| Area                               | Status                 | Evidence                                                                                                                                                                                                                           |
+| ---------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Early room closure and retry       | Verified               | The Daily request contract checks DELETE with an empty body and accepts 404. HTTP tests exercise End, cancellation, no-show, completion, conversion and post-provider races. Failed deletion leaves the database change committed. |
+| Fake provider and browser          | Verified               | API tests reject non-future explicit room timestamps and missing-room tokens. The Chromium fixture receives a Daily URL while the visit reports fake mode and checks that no iframe is mounted and no external request is made.    |
+| Countdown and End feedback         | Verified               | Chromium checks `Opens in 1 day 12 h`, the short `mm:ss` countdown, the deletion failure message, the absence of success text, and a successful retry.                                                                             |
+| Daily provisioning                 | Verified               | Contracts cover update-first, creation on 404 and simultaneous creation. The first-join API test checks `create-room` diagnostics when creation fails. Existing-room failures log `update-room`.                                   |
+| Hosted Daily deletion and ejection | Implemented-unverified | The owner's re-check is to join a synthetic call, click End, and confirm `DELETE /v1/rooms/<name>` returns HTTP 200 in the Daily log and removes the patient immediately. [D55](adr/D55-daily-rooms-and-tokens.md)                 |
+
+### Closing assertion changes and Opus authorization
+
+| Test and current file line                                                                                    | Old assertion                                                                           | New assertion                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [Opus R4-E1 End](../apps/api/test/http/m4-review.e2e.spec.ts#L379)                                            | One `update` and `exp` equal to the current second.                                     | One `delete` for the named room and the room is absent.                                                                              |
+| [Opus R4-E1 cancellation](../apps/api/test/http/m4-review.e2e.spec.ts#L398)                                   | One `update` and `exp` equal to the current second.                                     | One `delete` for the named room and the room is absent.                                                                              |
+| [Opus R4-E2 race](../apps/api/test/http/m4-review.e2e.spec.ts#L416)                                           | Captured and compared expiry during and after conversion.                               | Captures room absence during conversion and checks absence again after the stale request. The earlier credential remains refused.    |
+| [Opus R4-D1](../apps/api/test/http/m4-review.e2e.spec.ts#L585), formerly lines 590–591                        | Both the HTTP 500 and timeout diagnostics expected `create-room`.                       | Those two diagnostics expect `update-room`. Their status and error name assertions and the rest of the probe are unchanged.          |
+| [Daily close contract](../apps/api/test/unit/daily.spec.ts#L85)                                               | `POST` with a room expiry payload and success or 404.                                   | `DELETE` on the named room with no body and success or 404.                                                                          |
+| [HTTP End failure and retry](../apps/api/test/http/m4-telehealth.e2e.spec.ts#L402)                            | Retry called room update with `exp` equal to opening time.                              | Each attempt deletes the same room name outside a transaction, and the credential is refused immediately after the successful retry. |
+| [HTTP cancellation, no-show, completion and conversion](../apps/api/test/http/m4-telehealth.e2e.spec.ts#L440) | A failed room update preserves the state change, then a token request expires the room. | A failed deletion preserves the state change, then the token request issues the second deletion for that room.                       |
+| [HTTP races](../apps/api/test/http/m4-telehealth.e2e.spec.ts#L486)                                            | The last provider call updates expiry after the stale response.                         | The last provider call deletes the named room after the stale response.                                                              |
+| [Browser End feedback](../apps/web/test/unit/m4-web.spec.tsx#L283)                                            | The doctor saw “The call has ended.” after the failed request.                          | The doctor sees “New joins are closed.” with a failure message and a retry button. Success text appears after retry succeeds.        |
+
+Opus's other assertions and review files, the frozen baseline, and the migration files are unchanged.
+
+### Owner browser-check spot-reverts
+
+Each mutation was applied in memory to one source file, including during the Chromium fixture bundle build. The acceptance assertion failed with exit 1. The matching before and after SHA-256 values verify that the original bytes stayed in the worktree.
+
+| Spot-revert                                              | Source SHA-256 before and after                                    | Mutated source SHA-256                                             | Failing output                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Restore the past-expiry room update in place of deletion | `94d6842da869f45633eb4f465097f18a3709f76b959865a96c4bbfff107e55dc` | `e7338805498162b1ac6db3fd493565032edf176fd036a1e917c36aa6a9db53ec` | Expected 204 No Content on End retry, got 503 Service Unavailable.                    |
+| Allow a past `exp` in the fake                           | `a9096db3e6ef99b469e1129d3980415ca56ca1aaae4f1cb367d636497d170b2d` | `9bf617639505d5a4eb927d5d7516552cac55c91d1c4e9db48e761a010e384d05` | The promise resolved with `undefined` instead of rejecting.                           |
+| Let the token URL alone render the iframe                | `89d532b9f8cec622c9f52e81fc78c423b7b9a5ff3537371bd2d46ea0b9620b4b` | `4d0c6f9f8efa1aed2333f8014a10496b92cec13443322dee846a1b63260815ff` | Expected `Video unavailable (test mode)` to be visible. The locator found no element. |
+| Confirm call closure before a successful End response    | `35a372539e8d052584a6ce2392867f7af6f34776c27bf0e49349666a20bceafc` | `b86c504f3d0e373b92b963826cc86a358d7914f4af98642e747b34b36a942f07` | Expected `New joins are closed.` after End failure. The locator found no element.     |
+
+### Owner browser-check local verification
+
+- Two full `pnpm test` runs passed on 14 December 2026, at 23:29:59 and 23:42:14 IST. Each passed 805 API tests across 74 files and 177 web tests across 20 files. All 19 tracked non-documentation paths matched the final source SHA-256 fingerprint. The PHI scan found zero matches in each 5,042-line test log.
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check`, `pnpm build` and `git diff --check` passed. The build regenerated the OpenAPI document and TypeScript client byte-identically. The focused checks passed 43 API tests and 14 web tests.
+- Prettier passed on changed files. Workspace `pnpm format:check` flagged the pre-existing `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs` and the read-only `as-built/audits/2026-12-14-m4-review.md`.
+
+### Owner browser-check live smoke
+
+The owner confirmed `clinik-os` was stopped. The workflows ran on the disposable `clinik-smoke` stack with fake Daily. The smoke images used the final compiled artifacts and cached runtime layers. The evidence is in `%TEMP%/clinik-smoke-owner-m4-20261214-231722`.
+
+| Check                     | Status   | Output                                                                                                                                                                                                 |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| WF-1                      | Verified | `WF-1 passed.`                                                                                                                                                                                         |
+| WF-2                      | Verified | `1 passed (38.1s)`                                                                                                                                                                                     |
+| WF-3                      | Verified | `1 passed (52.4s)`                                                                                                                                                                                     |
+| WF-4                      | Verified | `1 passed (38.5s)` with booking, linking, both joins, chat, chart, signing, End, completion and token refusal.                                                                                         |
+| Video security headers    | Verified | `1 passed (5.8s)`. The build supplied a Daily hostname and explicit fake mode. The live room documents blocked Daily frames.                                                                           |
+| Fresh host template       | Verified | An unedited temporary `.env.host.example` copy started the host API and web against the disposable PostgreSQL, MinIO and Mailpit. Both health checks passed and the join page sent `frame-src 'none'`. |
+| Service and host PHI scan | Verified | 671 Compose service log lines, 148 host API log lines and four host web log lines. Zero matching lines in each.                                                                                        |
+
+The host processes stopped and `docker compose -p clinik-smoke down -v --rmi local` completed. The disposable project had zero remaining containers, volumes, networks and named images.
+
+The full test logs, spot-revert output and 25-line `git status --short` are in `%TEMP%/clinik-m4-owner-browser-fixes`. The worktree has uncommitted changes on `m4-telehealth` at `b32230ffff19a9fd856fc15052ce2fd8cba2387e`.
+
+## M4 · Browser-check fixes review round · 2026-12-15
+
+| Area                                        | Status   | Evidence                                                                                                                                                                                                                                                     |
+| ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| F4-01 no recreated room                     | Verified | The API tests force 20 races each for End, conversion and cancellation. The wire log shows no create after deletion and the earlier credential stays refused. The Opus probes also cover a failed reconcile and subsequent cleanup.                          |
+| F4-02 production fake refusal               | Verified | The compiled API exited 1 before connecting and logged only `fields: ["DAILY_MODE"]` for the invalid setting. Production with missing credentials also fails configuration.                                                                                  |
+| F4-03 ended room                            | Verified | Chromium reloads the completed visit and sees “This call has ended” with no End call button. API tests verify repeated End and End after ineligible staff transitions add no audit row.                                                                      |
+| F4-04 staff success and deletion retry      | Verified | Cancel, no-show, completion and conversion return success despite a provider deletion failure, log a warning and retry on the next refused token. Chromium shows the video appointment as cancelled.                                                         |
+| F4-05 room timestamp and earlier reschedule | Verified | The contracts cover omitted and future `nbf`, reject null, and preserve a previous future value on omission. A reschedule that moves the gate into an open window rotates the room name and retries deletion of the old name before admitting a participant. |
+| Migration 0012                              | Verified | Up/down/up on populated 0011 retained the existing room name, backfilled the creation claim and restored both columns. Migration 0011 is unchanged.                                                                                                          |
+
+### Authorized Opus changes
+
+| Current file and line                                                               | Old                                                                                               | New                                                                                                                           |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [Daily simulator room shape](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L49) | `nbf` was required in the simulated room shape.                                                   | `nbf` may be absent.                                                                                                          |
+| [Daily simulator validation](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L74) | An explicit `nbf: null` passed validation.                                                        | An explicit `null` is invalid.                                                                                                |
+| [Daily simulator update](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L86)     | The submitted properties replaced the entire room configuration.                                  | Submitted fields override prior settings. Omitted fields keep their prior values.                                             |
+| [Daily simulator join](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L110)      | Only a numeric time that had elapsed or legacy null admitted joins.                               | A new room with no `nbf` admits joins within its expiry. The existing join assertions stay as written.                        |
+| [Room contract](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L283)             | The first open-window room payload contained `nbf: null`.                                         | The exact expected payload has no `nbf`. Separate local contracts verify that a future timestamp is sent.                     |
+| [F4-R1](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L352)                     | The wire log showed creation and token mint after deletion. The old credential became admissible. | A racing token is refused, the wire log has no create or mint, and the previous credential stays refused.                     |
+| [F4-R2](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L392)                     | Failed reconciliation left the recreated room and the old credential usable.                      | The room stays absent through the failure, the old credential stays refused, and the next token request retries deletion.     |
+| [Fake-provider fixture](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L451)     | Usable-room fixtures used `nbf: null`, and invalid-expiry fixtures also supplied null.            | The helper omits undefined `nbf`; usable-room and expiry-only cases omit it. The null-input case explicitly checks rejection. |
+| [F4-C1](../apps/api/test/http/m4-fixes-review.e2e.spec.ts#L524)                     | Production fake loaded successfully.                                                              | Configuration throws with `DAILY_MODE`. The compiled startup check separately verifies field-only logging.                    |
+| [F4-W3](../apps/web/test/unit/m4-fixes-review.spec.tsx#L217)                        | A recently opened ended visit offered an End button.                                              | The ended message is visible and there is no End button or End request.                                                       |
+
+The production-fake assertion in [Sol's Daily test](../apps/api/test/unit/daily.spec.ts#L186) now expects a configuration error. The host-template assertion uses development mode. The audit report, earlier and otherwise unrelated Opus tests, and migration 0011 were untouched in this round.
+
+### Review-round spot-reverts
+
+The mutations ran in memory. Each isolated test exited 1 at its acceptance assertion, with the same worktree SHA-256 before and after.
+
+| Change removed                  | Source SHA-256 before and after                                    | Mutated source SHA-256                                             | Failing output                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| F4-01 creation guard            | `2980a438c3f4972e459dc04b792639c73a559a8cdd18dc30c3d56c7cbfa3477e` | `85dff88293f67876889e59278452014f48d465c91065de1c71bbfb34ed9b6b81` | The request log had five operations instead of three. It added `POST /v1/rooms` and `POST /v1/meeting-tokens` after DELETE. |
+| F4-02 production fake refusal   | `40961ef6f19b7a78f8119f5e78b37f4854cfd397ba7a32007d80118c688cba26` | `a37ca0b8b059f2cf99d837f0b5334b4f64b2b67bd022a5e7b64f7dd986bc0332` | Expected production configuration to throw. It returned successfully.                                                       |
+| F4-05 omitted open-window `nbf` | `2980a438c3f4972e459dc04b792639c73a559a8cdd18dc30c3d56c7cbfa3477e` | `081e4e6425379eaa9fd63292d5485e1482cad417697bca5ec1f56dbacb44c0be` | Expected 200 OK on the first join, got 503 Service Unavailable after the simulator rejected null.                           |
+
+### Review-round local checks
+
+- Both full `pnpm test` runs passed on 15 December 2026 at 00:54:59 and 01:02:04 IST. Each passed 824 API tests across 75 files and 183 web tests across 21 files. All 28 non-documentation paths matched the final source fingerprint. The two 5,610-line test logs had zero PHI matches.
+- Focused verification passed 63 API and migration tests and 16 web tests, including the protected Opus suites. Both 0012 files use LF line endings.
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check`, `pnpm build` and `git diff --check` passed. OpenAPI and the TypeScript client regenerated byte-identically.
+- Scoped Prettier passed. Workspace `pnpm format:check` still flags the pre-existing ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs` and the protected review report.
+
+### Review-round live smoke
+
+Docker confirmed that `clinik-os` was stopped. The disposable `clinik-smoke` run used the final compiled artifacts, cached runtime layers and fake Daily. The evidence is in `%TEMP%/clinik-smoke-browser-review-m4-20261215-004827`.
+
+| Check                  | Status   | Output                                                                                                                           |
+| ---------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| WF-1                   | Verified | `WF-1 passed.`                                                                                                                   |
+| WF-2                   | Verified | `1 passed (29.1s)`                                                                                                               |
+| WF-3                   | Verified | `1 passed (24.8s)`                                                                                                               |
+| WF-4                   | Verified | `1 passed (21.7s)` through both participant joins, End, completion and expired-token refusal.                                    |
+| Video security headers | Verified | `1 passed (2.6s)`                                                                                                                |
+| Fresh host template    | Verified | The API and web passed health checks, the join page blocked Daily frames and the worker logged `pg-boss worker process started`. |
+| PHI scan               | Verified | 640 Compose service lines, 148 host API lines, four host web lines and five host worker lines. Zero matches.                     |
+
+The host processes stopped and `docker compose -p clinik-smoke down -v --rmi local` completed. The follow-up check found zero disposable containers, volumes, networks or named images.
+
+The full test logs, spot-revert output, startup log and 35-line `git status --short` are in `%TEMP%/clinik-m4-browser-review-20261215`. The worktree remains uncommitted on `m4-telehealth` at `b32230ffff19a9fd856fc15052ce2fd8cba2387e`.

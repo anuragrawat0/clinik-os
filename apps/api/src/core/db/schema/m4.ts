@@ -1,4 +1,5 @@
-import { pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { users } from './m1a';
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -11,6 +12,11 @@ export const videoSessions = pgTable('video_sessions', {
     .notNull()
     .default('daily'),
   providerRoomName: text('provider_room_name').notNull(),
+  roomCreationClaimed: boolean('room_creation_claimed').notNull().default(false),
+  pendingRoomDeletions: text('pending_room_deletions')
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   status: text('status', { enum: ['scheduled', 'live', 'ended'] })
     .notNull()
     .default('scheduled'),

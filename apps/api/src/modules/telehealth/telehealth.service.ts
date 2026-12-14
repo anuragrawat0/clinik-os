@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { HttpException, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import { canReadClinicalRecord, forbidden, notFound } from '../../core/access/access';
 import { AuditWriter, type AuditEvent } from '../../core/audit';
 import { CLOCK, type Clock } from '../../core/clock/clock';
-import { DATABASE, DatabaseConnection } from '../../core/db/database.module';
+import { DATABASE, DatabaseConnection, type DrizzleDatabase } from '../../core/db/database.module';
 import {
   branches,
   organizations,
@@ -60,12 +61,13 @@ function sameWindow(first: VideoSession, second: VideoSession) {
   );
 }
 
-function dailyRoom(session: VideoSession): DailyRoom {
+function dailyRoom(session: VideoSession, now: Date): DailyRoom {
+  const opens = Math.ceil(session.opensAt.getTime() / 1000);
   return {
     name: session.providerRoomName,
     privacy: 'private',
     properties: {
-      nbf: epochSeconds(session.opensAt),
+      ...(opens > epochSeconds(now) ? { nbf: opens } : {}),
       exp: epochSeconds(session.closesAt),
       eject_at_room_exp: true,
       enable_recording: false,
@@ -106,10 +108,16 @@ export class TelehealthService implements OnModuleInit {
       );
       const [prior] = await tx.select().from(videoSessions).where(match);
       if (appointment.visitMode === 'in_person') {
-        if (prior) afterCommit?.(() => this.expireRoom(prior));
+        if (prior) afterCommit?.(() => this.closeAfterStaffTransition(prior));
         return;
       }
       const window = videoWindow(appointment);
+      const now = this.clock.now();
+      // Daily has no documented immediate reset for a future nbf. Use a new name when
+      // an earlier reschedule opens that window now, retaining the old name for deletion.
+      const rotate =
+        event.previousVisitMode === 'in_person' ||
+        (!!prior && prior.opensAt > now && window.opensAt <= now);
       const [current] = await tx
         .insert(videoSessions)
         .values({
@@ -120,21 +128,29 @@ export class TelehealthService implements OnModuleInit {
         })
         .onConflictDoUpdate({
           target: [videoSessions.organizationId, videoSessions.appointmentId],
-          set:
-            event.previousVisitMode === 'in_person'
-              ? {
-                  ...window,
-                  providerRoomName: randomUUID().replaceAll('-', ''),
-                  status: 'scheduled',
-                  startedAt: null,
-                  endedAt: null,
-                  endedBy: null,
-                }
-              : window,
+          set: rotate
+            ? {
+                ...window,
+                providerRoomName: randomUUID().replaceAll('-', ''),
+                roomCreationClaimed: false,
+                pendingRoomDeletions: sql`array_append(${videoSessions.pendingRoomDeletions}, ${videoSessions.providerRoomName})`,
+                status: 'scheduled',
+                startedAt: null,
+                endedAt: null,
+                endedBy: null,
+              }
+            : window,
         })
         .returning();
       if (prior && prior.providerRoomName !== current.providerRoomName) {
-        afterCommit?.(() => this.expireRoom(prior));
+        afterCommit?.(async () => {
+          try {
+            await this.deletePreviousRooms(current);
+          } catch {
+            logger.warn({ step: 'delete-room' }, 'Video room deletion deferred');
+          }
+        });
+        return;
       }
       afterCommit?.(async () => {
         try {
@@ -163,18 +179,65 @@ export class TelehealthService implements OnModuleInit {
                 eq(videoSessions.appointmentId, appointmentId),
               ),
             );
-          if (session) afterCommit?.(() => this.expireRoom(session));
+          if (session) afterCommit?.(() => this.closeAfterStaffTransition(session));
         },
       );
     }
   }
 
-  private expireRoom(session: VideoSession) {
-    const room = dailyRoom(session);
-    const now = epochSeconds(this.clock.now());
-    room.properties.nbf = Math.min(room.properties.nbf, now - 1);
-    room.properties.exp = now;
-    return this.provider.updateRoom(room);
+  private deleteRoom(session: VideoSession) {
+    return this.withRoomLock(session.providerRoomName, () =>
+      this.provider.deleteRoom(session.providerRoomName),
+    );
+  }
+
+  private async closeAfterStaffTransition(session: VideoSession) {
+    try {
+      await this.deleteRoom(session);
+      await this.deletePreviousRooms(session);
+    } catch {
+      logger.warn({ step: 'delete-room' }, 'Video room deletion deferred');
+    }
+  }
+
+  private async deletePreviousRooms(session: VideoSession) {
+    for (const name of session.pendingRoomDeletions) {
+      await this.withRoomLock(name, () => this.provider.deleteRoom(name));
+      await withTenantTransaction(this.database.db, { orgId: session.organizationId }, (tx) =>
+        tx
+          .update(videoSessions)
+          .set({
+            pendingRoomDeletions: sql`array_remove(${videoSessions.pendingRoomDeletions}, ${name})`,
+          })
+          .where(
+            and(
+              eq(videoSessions.organizationId, session.organizationId),
+              eq(videoSessions.id, session.id),
+            ),
+          ),
+      );
+    }
+  }
+
+  // A session-level lock orders the first provider create against deletion. The
+  // authorization/claim transaction on this connection ends before any Daily call.
+  private async withRoomLock<T>(name: string, operation: (db: DrizzleDatabase) => Promise<T>) {
+    const client = await this.database.pool.connect();
+    const key = [`video-room:${name}`];
+    let discard = false;
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', key);
+      try {
+        return await operation(drizzle(client));
+      } finally {
+        await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', key);
+      }
+    } catch (error) {
+      discard = true;
+      throw error;
+    } finally {
+      client.release(discard);
+    }
   }
 
   private currentRoom(orgId: string, id: string) {
@@ -224,12 +287,12 @@ export class TelehealthService implements OnModuleInit {
     let current = await this.currentRoom(orgId, target.id);
     if (onlyIfChanged && current && sameWindow(target, current)) return;
     while (current && current.providerRoomName === target.providerRoomName) {
-      await this.provider.updateRoom(dailyRoom(current));
+      await this.provider.updateRoom(dailyRoom(current, this.clock.now()));
       const latest = await this.currentRoom(orgId, target.id);
       if (latest && sameWindow(current, latest)) return;
       current = latest;
     }
-    await this.expireRoom(target);
+    await this.deleteRoom(target);
   }
 
   private async activeAppointment(
@@ -358,6 +421,7 @@ export class TelehealthService implements OnModuleInit {
       branch,
       timezone,
       state,
+      videoMode: this.provider.mode,
       startsAt: appointment.startsAt,
       opensAt: session.opensAt,
       closesAt: session.closesAt,
@@ -437,13 +501,39 @@ export class TelehealthService implements OnModuleInit {
     role: Role,
     requestId: string,
   ) {
+    await this.deletePreviousRooms(session);
     if (refusal) {
       await this.synchronizeRoom(orgId, session, true);
       throw refusal;
     }
-    const room = dailyRoom(session);
+    const room = dailyRoom(session, this.clock.now());
     try {
-      await this.provider.ensureRoom(room);
+      await this.provider.ensureRoom({
+        ...room,
+        provisionMissing: (create, update) =>
+          this.withRoomLock(room.name, async (db) => {
+            const claimed = await withTenantTransaction(db, { orgId, userId }, async (tx) => {
+              const current = await this.participant(
+                { tx, orgId, userId, roles },
+                { id: session.id },
+                role,
+                true,
+              );
+              this.access(current, this.clock.now());
+              if (!sameWindow(session, current.session)) unavailable();
+              if (current.session.roomCreationClaimed) return false;
+              await tx
+                .update(videoSessions)
+                .set({ roomCreationClaimed: true })
+                .where(
+                  and(eq(videoSessions.organizationId, orgId), eq(videoSessions.id, session.id)),
+                );
+              return true;
+            });
+            if (claimed) await create();
+            else if (!(await update())) unavailable();
+          }),
+      });
       const token = await this.provider.issueToken({
         room_name: room.name,
         exp: room.properties.exp,
@@ -482,19 +572,32 @@ export class TelehealthService implements OnModuleInit {
         const current = await this.participant(actor, { id: session.id }, role);
         this.access(current, this.clock.now());
         if (!sameWindow(current.session, session)) unavailable();
+        if (!current.session.roomCreationClaimed)
+          await tx
+            .update(videoSessions)
+            .set({ roomCreationClaimed: true })
+            .where(and(eq(videoSessions.organizationId, orgId), eq(videoSessions.id, session.id)));
         await this.auditFor(actor, current, role, 'video.join', 'video_session', requestId);
       });
       return token;
     } catch (error) {
-      await this.synchronizeRoom(orgId, session, true);
+      try {
+        await this.synchronizeRoom(orgId, session, true);
+      } catch (reconcileError) {
+        await this.synchronizeRoom(orgId, session, true);
+        throw reconcileError;
+      }
       throw error;
     }
   }
 
   async end(actor: TenantOperation, id: string, requestId: string) {
     const row = await this.participant(actor, { id }, 'Doctor', true, true);
-    actor.afterCommit(() => this.expireRoom(row.session));
-    if (row.session.status === 'ended') return;
+    actor.afterCommit(async () => {
+      await this.deleteRoom(row.session);
+      await this.deletePreviousRooms(row.session);
+    });
+    if (!this.roomEligible(row.session, row.appointment.visitMode, row.appointment.status)) return;
     await actor.tx
       .update(videoSessions)
       .set({ status: 'ended', endedAt: this.clock.now(), endedBy: actor.userId })

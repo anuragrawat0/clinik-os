@@ -7,7 +7,7 @@ export interface DailyRoom {
   name: string;
   privacy: 'private';
   properties: {
-    nbf: number;
+    nbf?: number | null;
     exp: number;
     eject_at_room_exp: true;
     enable_recording: false;
@@ -15,6 +15,10 @@ export interface DailyRoom {
     enable_chat: false;
   };
 }
+
+export type RoomProvision = DailyRoom & {
+  provisionMissing?: (create: () => Promise<void>, update: () => Promise<boolean>) => Promise<void>;
+};
 
 export interface DailyToken {
   room_name: string;
@@ -25,14 +29,16 @@ export interface DailyToken {
 }
 
 export interface VideoProvider {
-  ensureRoom(room: DailyRoom): Promise<void>;
+  readonly mode: 'daily' | 'fake';
+  ensureRoom(room: RoomProvision): Promise<void>;
   updateRoom(room: DailyRoom): Promise<void>;
+  deleteRoom(name: string): Promise<void>;
   issueToken(input: DailyToken): Promise<{ roomUrl: string | null }>;
 }
 
 export const DAILY = Symbol('DAILY');
 
-type Step = 'create-room' | 'update-room' | 'mint-token';
+type Step = 'create-room' | 'update-room' | 'delete-room' | 'mint-token';
 
 class DailyFailure extends HttpException {
   constructor(step: Step, httpStatus: number | undefined, errorName: string) {
@@ -42,6 +48,8 @@ class DailyFailure extends HttpException {
 }
 
 export class DailyClient implements VideoProvider {
+  readonly mode = 'daily';
+
   constructor(
     private readonly apiKey: string,
     private readonly domain: string,
@@ -49,26 +57,29 @@ export class DailyClient implements VideoProvider {
     private readonly timeoutMs = 5000,
   ) {}
 
-  private async post(
+  private async request(
     step: Step,
     path: string,
-    body: object,
+    body: object | undefined,
     allowMissing = false,
   ): Promise<unknown> {
     const signal = AbortSignal.timeout(this.timeoutMs);
     let httpStatus: number | undefined;
     try {
       const response = await this.fetcher(`https://api.daily.co/v1/${path}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        method: step === 'delete-room' ? 'DELETE' : 'POST',
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body && JSON.stringify(body),
         signal,
         redirect: 'error',
       });
       httpStatus = response.status;
       if (allowMissing && httpStatus === 404) {
         await response.body?.cancel();
-        return;
+        return 'missing';
       }
       if (step === 'create-room' && (httpStatus === 400 || httpStatus === 409)) {
         const error: unknown = await response.json().catch((error: unknown) => {
@@ -102,29 +113,39 @@ export class DailyClient implements VideoProvider {
     }
   }
 
-  async ensureRoom(room: DailyRoom): Promise<void> {
-    if ((await this.post('create-room', 'rooms', room)) === 'exists') {
-      await this.post('update-room', `rooms/${room.name}`, {
-        privacy: room.privacy,
-        properties: room.properties,
-      });
-    }
+  async ensureRoom({ provisionMissing, ...room }: RoomProvision): Promise<void> {
+    const update = async () => (await this.writeRoom(room, true)) !== 'missing';
+    if (await update()) return;
+    const create = async () => {
+      if ((await this.request('create-room', 'rooms', room)) === 'exists')
+        await this.writeRoom(room, false);
+    };
+    if (provisionMissing) await provisionMissing(create, update);
+    else await create();
   }
 
   async updateRoom(room: DailyRoom): Promise<void> {
-    await this.post(
+    await this.writeRoom(room, true);
+  }
+
+  private writeRoom(room: DailyRoom, allowMissing: boolean) {
+    return this.request(
       'update-room',
       `rooms/${room.name}`,
       {
         privacy: room.privacy,
         properties: room.properties,
       },
-      true,
+      allowMissing,
     );
   }
 
+  async deleteRoom(name: string): Promise<void> {
+    await this.request('delete-room', `rooms/${name}`, undefined, true);
+  }
+
   async issueToken(input: DailyToken): Promise<{ roomUrl: string }> {
-    const response = await this.post('mint-token', 'meeting-tokens', { properties: input });
+    const response = await this.request('mint-token', 'meeting-tokens', { properties: input });
     if (
       !response ||
       typeof response !== 'object' ||
@@ -141,8 +162,11 @@ export class DailyClient implements VideoProvider {
 }
 
 export class FakeDailyClient implements VideoProvider {
+  readonly mode = 'fake';
   readonly calls: (
-    { step: 'ensure' | 'update'; room: DailyRoom } | { step: 'token'; input: DailyToken }
+    | { step: 'ensure' | 'update'; room: DailyRoom }
+    | { step: 'delete'; name: string }
+    | { step: 'token'; input: DailyToken }
   )[] = [];
   private readonly rooms = new Map<string, DailyRoom>();
   private readonly tokens = new Map<string, DailyToken>();
@@ -150,19 +174,50 @@ export class FakeDailyClient implements VideoProvider {
 
   constructor(private readonly clock: Clock) {}
 
-  async ensureRoom(room: DailyRoom): Promise<void> {
+  async ensureRoom({ provisionMissing, ...room }: RoomProvision): Promise<void> {
     this.calls.push({ step: 'ensure', room });
-    this.rooms.set(room.name, room);
+    const update = async () => this.saveUpdate(room);
+    if (this.saveUpdate(room)) return;
+    const create = async () => {
+      this.checkWindow(room, 'create-room');
+      this.rooms.set(room.name, room);
+    };
+    if (provisionMissing) await provisionMissing(create, update);
+    else await create();
   }
 
   async updateRoom(room: DailyRoom): Promise<void> {
     this.calls.push({ step: 'update', room });
-    if (this.rooms.has(room.name)) this.rooms.set(room.name, room);
+    this.saveUpdate(room);
+  }
+
+  private saveUpdate(room: DailyRoom): boolean {
+    const previous = this.rooms.get(room.name);
+    if (!previous) return false;
+    this.checkWindow(room, 'update-room');
+    const { nbf, ...properties } = room.properties;
+    this.rooms.set(room.name, {
+      ...room,
+      properties: { ...previous.properties, ...properties, ...(nbf === undefined ? {} : { nbf }) },
+    });
+    return true;
+  }
+
+  async deleteRoom(name: string): Promise<void> {
+    this.calls.push({ step: 'delete', name });
+    this.rooms.delete(name);
+  }
+
+  private checkWindow({ properties: { nbf, exp } }: DailyRoom, step: Step) {
+    const now = Math.floor(this.clock.now().getTime() / 1000);
+    if (exp <= now || nbf === null || (nbf !== undefined && (nbf <= now || nbf >= exp)))
+      throw new DailyFailure(step, 400, 'InvalidRoomWindow');
   }
 
   mint(input: DailyToken): string {
     const room = this.rooms.get(input.room_name);
-    if (!room || input.exp > room.properties.exp || input.exp * 1000 <= this.clock.now().getTime())
+    if (!room) throw new DailyFailure('mint-token', 404, 'RoomNotFound');
+    if (input.exp > room.properties.exp || input.exp * 1000 <= this.clock.now().getTime())
       throw new DailyFailure('mint-token', undefined, 'InvalidRoomWindow');
     const token = randomBytes(32).toString('base64url');
     this.tokens.set(token, input);
@@ -176,7 +231,7 @@ export class FakeDailyClient implements VideoProvider {
     return (
       !!room &&
       input?.room_name === roomName &&
-      now >= room.properties.nbf * 1000 &&
+      (room.properties.nbf === undefined || now >= (room.properties.nbf ?? Infinity) * 1000) &&
       now < Math.min(input.exp, room.properties.exp) * 1000
     );
   }

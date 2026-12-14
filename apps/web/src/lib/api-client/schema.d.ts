@@ -2588,6 +2588,8 @@ export interface components {
             serverNow: string;
             /** @enum {string} */
             state: "waiting" | "ready" | "live" | "ended" | "expired" | "unavailable";
+            /** @enum {string} */
+            videoMode: "daily" | "fake";
             canStart: boolean;
             canChat: boolean;
             visitStarted: boolean;
