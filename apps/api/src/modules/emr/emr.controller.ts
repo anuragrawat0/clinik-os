@@ -94,7 +94,11 @@ export class EmrController {
   @Post('appointments/:id/encounter')
   @Require('clinical.write')
   @ApiCreatedResponse({ type: EncounterOpenedDto })
-  @ApiResponse({ status: 409, description: 'ENCOUNTER_ALREADY_EXISTS or INVALID_TRANSITION' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'ENCOUNTER_ALREADY_EXISTS, INVALID_TRANSITION, VIDEO_WINDOW_CLOSED, or VIDEO_SESSION_UNAVAILABLE',
+  })
   @ApiResponse({ status: 422, description: 'PATIENT_NOT_VERIFIED' })
   open(
     @CurrentTenant() actor: TenantOperation,

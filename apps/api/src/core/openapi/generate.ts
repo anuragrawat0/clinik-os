@@ -1,14 +1,20 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { NestFactory } from '@nestjs/core';
 import { logger, PinoNestLogger } from '../logging/logger';
 
 async function generateOpenApi(): Promise<void> {
   process.env.NODE_ENV ??= 'test';
   process.env.DATABASE_URL ??= 'postgresql://clinic_app:local@127.0.0.1:5432/clinik_os';
-  const { AppModule } = await import('../../app.module.js');
-  const { configureHttpApp } = await import('../../http-app.js');
-  const app = await NestFactory.create(AppModule, { logger: new PinoNestLogger() });
+  // Use the same loader as NestFactory so DI tokens retain their identity under tsx.
+  const load = createRequire(__filename);
+  const { NestFactory } = load('@nestjs/core') as typeof import('@nestjs/core');
+  const { AppModule } = load('../../app.module') as typeof import('../../app.module');
+  const { configureHttpApp } = load('../../http-app') as typeof import('../../http-app');
+  const app = await NestFactory.create(AppModule, {
+    abortOnError: false,
+    logger: new PinoNestLogger(),
+  });
   const document = configureHttpApp(app);
   const destination = resolve(process.cwd(), 'openapi', 'openapi.json');
   await mkdir(resolve(process.cwd(), 'openapi'), { recursive: true });

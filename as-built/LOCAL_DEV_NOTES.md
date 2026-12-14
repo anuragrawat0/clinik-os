@@ -162,6 +162,14 @@ pnpm --filter @clinik/web dev
 
 Open the app at `http://127.0.0.1:3000` so the browser can use Web Crypto to hash reports. Check MinIO readiness at `http://127.0.0.1:9000/minio/health/ready` and check the configured bucket in the MinIO console at `http://127.0.0.1:9001`. On startup the API verifies that bucket, creates it privately if absent, and confirms it is reachable before listening. A startup failure reports the storage step and available HTTP, S3 or system error codes. For example, `storage.config` with `STORAGE_NOT_CONFIGURED` means the API process did not inherit the storage settings, and `storage.headBucket` with `ECONNREFUSED` means it could not reach MinIO.
 
-For the owner-approved disposable run, verify `clinik-os` is stopped, use the `clinik-smoke` project, and follow the [CI workflow](../.github/workflows/ci.yml) from WF-1 through WF-3. Finish with `docker compose -p clinik-smoke down -v --rmi local`.
+For the owner-approved disposable run, verify `clinik-os` is stopped, use the `clinik-smoke` project, and follow the CI workflow from WF-1 through WF-4. For a local WF-4 run set `COMPOSE_PROJECT_NAME=clinik-smoke` and `WF4_LOCAL_SMOKE=1` in the Playwright terminal. Finish with `docker compose -p clinik-smoke down -v --rmi local`. [CI workflow](../.github/workflows/ci.yml)
 
 Run `pnpm phi:log-scan <captured-log>` against UTF-8 test or service logs. The CI smoke gate scans captured API, worker, web and PostgreSQL logs for synthetic clinical sentinels and signed storage query parameters. The script reports counts and fails on matches, empty files or unreadable logs. [Scanner](../scripts/phi-log-scan.mjs)
+
+### Daily and patient invitations
+
+The host template sets `DAILY_MODE=fake`. The API ignores Daily credentials in this mode, and the web blocks Daily frames. Joining displays “Video unavailable (test mode)” and leaves chat and the clinical side panel available.
+
+For a real call on a disposable host setup, set `DAILY_MODE=real` and `DAILY_DOMAIN` to the Daily hostname, such as `clinic-sandbox.daily.co`. Supply `DAILY_API_KEY` in the API terminal environment. Restart the host API and web processes after changing these settings. Supply the mode and domain at web build time for a production build.
+
+Create a synthetic, verified patient with an email address, book a video visit, and send **Invite to portal** from their profile. Open the invitation from local Mailpit at `http://127.0.0.1:8025` in a separate browser profile. Accept it and sign in to **My video visits**. Use **Today** or the appointment's **Consultation room** link in the doctor's browser. [Host template](../.env.host.example)

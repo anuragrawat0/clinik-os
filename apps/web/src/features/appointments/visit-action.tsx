@@ -40,6 +40,22 @@ export function VisitAction({ appointment, own }: { appointment: Appointment; ow
     },
   });
   if (!mayAct(roles, 'clinical.write', appointment.branchId, own)) return null;
+  if (appointment.visitMode === 'video') {
+    if (
+      !['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed'].includes(
+        appointment.status,
+      )
+    )
+      return null;
+    return (
+      <a
+        className="font-semibold text-primary underline underline-offset-4"
+        href={`${clinicPath(membership.organizationSlug)}/appointments/${appointment.id}/room`}
+      >
+        Consultation room
+      </a>
+    );
+  }
   if (appointment.status === 'in_progress') {
     return (
       <Link className="font-semibold text-primary underline underline-offset-4" href={href}>

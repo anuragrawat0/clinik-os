@@ -14,6 +14,10 @@ interface AppointmentEvent {
   now: Date;
 }
 
+interface AppointmentClosedEvent extends AppointmentEvent {
+  visitMode: 'video' | 'in_person';
+}
+
 export interface DomainEvents {
   'staff.role_changed': {
     orgId: string;
@@ -25,10 +29,14 @@ export interface DomainEvents {
   'appointment.booked': AppointmentEvent & {
     series?: { id: string; confirmationStarts?: readonly Date[] };
   };
-  'appointment.rescheduled': AppointmentEvent & { previousVersion: number };
-  'appointment.completed': AppointmentEvent;
+  'appointment.rescheduled': AppointmentEvent & {
+    previousVersion: number;
+    previousVisitMode: 'video' | 'in_person';
+  };
+  'appointment.completed': AppointmentClosedEvent;
+  'appointment.no_show': AppointmentClosedEvent;
   'lab.results_released': { orgId: string; patientId: string; observationId: string };
-  'appointment.cancelled': AppointmentEvent & {
+  'appointment.cancelled': AppointmentClosedEvent & {
     seriesCancellation?: { id: string; appointmentIds?: string[] };
   };
 }
@@ -36,6 +44,7 @@ export interface DomainEvents {
 export interface EventContext {
   tx: TenantTransaction;
   actorUserId: string;
+  afterCommit?: (callback: () => Promise<void>) => void;
   requestId?: string | null;
   ip?: string | null;
   userAgent?: string | null;
@@ -54,6 +63,7 @@ export class DomainEventBus {
     'appointment.booked': new Set(),
     'appointment.rescheduled': new Set(),
     'appointment.completed': new Set(),
+    'appointment.no_show': new Set(),
     'lab.results_released': new Set(),
     'appointment.cancelled': new Set(),
   };

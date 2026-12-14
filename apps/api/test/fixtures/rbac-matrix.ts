@@ -729,6 +729,11 @@ export const matrixRows: readonly MatrixRow[] = [
     permission: 'telehealth.consult',
     scopes: { doctor: 'Own' },
   },
+  {
+    row: 'D57 portal video list, join and chat',
+    permission: 'portal.video.read',
+    scopes: { patient: 'Own' },
+  },
   ...m2aRouteRows,
   ...m2bRouteRows,
   ...m2cRouteRows,

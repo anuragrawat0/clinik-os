@@ -997,6 +997,108 @@
         ]
       }
     },
+    "/api/v1/orgs/{orgId}/portal-invitations": {
+      "post": {
+        "operationId": "OrganizationController_invitePatient",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientInvitationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationDeliveryDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "PATIENT_ALREADY_LINKED or INVITATION_PENDING"
+          },
+          "422": {
+            "description": "PATIENT_PORTAL_INVITE_UNVERIFIED or PATIENT_EMAIL_REQUIRED"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/portal-invitations/{id}": {
+      "delete": {
+        "operationId": "OrganizationController_revokePatientInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/api/v1/orgs/{orgId}/members/{userId}/roles": {
       "put": {
         "operationId": "OrganizationController_replaceRoles",
@@ -2880,7 +2982,7 @@
             "description": "NOT_FOUND"
           },
           "409": {
-            "description": "ENCOUNTER_ALREADY_EXISTS or INVALID_TRANSITION"
+            "description": "ENCOUNTER_ALREADY_EXISTS, INVALID_TRANSITION, VIDEO_WINDOW_CLOSED, or VIDEO_SESSION_UNAVAILABLE"
           },
           "422": {
             "description": "PATIENT_NOT_VERIFIED"
@@ -5281,6 +5383,560 @@
           "patients"
         ]
       }
+    },
+    "/api/v1/orgs/{orgId}/appointments/{id}/video-session": {
+      "get": {
+        "operationId": "TelehealthController_room",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoVisitDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/video-sessions/{id}/token": {
+      "post": {
+        "operationId": "TelehealthController_token",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoTokenDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VIDEO_WINDOW_CLOSED or VIDEO_SESSION_UNAVAILABLE"
+          },
+          "503": {
+            "description": "DAILY_UNAVAILABLE or SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/video-sessions/{id}/end": {
+      "post": {
+        "operationId": "TelehealthController_end",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "DAILY_UNAVAILABLE or SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/video-sessions/{id}/chart": {
+      "get": {
+        "operationId": "TelehealthController_chart",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/video-sessions/{id}/messages": {
+      "get": {
+        "operationId": "TelehealthController_messages",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURSOR"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VIDEO_WINDOW_CLOSED"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      },
+      "post": {
+        "operationId": "TelehealthController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VIDEO_WINDOW_CLOSED or VIDEO_SESSION_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/portal/video-visits": {
+      "get": {
+        "operationId": "PortalVideoController_visits",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VideoVisitDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/clinics/{clinicId}/video-sessions/{id}": {
+      "get": {
+        "operationId": "PortalVideoController_room",
+        "parameters": [
+          {
+            "name": "clinicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoVisitDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/clinics/{clinicId}/video-sessions/{id}/token": {
+      "post": {
+        "operationId": "PortalVideoController_token",
+        "parameters": [
+          {
+            "name": "clinicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoTokenDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VIDEO_WINDOW_CLOSED or VIDEO_SESSION_UNAVAILABLE"
+          },
+          "503": {
+            "description": "DAILY_UNAVAILABLE or SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/clinics/{clinicId}/video-sessions/{id}/messages": {
+      "get": {
+        "operationId": "PortalVideoController_messages",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clinicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURSOR"
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VIDEO_WINDOW_CLOSED"
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      },
+      "post": {
+        "operationId": "PortalVideoController_send",
+        "parameters": [
+          {
+            "name": "clinicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST"
+          },
+          "401": {
+            "description": "UNAUTHENTICATED"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "VIDEO_WINDOW_CLOSED or VIDEO_SESSION_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      }
     }
   },
   "info": {
@@ -5434,6 +6090,18 @@
           "roles"
         ]
       },
+      "PatientPortalProfileDto": {
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "organizationId"
+        ]
+      },
       "MeResponseDto": {
         "type": "object",
         "properties": {
@@ -5449,9 +6117,8 @@
           "patientProfiles": {
             "type": "array",
             "items": {
-              "type": "object"
-            },
-            "maxItems": 0
+              "$ref": "#/components/schemas/PatientPortalProfileDto"
+            }
           }
         },
         "required": [
@@ -6148,6 +6815,18 @@
           "id",
           "expiresAt",
           "emailDelivery"
+        ]
+      },
+      "PatientInvitationDto": {
+        "type": "object",
+        "properties": {
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "patientId"
         ]
       },
       "ReplaceRolesDto": {
@@ -9303,6 +9982,161 @@
             "default": "active"
           }
         }
+      },
+      "VideoVisitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinic": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "opensAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closesAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "serverNow": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "ready",
+              "live",
+              "ended",
+              "expired",
+              "unavailable"
+            ]
+          },
+          "videoMode": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "fake"
+            ]
+          },
+          "canStart": {
+            "type": "boolean"
+          },
+          "canChat": {
+            "type": "boolean"
+          },
+          "visitStarted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "clinic",
+          "branch",
+          "timezone",
+          "startsAt",
+          "opensAt",
+          "closesAt",
+          "serverNow",
+          "state",
+          "videoMode",
+          "canStart",
+          "canChat",
+          "visitStarted"
+        ]
+      },
+      "VideoTokenDto": {
+        "type": "object",
+        "properties": {
+          "roomUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Private Daily Prebuilt URL. Null in test mode."
+          }
+        },
+        "required": [
+          "roomUrl"
+        ]
+      },
+      "ChatMessageDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "createdAt",
+          "mine"
+        ]
+      },
+      "ChatPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessageDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ]
+      },
+      "ChatInputDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "body"
+        ]
       }
     }
   }

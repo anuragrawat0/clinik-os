@@ -127,6 +127,7 @@ it('exposes exactly the appointment routes with oracle permissions in Express an
     ...m2cRouteRows,
     ...m3aRouteRows.filter(({ row }) => row.includes(' /appointments/')),
     ...m3bRouteRows.filter(({ row }) => row.includes(' /appointments/')),
+    { row: 'GET /appointments/:id/video-session', permission: 'telehealth.participate' },
   ]
     .map(({ row, permission }) => {
       const [method, path] = row.split(' ');

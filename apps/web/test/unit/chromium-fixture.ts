@@ -12,11 +12,11 @@ const candidates = [
 const executablePath = candidates.find((path) => existsSync(path));
 export const skipChromiumFixture = !executablePath && !isCI;
 
-export async function launchChromiumFixture() {
+export async function launchChromiumFixture(fixture = './ui-accessibility-fixture.tsx') {
   if (!executablePath) throw new Error('Playwright Chromium is required for the browser fixture.');
 
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const entry = fileURLToPath(new URL('./ui-accessibility-fixture.tsx', import.meta.url));
+  const entry = fileURLToPath(new URL(fixture, import.meta.url));
   const requireFromVitest = createRequire(import.meta.resolve('vitest/node'));
   const { build }: typeof Vite = await import(
     pathToFileURL(requireFromVitest.resolve('vite')).href

@@ -25,7 +25,9 @@ export function Account() {
         : data?.memberships.length === 1
           ? clinicPath(data.memberships[0].organizationSlug) +
             clinicLanding(data.memberships[0].roles)
-          : null;
+          : !data?.memberships.length && data?.patientProfiles?.length
+            ? '/portal'
+            : null;
 
   useEffect(() => {
     if (target && !account.isFetching) router.replace(target);
@@ -50,6 +52,7 @@ export function Account() {
         </p>
       )}
       {account.isError && <Link href="/login">Sign in</Link>}
+      {data?.patientProfiles?.length ? <Link href="/portal">My video visits</Link> : null}
       {data &&
         (data.memberships.length > 1 ? (
           <ul className="m-0 grid list-none gap-2 p-0" aria-label="Your clinics">

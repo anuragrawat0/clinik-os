@@ -31,3 +31,9 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D51](D51-visit-summary.md)                  | Patient visit summary                           | Accepted, implemented | DATABASE_DESIGN §7 and RBAC_MATRIX §3.4                  |
 | [D52](D52-synthea-seed.md)                   | RLS-scoped Synthea CLI                          | Accepted, implemented | D18 and DATABASE_DESIGN §7                               |
 | [D53](D53-visit-list-and-audit-display.md)   | My open visits and grouped access history       | Accepted, implemented | D46                                                      |
+| [D54](D54-video-visit-lifecycle.md)          | Video visit lifecycle                           | Accepted, implemented | D45 and DATABASE_DESIGN §7 and §9                        |
+| [D55](D55-daily-rooms-and-tokens.md)         | Daily rooms and tokens                          | Accepted, implemented | ARCHITECTURE §3.5 and DATABASE_DESIGN §9                 |
+| [D56](D56-daily-provider.md)                 | Daily provider interface                        | Accepted, implemented | ARCHITECTURE §3.7 and §7                                 |
+| [D57](D57-patient-video-portal.md)           | Patient invitation and video portal             | Accepted, implemented | DEVELOPMENT_ROADMAP §M6 and RBAC_MATRIX §3.6             |
+| [D58](D58-video-security-headers.md)         | Video security headers                          | Accepted, implemented | ARCHITECTURE §7                                          |
+| [D59](D59-in-call-chart.md)                  | In-call chart                                   | Accepted, implemented | D46 and the M4 review owner decision                     |

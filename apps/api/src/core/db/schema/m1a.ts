@@ -174,7 +174,7 @@ export const invitations = pgTable(
     email: citext('email').notNull(),
     role: text('role').notNull(),
     branchId: uuid('branch_id'),
-    // Kept nullable for the approved final schema; M6 adds its FK and patient-role support.
+    // M4 adds the composite patient FK and patient-role invitation scope.
     patientId: uuid('patient_id'),
     tokenHash: bytea('token_hash').notNull().unique(),
     invitedBy: uuid('invited_by')
@@ -193,13 +193,14 @@ export const invitations = pgTable(
     }),
     check(
       'invitations_role_check',
-      sql`${table.role} IN ('org_owner', 'org_admin', 'branch_manager', 'doctor', 'receptionist')`,
+      sql`${table.role} IN ('org_owner', 'org_admin', 'branch_manager', 'doctor', 'receptionist', 'patient')`,
     ),
     check(
       'invitations_role_scope_check',
       sql`(
         (${table.role} IN ('org_owner', 'org_admin') AND ${table.branchId} IS NULL AND ${table.patientId} IS NULL)
         OR (${table.role} IN ('branch_manager', 'doctor', 'receptionist') AND ${table.branchId} IS NOT NULL AND ${table.patientId} IS NULL)
+        OR (${table.role} = 'patient' AND ${table.branchId} IS NULL AND ${table.patientId} IS NOT NULL)
       )`,
     ),
     check(

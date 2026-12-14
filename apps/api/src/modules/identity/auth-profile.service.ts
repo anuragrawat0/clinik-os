@@ -10,6 +10,7 @@ import {
   staffRoleAssignments,
   users,
 } from '../../core/db/schema/m1a';
+import { patientAccounts } from '../../core/db/schema/m4';
 import { withTenantTransaction } from '../../core/db/transaction-context';
 import type { MeResponseDto } from './auth.dto';
 
@@ -38,6 +39,13 @@ export class AuthProfileService {
         .from(users)
         .where(and(eq(users.id, userId), eq(users.status, 'active')));
       if (!user) throw new HttpException({ code: 'UNAUTHENTICATED' }, 401);
+
+      const patientProfiles = await tx
+        .select({ organizationId: patientAccounts.organizationId })
+        .from(patientAccounts)
+        .innerJoin(organizations, eq(organizations.id, patientAccounts.organizationId))
+        .where(and(eq(patientAccounts.userId, userId), eq(organizations.status, 'active')))
+        .orderBy(patientAccounts.organizationId);
 
       const rows = await tx
         .select({
@@ -95,7 +103,7 @@ export class AuthProfileService {
           new Map(scopedBranches.map(({ id, name }) => [id, name])),
         );
       }
-      return { user, memberships: [...memberships.values()], patientProfiles: [] };
+      return { user, memberships: [...memberships.values()], patientProfiles };
     });
   }
 }

@@ -12,6 +12,7 @@ import { PatientsModule } from './modules/patients';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { SchedulingModule } from './modules/scheduling';
 import { TenancyModule } from './modules/tenancy';
+import { TelehealthModule } from './modules/telehealth';
 
 export { database, identityCore };
 
@@ -30,6 +31,7 @@ export { database, identityCore };
     SchedulingModule,
     EmrModule,
     PatientsModule,
+    TelehealthModule,
   ],
   controllers: [HealthController],
 })

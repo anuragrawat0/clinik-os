@@ -32,6 +32,7 @@ import {
   type Patient,
 } from './patient-data';
 import { patientName, RegistryBadge } from './search';
+import { PortalInvitation } from './portal-invitation';
 
 function DemographicsEditor({
   orgId,
@@ -180,6 +181,9 @@ export function PatientProfileContent({
         )}
       </div>
       {verify.isError && <LoadError error={verify.error} />}
+      {canVerify && active && patient.verificationStatus === 'verified' && (
+        <PortalInvitation orgId={orgId} patientId={patient.id} email={patient.email ?? null} />
+      )}
       <Card className="mb-4 grid gap-3" aria-label="Demographics">
         <CardTitle>Demographics</CardTitle>
         {editing && canEdit ? (

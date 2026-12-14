@@ -78,8 +78,14 @@ async function seedAppointment(
      (id, organization_id, branch_id, patient_id, doctor_id, booked_by, booking_channel,
        status, visit_mode, starts_at, ends_at, reason)
      VALUES ($1, $2, $3, $4, $5, $6, 'staff', 'checked_in', 'video',
-       '2025-01-01T09:00Z', '2025-01-01T09:30Z', $7)`,
+       now(), now() + interval '30 minutes', $7)`,
     [id, orgId, branchId, patient, member.doctorId, member.id, phi.reason],
+  );
+  await http.harness.adminPool.query(
+    `INSERT INTO video_sessions (organization_id, appointment_id, provider_room_name, opens_at, closes_at)
+     SELECT organization_id, id, $3, starts_at - interval '10 minutes', ends_at + interval '30 minutes'
+       FROM appointments WHERE organization_id = $1 AND id = $2`,
+    [orgId, id, randomUUID().replaceAll('-', '')],
   );
   return id;
 }

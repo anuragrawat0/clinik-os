@@ -67,11 +67,15 @@ function Workspace({
   orgId,
   update,
   reload,
+  compact,
+  onCompleted,
 }: {
   visit: Visit;
   orgId: string;
   update: (next: Visit) => void;
   reload: () => Promise<void>;
+  compact: boolean;
+  onCompleted?: () => Promise<unknown>;
 }) {
   const [amending, setAmending] = useState(false);
   const [history, setHistory] = useState(false);
@@ -111,25 +115,28 @@ function Workspace({
       update({ ...visit, status: 'closed' });
       await refreshAppointments();
       await reload();
+      await onCompleted?.();
     },
   });
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Heading title="Encounter workspace" />
-          <p>
-            {visit.mrn} · {clinicalTime(visit.startedAt, timezone)}
-          </p>
+      {!compact && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <Heading title="Encounter workspace" />
+            <p>
+              {visit.mrn} · {clinicalTime(visit.startedAt, timezone)}
+            </p>
+          </div>
+          <Link
+            className="text-sm font-semibold text-primary underline underline-offset-4"
+            href={`${base}/patients/${visit.patientId}/chart`}
+          >
+            Patient chart
+          </Link>
         </div>
-        <Link
-          className="text-sm font-semibold text-primary underline underline-offset-4"
-          href={`${base}/patients/${visit.patientId}/chart`}
-        >
-          Patient chart
-        </Link>
-      </div>
+      )}
       <Card className="grid gap-3" aria-label="SOAP note">
         <CardTitle>SOAP note</CardTitle>
         {visit.currentNote && (
@@ -182,21 +189,25 @@ function Workspace({
         </div>
         {history && <NoteHistory orgId={orgId} id={visit.id} timezone={timezone} />}
       </Card>
-      <Diagnoses orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />
+      {!compact && <Diagnoses orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />}
       <Prescriptions orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />
-      <LabWorkspace
-        orgId={orgId}
-        id={visit.id}
-        open={open}
-        writable={canAuthor}
-        timezone={timezone}
-      />
-      <VisitSummary
-        orgId={orgId}
-        id={visit.id}
-        closed={visit.status === 'closed'}
-        timezone={timezone}
-      />
+      {!compact && (
+        <LabWorkspace
+          orgId={orgId}
+          id={visit.id}
+          open={open}
+          writable={canAuthor}
+          timezone={timezone}
+        />
+      )}
+      {!compact && (
+        <VisitSummary
+          orgId={orgId}
+          id={visit.id}
+          closed={visit.status === 'closed'}
+          timezone={timezone}
+        />
+      )}
       {visit.status === 'closed' && <p role="status">Visit completed</p>}
       {canAuthor && open && (
         <section className="grid justify-items-start gap-2" aria-label="Visit completion">
@@ -269,7 +280,17 @@ function Workspace({
   );
 }
 
-function VisitPage({ id, fromAppointment }: { id: string; fromAppointment: boolean }) {
+function VisitPage({
+  id,
+  fromAppointment,
+  compact,
+  onCompleted,
+}: {
+  id: string;
+  fromAppointment: boolean;
+  compact: boolean;
+  onCompleted?: () => Promise<unknown>;
+}) {
   const orgId = useClinic().membership.organizationId;
   const cache = useQueryClient();
   const visit = useVisit(orgId, id, fromAppointment);
@@ -280,6 +301,8 @@ function VisitPage({ id, fromAppointment }: { id: string; fromAppointment: boole
       key={visit.data.id}
       visit={visit.data}
       orgId={orgId}
+      compact={compact}
+      onCompleted={onCompleted}
       update={(next) =>
         cache.setQueryData([...emrKey(orgId), fromAppointment ? 'appointment' : 'visit', id], next)
       }
@@ -297,14 +320,23 @@ function VisitPage({ id, fromAppointment }: { id: string; fromAppointment: boole
 export function EncounterWorkspace({
   id,
   fromAppointment = false,
+  compact = false,
+  onCompleted,
 }: {
   id: string;
   fromAppointment?: boolean;
+  compact?: boolean;
+  onCompleted?: () => Promise<unknown>;
 }) {
   const { roles, user } = useClinic();
   return user.isPlatformAdmin || !hasPermission(roles, 'clinical.read') ? (
     <Unavailable />
   ) : (
-    <VisitPage id={id} fromAppointment={fromAppointment} />
+    <VisitPage
+      id={id}
+      fromAppointment={fromAppointment}
+      compact={compact}
+      onCompleted={onCompleted}
+    />
   );
 }

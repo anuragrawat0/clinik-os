@@ -10,6 +10,7 @@ import { appointments, appointmentSeries, idempotencyKeys } from '../../core/db/
 import { DomainEventBus, type DomainEvents, type EventContext } from '../../core/events';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import { OrganizationService } from '../tenancy';
+import { startVideoSession } from '../telehealth/video-window';
 import {
   type AppointmentQuery,
   type Booking,
@@ -36,7 +37,7 @@ import {
 
 type Appointment = typeof appointments.$inferSelect;
 type Status = Appointment['status'];
-type RequestMeta = Omit<EventContext, 'tx' | 'actorUserId'>;
+type RequestMeta = Omit<EventContext, 'tx' | 'actorUserId' | 'afterCommit'>;
 const bookingRoute = 'POST /appointments';
 const movableStatuses = ['scheduled', 'confirmed'] as const;
 const dayMs = 86_400_000;
@@ -359,14 +360,21 @@ export class AppointmentService {
     if (to === 'cancelled')
       await this.events.emit(
         'appointment.cancelled',
-        { orgId, appointmentId: row.id, version: row.version, now, seriesCancellation },
-        { ...meta, tx, actorUserId: userId },
+        {
+          orgId,
+          appointmentId: row.id,
+          version: row.version,
+          now,
+          visitMode: row.visitMode,
+          seriesCancellation,
+        },
+        { ...meta, tx, actorUserId: userId, afterCommit: actor.afterCommit },
       );
-    if (to === 'completed')
+    if (to === 'completed' || to === 'no_show')
       await this.events.emit(
-        'appointment.completed',
-        { orgId, appointmentId: row.id, version: row.version, now },
-        { ...meta, tx, actorUserId: userId },
+        to === 'completed' ? 'appointment.completed' : 'appointment.no_show',
+        { orgId, appointmentId: row.id, version: row.version, now, visitMode: row.visitMode },
+        { ...meta, tx, actorUserId: userId, afterCommit: actor.afterCommit },
       );
     return result(row);
   }
@@ -378,7 +386,12 @@ export class AppointmentService {
     if (entry.appointment.status === 'in_progress')
       throw new HttpException({ code: 'ENCOUNTER_ALREADY_EXISTS' }, 409);
     const now = this.clock.now();
-    assertStatus(entry.appointment.status, transitionRules.in_progress.from);
+    if (entry.appointment.visitMode === 'video') {
+      assertStatus(entry.appointment.status, ['scheduled', 'confirmed', 'checked_in']);
+      await startVideoSession(locked, id, now);
+    } else {
+      assertStatus(entry.appointment.status, transitionRules.in_progress.from);
+    }
     await this.changeStatus(locked, entry.appointment, 'in_progress', meta, now);
     return { appointment: entry.appointment, now };
   }
@@ -394,6 +407,8 @@ export class AppointmentService {
     const locked = await this.organization.lockForMember(actor, permission);
     const entry = await this.load(locked, id);
     requireAppointmentScope(locked, permission, this.selectionTarget(entry));
+    if (to === 'checked_in' && entry.appointment.visitMode === 'video')
+      throw new HttpException({ code: 'INVALID_TRANSITION' }, 409);
     assertStatus(entry.appointment.status, from);
     const now = this.clock.now();
     if (to === 'no_show' && now <= entry.appointment.startsAt)
@@ -457,9 +472,10 @@ export class AppointmentService {
         appointmentId: id,
         version: row.version,
         previousVersion: version,
+        previousVisitMode: item.visitMode,
         now: this.clock.now(),
       },
-      { ...meta, tx, actorUserId: userId },
+      { ...meta, tx, actorUserId: userId, afterCommit: locked.afterCommit },
     );
     return result(row);
   }

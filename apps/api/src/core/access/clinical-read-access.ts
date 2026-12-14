@@ -6,6 +6,7 @@ import { patients } from '../db/schema/m2a';
 import { appointments } from '../db/schema/m2c';
 import { encounters } from '../db/schema/m3a';
 import { files } from '../db/schema/m3b';
+import { videoSessions } from '../db/schema/m4';
 import type { TenantOperation, TenantRequest } from '../tenancy-context/request-transaction';
 import { canReadClinicalRecord, forbidden, notFound } from './access';
 
@@ -18,9 +19,10 @@ type Resource =
   | 'lab_order'
   | 'lab_status'
   | 'visit_summary'
+  | 'consultation_messages'
   | 'open_visits'
   | 'file_download';
-type Lookup = 'patient' | 'encounter' | 'appointment' | 'file' | 'collection';
+type Lookup = 'patient' | 'encounter' | 'appointment' | 'file' | 'video_session' | 'collection';
 export type ClinicalReadResource = { resource: Resource; lookup: Lookup };
 type ClinicalTarget = {
   resource: Resource;
@@ -112,6 +114,20 @@ export class ClinicalReadAccess {
     const parsed = uuid.safeParse(id);
     const resourceId = parsed.success ? parsed.data : null;
     if (!resourceId) return { resource, resourceId, patientId: null };
+    if (lookup === 'video_session') {
+      const [session] = await tx
+        .select({ patientId: appointments.patientId })
+        .from(videoSessions)
+        .innerJoin(
+          appointments,
+          and(
+            eq(appointments.organizationId, orgId),
+            eq(appointments.id, videoSessions.appointmentId),
+          ),
+        )
+        .where(and(eq(videoSessions.organizationId, orgId), eq(videoSessions.id, resourceId)));
+      return { resource, resourceId, patientId: session?.patientId ?? null };
+    }
 
     const table = {
       patient: patients,

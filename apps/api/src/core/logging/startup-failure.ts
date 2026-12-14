@@ -115,6 +115,18 @@ export function logApiStartupFailure(
     return;
   }
   const error = failure instanceof StartupFailure ? failure.cause : failure;
+  const dailyFields =
+    error instanceof ZodError
+      ? [
+          ...new Set(
+            error.issues.flatMap(({ path: [field] }) =>
+              field === 'DAILY_MODE' || field === 'DAILY_API_KEY' || field === 'DAILY_DOMAIN'
+                ? [field]
+                : [],
+            ),
+          ),
+        ]
+      : [];
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   const systemCode = knownSystemCode(code);
   const connectionClosed =
@@ -130,6 +142,7 @@ export function logApiStartupFailure(
           : null,
       ...(systemCode ? { systemCode } : {}),
       ...(connectionClosed ? { reason: 'database-connection-closed' } : {}),
+      ...(dailyFields.length ? { fields: dailyFields } : {}),
     },
     'API startup failed',
   );

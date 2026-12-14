@@ -1,8 +1,20 @@
-import { canGrant, isStaffRole } from '@clinik/shared';
+import { canGrant, isStaffRole, rolePermissions } from '@clinik/shared';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { DrizzleQueryError, and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  DrizzleQueryError,
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { z } from 'zod';
-import { coversBranch, forbidden } from '../../core/access/access';
+import { coversBranch, forbidden, notFound } from '../../core/access/access';
 import { AuditWriter } from '../../core/audit';
 import { CLOCK, type Clock } from '../../core/clock/clock';
 import { DATABASE, DatabaseConnection } from '../../core/db/database.module';
@@ -15,6 +27,8 @@ import {
   staffRoleAssignments,
   users,
 } from '../../core/db/schema/m1a';
+import { patients } from '../../core/db/schema/m2a';
+import { patientAccounts } from '../../core/db/schema/m4';
 import { withTenantTransaction, type TenantTransaction } from '../../core/db/transaction-context';
 import { parseInput } from '../../core/errors/http-validation';
 import { DomainEventBus } from '../../core/events';
@@ -107,6 +121,7 @@ export class InvitationService {
       .where(
         and(
           eq(invitations.organizationId, actor.orgId),
+          ne(invitations.role, 'patient'),
           coversBranch(actor, 'member.list', null)
             ? undefined
             : inArray(invitations.branchId, coveredBranches),
@@ -246,9 +261,66 @@ export class InvitationService {
     return this.insertInvitation(actor, { ...input, role: 'org_owner', branchId: null }, now, meta);
   }
 
+  async issuePatient(actor: TenantOperation, patientId: string, meta: RequestMeta) {
+    const { tx, orgId } = await this.organization.lockForMember(actor, 'patient.verify');
+    const [patient] = await tx
+      .select({
+        email: patients.email,
+        status: patients.status,
+        verification: patients.verificationStatus,
+      })
+      .from(patients)
+      .where(and(eq(patients.organizationId, orgId), eq(patients.id, patientId)))
+      .for('share');
+    if (!patient) notFound();
+    if (patient.verification !== 'verified' || patient.status !== 'active') {
+      throw new HttpException({ code: 'PATIENT_PORTAL_INVITE_UNVERIFIED' }, 422);
+    }
+    if (!patient.email) throw new HttpException({ code: 'PATIENT_EMAIL_REQUIRED' }, 422);
+    const [link] = await tx
+      .select({ id: patientAccounts.id })
+      .from(patientAccounts)
+      .where(
+        and(eq(patientAccounts.organizationId, orgId), eq(patientAccounts.patientId, patientId)),
+      );
+    if (link) throw new HttpException({ code: 'PATIENT_ALREADY_LINKED' }, 409);
+    const now = this.clock.now();
+    await tx
+      .update(invitations)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(invitations.organizationId, orgId),
+          eq(invitations.role, 'patient'),
+          eq(invitations.email, patient.email),
+          isNull(invitations.acceptedAt),
+          isNull(invitations.revokedAt),
+          lte(invitations.expiresAt, now),
+        ),
+      );
+    return this.insertInvitation(
+      actor,
+      { role: 'patient', branchId: null, patientId, email: patient.email },
+      now,
+      meta,
+    );
+  }
+
   private async insertInvitation(
     actor: OrganizationActor,
-    { email, fullName, role, branchId }: StaffAssignment & { email: string; fullName?: string },
+    {
+      email,
+      fullName,
+      role,
+      branchId,
+      patientId,
+    }: {
+      email: string;
+      fullName?: string;
+      role: StaffAssignment['role'] | 'patient';
+      branchId: string | null;
+      patientId?: string;
+    },
     now: Date,
     meta: RequestMeta,
   ): Promise<IssuedInvitation> {
@@ -261,6 +333,7 @@ export class InvitationService {
         email,
         role,
         branchId,
+        patientId,
         tokenHash: token.hash,
         invitedBy: actor.userId,
         expiresAt,
@@ -294,11 +367,18 @@ export class InvitationService {
     };
   }
 
-  async revoke(actor: TenantOperation, id: string, meta: RequestMeta): Promise<void> {
+  async revoke(
+    actor: TenantOperation,
+    id: string,
+    meta: RequestMeta,
+    patientInvitation = false,
+  ): Promise<void> {
+    const permission = patientInvitation ? 'patient.verify' : 'member.manage';
     const pending = (now: Date) =>
       and(
         eq(invitations.organizationId, actor.orgId),
         eq(invitations.id, id),
+        patientInvitation ? eq(invitations.role, 'patient') : ne(invitations.role, 'patient'),
         isNull(invitations.acceptedAt),
         isNull(invitations.revokedAt),
         gt(invitations.expiresAt, now),
@@ -308,9 +388,9 @@ export class InvitationService {
       .from(invitations)
       .where(pending(this.clock.now()));
     if (!invitation) unavailable();
-    if (!coversBranch(actor, 'member.manage', invitation.branchId)) forbidden();
-    const locked = await this.organization.lockForMember(actor, 'member.manage');
-    if (!coversBranch(locked, 'member.manage', invitation.branchId)) forbidden();
+    if (!coversBranch(actor, permission, invitation.branchId)) forbidden();
+    const locked = await this.organization.lockForMember(actor, permission);
+    if (!coversBranch(locked, permission, invitation.branchId)) forbidden();
     const now = this.clock.now();
     const [revoked] = await actor.tx
       .update(invitations)
@@ -389,7 +469,7 @@ export class InvitationService {
 
   private async verifyInviter(tx: TenantTransaction, invitation: typeof invitations.$inferSelect) {
     const { organizationId: orgId, invitedBy, role, branchId } = invitation;
-    if (!isStaffRole(role)) unavailable();
+    if (!isStaffRole(role) && role !== 'patient') unavailable();
     const [inviter] = await tx
       .select({ isPlatformAdmin: users.isPlatformAdmin })
       .from(users)
@@ -400,11 +480,62 @@ export class InvitationService {
       if (!inviter.isPlatformAdmin) unavailable();
       return;
     }
-    const roles = await this.organization.activeMemberRoles(
+    const roles = await this.organization.findActiveMemberRoles(
       { tx, orgId, userId: invitedBy },
       invitedBy,
     );
-    if (!canGrant(roles, role, branchId)) unavailable();
+    if (
+      !roles ||
+      (role === 'patient'
+        ? !roles.some(({ role }) => rolePermissions[role]['patient.verify'])
+        : !canGrant(roles, role, branchId))
+    )
+      unavailable();
+  }
+
+  private async verifiedInviteTarget(
+    tx: TenantTransaction,
+    invitation: typeof invitations.$inferSelect,
+  ) {
+    if (!invitation.patientId) unavailable();
+    const [patient] = await tx
+      .select({ id: patients.id })
+      .from(patients)
+      .where(
+        and(
+          eq(patients.organizationId, invitation.organizationId),
+          eq(patients.id, invitation.patientId),
+          eq(patients.email, invitation.email),
+          eq(patients.status, 'active'),
+          eq(patients.verificationStatus, 'verified'),
+        ),
+      )
+      .for('share');
+    if (!patient) unavailable();
+    return patient.id;
+  }
+
+  private async acceptPatient(
+    tx: TenantTransaction,
+    orgId: string,
+    patientId: string,
+    userId: string,
+  ) {
+    await tx
+      .insert(patientAccounts)
+      .values({ organizationId: orgId, patientId, userId })
+      .onConflictDoNothing();
+    const [link] = await tx
+      .select({ id: patientAccounts.id })
+      .from(patientAccounts)
+      .where(
+        and(
+          eq(patientAccounts.organizationId, orgId),
+          eq(patientAccounts.patientId, patientId),
+          eq(patientAccounts.userId, userId),
+        ),
+      );
+    if (!link) unavailable();
   }
 
   async accept(
@@ -422,7 +553,8 @@ export class InvitationService {
       const { invitation } = await this.findInvitation(tx, orgId, rawToken, true);
       await this.verifyInviter(tx, invitation);
       const { role, branchId } = invitation;
-      if (!isStaffRole(role)) unavailable();
+      if (!isStaffRole(role) && role !== 'patient') unavailable();
+      const patientId = role === 'patient' ? await this.verifiedInviteTarget(tx, invitation) : null;
       if (invitation.branchId !== null) {
         const branch = await this.organization.getBranch({ tx, orgId }, invitation.branchId, true);
         if (branch.status !== 'active') unavailable();
@@ -498,6 +630,12 @@ export class InvitationService {
         }
       }
 
+      if (role === 'patient' && patientId) {
+        await this.acceptPatient(tx, orgId, patientId, userId);
+        await this.markAccepted(tx, invitation, userId, meta, ['acceptedAt', 'patientAccount']);
+        return sessionToken;
+      }
+      if (!isStaffRole(role)) unavailable();
       const membership = and(
         eq(organizationMembers.organizationId, orgId),
         eq(organizationMembers.userId, userId),
@@ -554,25 +692,7 @@ export class InvitationService {
         if (!matching) unavailable();
       }
 
-      const acceptedAt = this.clock.now();
-      if (invitation.expiresAt <= acceptedAt) unavailable();
-      await tx
-        .update(invitations)
-        .set({ acceptedAt })
-        .where(and(eq(invitations.organizationId, orgId), eq(invitations.id, invitation.id)));
-      await this.audit.record(
-        {
-          action: 'invitation.accepted',
-          outcome: 'success',
-          actorUserId: userId,
-          organizationId: orgId,
-          resourceType: 'invitation',
-          resourceId: invitation.id,
-          changedFields: ['acceptedAt', 'membership', 'roles'],
-          ...meta,
-        },
-        tx,
-      );
+      await this.markAccepted(tx, invitation, userId, meta, ['acceptedAt', 'membership', 'roles']);
       if (assignment) {
         await this.events.emit(
           'staff.role_changed',
@@ -587,5 +707,36 @@ export class InvitationService {
       }
       return sessionToken;
     });
+  }
+
+  private async markAccepted(
+    tx: TenantTransaction,
+    invitation: typeof invitations.$inferSelect,
+    userId: string,
+    meta: RequestMeta,
+    changedFields: string[],
+  ) {
+    const acceptedAt = this.clock.now();
+    if (invitation.expiresAt <= acceptedAt) unavailable();
+    const organizationId = invitation.organizationId;
+    await tx
+      .update(invitations)
+      .set({ acceptedAt })
+      .where(
+        and(eq(invitations.organizationId, organizationId), eq(invitations.id, invitation.id)),
+      );
+    await this.audit.record(
+      {
+        action: 'invitation.accepted',
+        outcome: 'success',
+        actorUserId: userId,
+        organizationId,
+        resourceType: 'invitation',
+        resourceId: invitation.id,
+        changedFields,
+        ...meta,
+      },
+      tx,
+    );
   }
 }

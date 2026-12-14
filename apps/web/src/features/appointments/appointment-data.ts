@@ -204,7 +204,7 @@ export function appointmentActions(
   const movable = appointment.status === 'scheduled' || appointment.status === 'confirmed';
   return {
     confirm: manage && appointment.status === 'scheduled',
-    'check-in': attendance && movable,
+    'check-in': attendance && movable && appointment.visitMode !== 'video',
     'no-show': attendance && movable && Date.parse(appointment.startsAt) < now,
     reschedule: manage && movable,
     cancel: manage && movable,

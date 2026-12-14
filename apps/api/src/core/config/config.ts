@@ -44,20 +44,58 @@ const smtpConfig = {
   MAIL_FROM: z.email().default('no-reply@clinik.test'),
 };
 
-const apiConfigSchema = commonConfigSchema.extend({
-  ...smtpConfig,
-  ENABLE_SWAGGER: swaggerEnabled,
-  API_PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
-  DATABASE_URL: z.string().url(),
-  TRUSTED_PROXY_CIDRS: trustedProxyCidrs,
-  APP_BASE_URL: z
-    .url({ protocol: /^https?$/ })
-    .refine((value) => {
-      const url = new URL(value);
-      return url.username === '' && url.password === '' && url.href === `${url.origin}/`;
-    }, 'APP_BASE_URL must be an HTTP(S) origin.')
-    .default('http://127.0.0.1:3000'),
-});
+const apiConfigSchema = commonConfigSchema
+  .extend({
+    ...smtpConfig,
+    ENABLE_SWAGGER: swaggerEnabled,
+    API_PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
+    DATABASE_URL: z.string().url(),
+    DAILY_MODE: z.enum(['real', 'fake']).optional(),
+    DAILY_API_KEY: z
+      .string()
+      .trim()
+      .transform((value) => value || undefined)
+      .optional(),
+    DAILY_DOMAIN: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.daily\.co$/)
+      .optional(),
+    TRUSTED_PROXY_CIDRS: trustedProxyCidrs,
+    APP_BASE_URL: z
+      .url({ protocol: /^https?$/ })
+      .refine((value) => {
+        const url = new URL(value);
+        return url.username === '' && url.password === '' && url.href === `${url.origin}/`;
+      }, 'APP_BASE_URL must be an HTTP(S) origin.')
+      .default('http://127.0.0.1:3000'),
+  })
+  .superRefine((config, context) => {
+    if (config.NODE_ENV === 'production' && config.DAILY_MODE === 'fake') {
+      context.addIssue({
+        code: 'custom',
+        path: ['DAILY_MODE'],
+        message: 'Fake video is development or test only',
+      });
+      return;
+    }
+    const real =
+      config.DAILY_MODE !== 'fake' &&
+      (config.DAILY_MODE === 'real' || config.NODE_ENV === 'production' || !!config.DAILY_API_KEY);
+    if (real && !config.DAILY_API_KEY)
+      context.addIssue({
+        code: 'custom',
+        path: ['DAILY_API_KEY'],
+        message: 'DAILY_API_KEY is required',
+      });
+    if (real && !config.DAILY_DOMAIN)
+      context.addIssue({
+        code: 'custom',
+        path: ['DAILY_DOMAIN'],
+        message: 'DAILY_DOMAIN is required',
+      });
+  });
 
 const workerConfigSchema = commonConfigSchema.extend({
   ...smtpConfig,
@@ -68,7 +106,13 @@ export type ApiConfig = z.infer<typeof apiConfigSchema>;
 export type WorkerConfig = z.infer<typeof workerConfigSchema>;
 
 export function loadApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
-  return apiConfigSchema.parse(env);
+  const mode = env.DAILY_MODE?.trim() || undefined;
+  return apiConfigSchema.parse({
+    ...env,
+    DAILY_MODE: mode,
+    DAILY_API_KEY: mode === 'fake' ? undefined : env.DAILY_API_KEY,
+    DAILY_DOMAIN: mode === 'fake' ? undefined : env.DAILY_DOMAIN?.trim() || undefined,
+  });
 }
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {

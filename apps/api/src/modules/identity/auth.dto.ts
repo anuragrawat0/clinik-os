@@ -90,12 +90,17 @@ class MembershipDto {
   roles!: RoleDto[];
 }
 
+class PatientPortalProfileDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  organizationId!: string;
+}
+
 export class MeResponseDto extends LoginResponseDto {
   @ApiProperty({ type: [MembershipDto] })
   memberships!: MembershipDto[];
 
-  @ApiProperty({ type: 'array', items: { type: 'object' }, maxItems: 0 })
-  patientProfiles!: [];
+  @ApiProperty({ type: [PatientPortalProfileDto] })
+  patientProfiles!: PatientPortalProfileDto[];
 }
 
 export class SessionDto implements Omit<SessionRecord, 'userId'> {

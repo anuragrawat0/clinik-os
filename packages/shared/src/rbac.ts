@@ -77,6 +77,7 @@ export type Role = StaffRole | 'platform_admin' | 'patient';
  *     video_session.end                             | telehealth.consult
  *     video_chat.read / send                        | telehealth.participate
  *     In-call chart view / Rx draft                  | telehealth.consult
+ *     Portal video list / join / chat (D57)          | portal.video.read
  *
  * Public organization details and patient self-registration are separate entry points.
  * Resource checks enforce the matrix's action and field restrictions, including doctor calendar
@@ -122,7 +123,8 @@ export type Permission =
   | 'claims.access'
   | 'telehealth.create'
   | 'telehealth.participate'
-  | 'telehealth.consult';
+  | 'telehealth.consult'
+  | 'portal.video.read';
 
 export type RoleScope = { role: Role; branchId: string | null };
 export type Scope = 'P' | 'O' | 'B' | 'Own';
@@ -239,6 +241,7 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
     'billing.pay_online': 'Own',
     'claims.access': 'Own',
     'telehealth.participate': 'Own',
+    'portal.video.read': 'Own',
   },
 };
 

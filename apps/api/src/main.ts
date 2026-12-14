@@ -1,6 +1,6 @@
 import 'reflect-metadata';
+import { createRequire } from 'node:module';
 import type { INestApplication } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
 import { loadApiConfig } from './core/config/config';
 import { logger, PinoNestLogger } from './core/logging/logger';
 import { logApiStartupFailure, type StartupStep } from './core/logging/startup-failure';
@@ -14,7 +14,10 @@ async function bootstrap(): Promise<void> {
     const config = loadApiConfig();
     requireStorageConfiguration();
     step = 'nest.create';
-    const { AppModule } = await import('./app.module.js');
+    // Load the module through the same resolution path as the Nest factory under tsx.
+    const load = createRequire(__filename);
+    const { NestFactory } = load('@nestjs/core') as typeof import('@nestjs/core');
+    const { AppModule } = load('./app.module') as typeof import('./app.module');
     app = await NestFactory.create(AppModule, {
       abortOnError: false,
       logger: new PinoNestLogger(),
