@@ -10,7 +10,8 @@ export type StartupStep =
   | 'http.init'
   | 'db.role-self-check.query'
   | 'db.role-self-check.validate'
-  | 'http.listen';
+  | 'http.listen'
+  | 'notifications.start';
 
 export class StartupFailure extends Error {
   constructor(
@@ -118,6 +119,33 @@ const namedConfigFields = new Set<string>([
   'STRIPE_CANCEL_URL',
 ]);
 
+function isConnectionClosed(error: unknown): boolean {
+  return error instanceof Error && error.message === 'Connection terminated unexpectedly';
+}
+
+/** Logs safe diagnostics only: never the message, connection string or a configuration value. */
+export function logWorkerStartupFailure(
+  logger: Pick<Logger, 'fatal'>,
+  step: StartupStep,
+  failure: unknown,
+): void {
+  const error = failure instanceof StartupFailure ? failure.cause : failure;
+  // Zod issue paths hold the variable names declared in the worker schema.
+  const configFields =
+    error instanceof ZodError ? [...new Set(error.issues.map(({ path }) => String(path[0])))] : [];
+  logger.fatal(
+    {
+      step: failure instanceof StartupFailure ? failure.step : step,
+      errorClass: errorClass(error),
+      code: error instanceof DatabaseError ? (errorCode(error) ?? null) : null,
+      systemCode: systemErrorCode(error) ?? null,
+      configFields,
+      ...(isConnectionClosed(error) ? { reason: 'database-connection-closed' } : {}),
+    },
+    'Worker startup failed',
+  );
+}
+
 export function logApiStartupFailure(
   logger: Pick<Logger, 'fatal'>,
   step: StartupStep,
@@ -140,8 +168,7 @@ export function logApiStartupFailure(
       : [];
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   const systemCode = knownSystemCode(code);
-  const connectionClosed =
-    error instanceof Error && error.message === 'Connection terminated unexpectedly';
+  const connectionClosed = isConnectionClosed(error);
 
   logger.fatal(
     {
