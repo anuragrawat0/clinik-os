@@ -4,7 +4,6 @@
  * rewrites and pages are otherwise unchanged. `--dev` runs Next in development mode.
  */
 import { networkErrorClass, storageProxyConfig } from '@clinik/shared';
-import next from 'next';
 import { createWebServer } from './server/http-server';
 
 const dev = process.argv.includes('--dev');
@@ -20,7 +19,9 @@ async function start() {
     return;
   }
 
-  const app = next({ dev, hostname, port });
+  // Loading Next takes seconds on a busy machine: a bad storage configuration must fail first.
+  const { createNextApp } = await import('./server/next-app.js');
+  const app = createNextApp({ dev, hostname, port });
   await app.prepare();
   const server = createWebServer(app.getRequestHandler(), app.getUpgradeHandler());
   server.listen(port, hostname, () => {

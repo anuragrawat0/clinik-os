@@ -105,6 +105,19 @@ export function errorConstraint(error: unknown): string | undefined {
     : undefined;
 }
 
+/** Provider configuration fields that startup diagnostics may name. Values are never logged. */
+const namedConfigFields = new Set<string>([
+  'DAILY_MODE',
+  'DAILY_API_KEY',
+  'DAILY_DOMAIN',
+  'STRIPE_MODE',
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'STRIPE_PUBLISHABLE_KEY',
+  'STRIPE_SUCCESS_URL',
+  'STRIPE_CANCEL_URL',
+]);
+
 export function logApiStartupFailure(
   logger: Pick<Logger, 'fatal'>,
   step: StartupStep,
@@ -115,14 +128,12 @@ export function logApiStartupFailure(
     return;
   }
   const error = failure instanceof StartupFailure ? failure.cause : failure;
-  const dailyFields =
+  const configFields =
     error instanceof ZodError
       ? [
           ...new Set(
             error.issues.flatMap(({ path: [field] }) =>
-              field === 'DAILY_MODE' || field === 'DAILY_API_KEY' || field === 'DAILY_DOMAIN'
-                ? [field]
-                : [],
+              typeof field === 'string' && namedConfigFields.has(field) ? [field] : [],
             ),
           ),
         ]
@@ -142,7 +153,7 @@ export function logApiStartupFailure(
           : null,
       ...(systemCode ? { systemCode } : {}),
       ...(connectionClosed ? { reason: 'database-connection-closed' } : {}),
-      ...(dailyFields.length ? { fields: dailyFields } : {}),
+      ...(configFields.length ? { fields: configFields } : {}),
     },
     'API startup failed',
   );

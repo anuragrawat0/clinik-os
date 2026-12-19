@@ -1027,3 +1027,124 @@ Docker confirmed that `clinik-os` was stopped. The disposable `clinik-smoke` run
 The host processes stopped and `docker compose -p clinik-smoke down -v --rmi local` completed. The follow-up check found zero disposable containers, volumes, networks or named images.
 
 The full test logs, spot-revert output, startup log and 35-line `git status --short` are in `%TEMP%/clinik-m4-browser-review-20261215`. The worktree remains uncommitted on `m4-telehealth` at `b32230ffff19a9fd856fc15052ce2fd8cba2387e`.
+
+## M5 · Billing, payments, insurance claims and Stripe · 2026-12-15
+
+Baseline `da0373acd270d61f3c567fc1a180971658e2ed37`, branch `m5-billing`, uncommitted.
+
+| Area                                             | Status                 | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration 0013                                   | Verified               | Up/down/up from a populated 0012. The suite also checked FORCE RLS, owner and grants, no worker access, R4, R5, R6, totals CHECKs, the claim own-policy FKs, the livemode CHECK and the appointment service-code FK. 0013 rolled back and reapplied on the live `clinik-smoke` stack. [Migration test](../apps/api/test/db/m5-billing.int.spec.ts)                                                                                          |
+| Service codes, invoices, manual payments, claims | Verified               | Nine HTTP tests passed: catalogue, builder and issue, validation, overpayment audit, concurrent payments and the stale-snapshot guard, void rules, claims and timeline, `POLICY_NOT_FOR_PATIENT`, doctor and out-of-branch 403, and cross-tenant 404 on every route. [Billing HTTP](../apps/api/test/http/m5-billing.e2e.spec.ts)                                                                                                           |
+| Totals, transitions and the Stripe startup guard | Verified               | Unit tests passed for integer totals, INR formatting, payment rules, invoice and claim transition maps, the `sk_test_`/`pk_test_`/`whsec_` guard, refusal of the fake in production, empty Compose values and field-name-only logs. [Unit tests](../apps/api/test/unit/m5-billing.spec.ts)                                                                                                                                                  |
+| Portal checkout and webhook                      | Verified               | Twelve HTTP tests passed. They cover portal route enumeration and IDOR, checkout idempotency, the pool probe (no connection held during the provider call), `BALANCE_CHANGED` and provider failure, valid and invalid signatures, event dedupe, out-of-order 503, mismatches, livemode, organization mismatch and `refund_due`. [Stripe HTTP](../apps/api/test/http/m5-stripe.e2e.spec.ts) · [D60](adr/D60-portal-checkout-and-webhooks.md) |
+| RBAC and D25 sweep                               | Verified               | The permission oracle, route enumeration, CSRF exemption for the webhook only and 18 billing route cases in the tenancy sweep passed.                                                                                                                                                                                                                                                                                                       |
+| Billing web                                      | Verified               | Six Chromium tests passed: builder live totals, payment and void, claim timeline, dashboard widget, portal pay with polling, and unsafe checkout URL. Contract scans passed for checkout URLs, titles and PHI, and problem-code mapping. [Web tests](../apps/web/test/unit/m5-web.spec.tsx)                                                                                                                                                 |
+| Live WF-1–WF-5                                   | Verified               | All five workflows passed on a fresh `clinik-smoke` stack with fake Daily and fake Stripe after the owner confirmed `clinik-os` was stopped. [WF-5](../apps/web/test/wf5-compose-smoke.spec.ts)                                                                                                                                                                                                                                             |
+| Real Stripe test-mode round trip                 | Implemented-unverified | Not run: tests and CI never call Stripe. [Backlog](BACKLOG.md) · [Local setup](LOCAL_DEV_NOTES.md#stripe-test-mode)                                                                                                                                                                                                                                                                                                                         |
+| D9 automatic draft invoices                      | Missing                | Deferred by the owner. [D62](adr/D62-defer-auto-draft-invoices.md)                                                                                                                                                                                                                                                                                                                                                                          |
+
+### M5 local checks
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check`, `pnpm build`, `git diff --check` and `pnpm audit --prod` (no known vulnerabilities) passed. The build regenerated the OpenAPI snapshot and client byte-for-byte. Prettier passed on all 521 tracked and new files. `pnpm format:check` also reports the pre-existing, git-ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`.
+- The first `pnpm test` run passed all 876 API tests in 79 files. The web suite passed 191 of 192 tests. `web-server.spec.ts` "exits before preparing Next when the compiled server has no storage origin" timed out under load: its 5-second startup child was killed (`status null`). The test passed in three consecutive isolated runs. M5 does not change the custom web server.
+- The second `pnpm test` run had the same result: 876 of 876 API tests in 79 files, and 191 of 192 web tests with the same `web-server.spec.ts` timeout. Run on its own, the web suite passed all 192 tests in 22 files twice, and 183 tests in 21 files without `m5-web.spec.tsx`. The timeout occurs only when the web suite starts right after the API suite. The child imports `next` before it checks the storage configuration, and the test allows 5 seconds. A lazy `next` import in `server.ts` would remove the race. That file is outside the M5 scope, so this is left for the owner. **Status of the full `pnpm test` command: Partial.**
+- The PHI scan found zero matching lines in the full test logs and in the live smoke logs. The scanner now includes the WF-5 patient, the fixture customer email and Stripe secret and signature patterns.
+
+### M5 live smoke · 2026-12-15
+
+The run used freshly built `clinik-smoke` images on subnet 172.29.0.0/24 with `STRIPE_MODE=fake` and a synthetic webhook secret. The first attempt passed WF-1 and WF-4. WF-2 and WF-3 skipped because `GITHUB_ACTIONS` was not set. WF-5 stopped when the spec tried to verify an already verified, staff-registered patient (409). After that spec fix, the stack was reset to fresh volumes and every workflow passed:
+
+```text
+WF-1 passed.
+Auth form and security headers: 31 passed (23.1s)
+WF-2: 1 passed (41.2s)
+WF-3: 1 passed (36.7s), six Synthea bundles, zero inserts on rerun
+WF-4: 1 passed (31.1s)
+WF-5 catalogue, invoice issue and partial payment passed
+WF-5 checkout, tampered and replayed webhooks, and webhook-only settlement passed
+WF-5: 1 passed (20.3s)
+Stack log: 750 lines, 0 matching lines
+```
+
+Cleanup with `docker compose -p clinik-smoke down -v --rmi local` left zero `clinik-smoke` containers, volumes, networks or images. The owner stack remained stopped.
+
+### M5 spot reverts
+
+Each guard was changed, its focused test failed, and the file was restored byte for byte (sha256 matched before and after).
+
+| Guard                                        | Failing test with the revert                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Webhook signature check                      | `rejects a missing, tampered, wrong-secret or expired signature with 400`: expected 400, got 200 |
+| Event-ID dedupe                              | `absorbs replays`: two rejection audits instead of one                                           |
+| Amount, currency and session verification    | `records … mismatches`: invoice became `paid`                                                    |
+| R4 `invoices_guard`                          | `R4: issued invoices … are frozen`: the raw UPDATE succeeded                                     |
+| `amount_paid` never decreases (UPDATE guard) | `serializes concurrent payments … paid never decreases`: the stale payment applied               |
+| Claim own-policy FK                          | `claims must reference the invoice patient own policy`: the INSERT succeeded                     |
+| `sk_test_` startup guard                     | `accepts test keys only`: `sk_live_` was accepted                                                |
+| Portal ownership check                       | `enumerates the D60 portal routes … 404s another patient`: got 200                               |
+
+## M5 review fixes · 2026-12-19
+
+Fixes for the [M5 review](audits/2026-12-15-m5-review.md), on branch `m5-billing`, uncommitted. These results replace the Partial full-test status and the web-server timeout recorded above.
+
+| Finding      | Status   | Result                                                                                                                                                                                                                                                              |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R5-01        | Verified | Invoice and claim numbers keep every digit. Tested at 1,000,000, 1,000,005 and 9,999,999,999.                                                                                                                                                                       |
+| R5-02, R5-05 | Verified | One open Checkout session per invoice: reused for the same balance, expired at Stripe and replaced otherwise. A key reused after 24 hours settles through its webhook. The return page text is accurate.                                                            |
+| R5-03        | Verified | A paid session that fails our checks is `failed` with `needs_refund` and audited. `failed` is terminal.                                                                                                                                                             |
+| R5-04        | Verified | The builder's own suites now cover the three concurrency safeguards. See the mapping below.                                                                                                                                                                         |
+| R5-06        | Verified | One audit row per rejected event ID, including parallel deliveries.                                                                                                                                                                                                 |
+| R5-07        | Verified | An insurer payment above the approval is recorded, reported as `overpaidMinor` on the claim and audited.                                                                                                                                                            |
+| R5-08        | Verified | An invalid success or cancel URL stops startup and the log names the field only.                                                                                                                                                                                    |
+| R5-09        | Verified | The review probe R5-C3 covers cross-tenant portal access and passes unchanged.                                                                                                                                                                                      |
+| R5-10        | Verified | The existing-test changes are listed below.                                                                                                                                                                                                                         |
+| R5-11        | Verified | `payments_claim_invoice_fkey` ties an insurance payment to its claim's invoice.                                                                                                                                                                                     |
+| R5-12        | Verified | Balances below ₹0.50 or above ₹99,99,999.99 are refused before any Stripe call. Stripe itself was not called. [D60](adr/D60-portal-checkout-and-webhooks.md#online-limits)                                                                                          |
+| `server.ts`  | Verified | The storage configuration is checked before Next is loaded.                                                                                                                                                                                                         |
+| Live WF-1–5  | Verified | On a disposable `clinik-smoke` stack: 0013 down and up, then WF-1 to WF-5 and 31 of 31 header and auth-form tests passed, with fake Daily and fake Stripe. The PHI scan of 889 service log lines found 0 matches. Teardown left no containers, volumes or networks. |
+
+The real Stripe test-mode round trip remains Implemented-unverified. Expiring and reusing sessions is tested against the fake and a mocked Stripe client only.
+
+### M5 review-fix checks
+
+- Two consecutive `pnpm test` runs on the final code passed: 920 of 920 API tests in 81 files and 198 of 198 web tests in 23 files, both times.
+- Migration 0013 passed up/down/up from a populated 0012, including the new constraints and index. Both files use LF.
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check`, `pnpm build`, `git diff --check` and `pnpm audit --prod` (no known vulnerabilities) passed. The build regenerated the OpenAPI snapshot and client byte for byte. `pnpm format:check` reports only the git-ignored `guardModernizeDelegation.mjs`.
+- The PHI scan found zero matching lines in both full test logs.
+
+### M5 review-fix spot reverts
+
+Each guard was removed, its test failed, and the file was restored with the same sha256.
+
+| Guard removed                             | Failing test                                                                                                                                                                      | Review probe |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Untruncated numbers (R5-01)               | `numbers invoices and claims past six digits`: `INV-100000`                                                                                                                       | R5-M5        |
+| New payment per reused key (R5-02)        | `replaces an expired session`: 409 instead of 201                                                                                                                                 | R5-C2        |
+| `failed` is terminal (R5-03)              | `keeps a failed payment terminal`: `succeeded`                                                                                                                                    | R5-W3        |
+| Webhook payment row lock (SR1)            | `settles one session once when two event ids are processed at the same time`: paid 200,000 for 100,000                                                                            | R5-W2        |
+| Checkout insert conflict handling (SR2)   | `answers concurrent checkouts with one key`: 500                                                                                                                                  | R5-C1        |
+| Void row lock (SR3)                       | `void racing a payment`: both succeeded                                                                                                                                           | R5-M2        |
+| Checkout invoice lock                     | `leaves one open session when several keys race`: several pending sessions                                                                                                        | —            |
+| Claim and invoice foreign key             | `an insurance payment must pay the invoice of its claim`: the INSERT succeeded                                                                                                    | R5-D5        |
+| Configuration check before loading `next` | `web-server.spec.ts`: child killed after 5 seconds (`status null`). Forced with a preload hook that delays loading `next` by 6 seconds; the fixed file passes under the same hook | —            |
+
+The first version of the SR1 test depended on timing and missed its revert. It now holds the invoice row until both deliveries are waiting, and caught the revert in two of two runs.
+
+### M5 existing-test changes
+
+Changes to tests that existed before M5, as classified in [review §3.5](audits/2026-12-15-m5-review.md#35-existing-test-changes):
+
+| File                                           | Change                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------- |
+| `fixtures/rbac-matrix.ts`, `rbac.spec.ts.snap` | Adds `portal.billing.read` (patient, Own)                     |
+| `http/access-review.e2e`                       | Adds 18 billing routes to the enumeration                     |
+| `http/tenancy-slice2-review.e2e`               | Adds 18 billing route cases and fixtures                      |
+| `http/route-coverage.e2e`                      | Allows the webhook as the only public, CSRF-exempt M5 route   |
+| `http/m4-review.e2e`, `unit/daily.spec`        | Adds Stripe test fixtures to production configurations        |
+| `http/m4-telehealth.e2e`, `web/m4-review.spec` | Excludes `/portal/invoices`, which the M5 suites cover        |
+| `web/m2a-review.spec`                          | Adds Invoices, Claims and Services to the navigation per role |
+
+The M5 review added three probe files: [m5-review.e2e](../apps/api/test/http/m5-review.e2e.spec.ts), [m5-review.int](../apps/api/test/db/m5-review.int.spec.ts) and [m5-review.spec](../apps/web/test/unit/m5-review.spec.tsx).
+
+With the owner's approval, eight review probes that asserted the old behavior now assert the fix: R5-W3, R5-W5, R5-M4, R5-M5, R5-C2 and R5-F1 in [m5-review.e2e](../apps/api/test/http/m5-review.e2e.spec.ts), R5-D5 in [m5-review.int](../apps/api/test/db/m5-review.int.spec.ts) and R5-UI5 in [m5-review.spec](../apps/web/test/unit/m5-review.spec.tsx).

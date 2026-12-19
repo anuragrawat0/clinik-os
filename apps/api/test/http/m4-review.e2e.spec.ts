@@ -743,6 +743,8 @@ describe('Opus M4 review probes', () => {
         NODE_ENV: 'production',
         DAILY_API_KEY: 'k',
         DAILY_DOMAIN: ' R4.Daily.CO ',
+        STRIPE_SECRET_KEY: 'sk_test_fixture',
+        STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
       }).DAILY_DOMAIN,
     ).toBe('r4.daily.co');
   });

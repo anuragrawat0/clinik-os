@@ -25,6 +25,13 @@ const sentinels = [
   'synthetic-report.pdf',
   'x-amz-credential=',
   'x-amz-signature=',
+  // M5: synthetic WF-5 patient, the fixture customer email, and Stripe secrets or signatures.
+  'wf5patient',
+  'synthetic-customer@example.test',
+  'whsec_',
+  'sk_test_',
+  'sk_live_',
+  ',v1=',
 ].flatMap((value) => [value, encodeURIComponent(value).toLowerCase(), value.replaceAll(' ', '+')]);
 
 async function scan(file) {

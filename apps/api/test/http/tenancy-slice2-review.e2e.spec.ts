@@ -1400,6 +1400,10 @@ interface RouteFixture {
   videoId: string;
   videoAppointmentId: string;
   portalInvitationId: string;
+  serviceCodeId: string;
+  claimPolicyId: string;
+  invoices: Record<(typeof invoiceFixtureActions)[number], string>;
+  claims: Record<(typeof claimFixtureActions)[number], string>;
 }
 
 type ResourceKey = Exclude<keyof RouteFixture, 'orgId' | 'memberRole'>;
@@ -1433,6 +1437,27 @@ const appointmentActions = [
 ];
 const dayMs = 86_400_000;
 const timestamp = (ms: number) => new Date(ms).toISOString();
+const invoicePath = `${orgPrefix}/invoices`;
+const claimPath = `${orgPrefix}/insurance-claims`;
+// M5: one invoice or claim per route, each in the state its route needs.
+const invoiceFixtureActions = [
+  'get',
+  'patch',
+  'delete',
+  'issue',
+  'void',
+  'payments',
+  'claim',
+] as const;
+const claimFixtureActions = [
+  'get',
+  'patch',
+  'submit',
+  'record-decision',
+  'record-payment',
+] as const;
+const billingCase = (permission: Permission, status: number) =>
+  ({ permission, status, branchScoped: true }) as const;
 const bookingBody = ({ branchId, doctorId, registryPatientId }: RouteFixture) => ({
   branchId,
   doctorId,
@@ -1440,6 +1465,88 @@ const bookingBody = ({ branchId, doctorId, registryPatientId }: RouteFixture) =>
   visitMode: 'in_person',
 });
 const routeCases: Record<string, RouteCase> = {
+  [`GET ${orgPrefix}/service-codes`]: { permission: 'service_code.read', status: 200 },
+  [`POST ${orgPrefix}/service-codes`]: {
+    permission: 'service_code.manage',
+    status: 201,
+    body: () => ({
+      code: `D25-${randomUUID().slice(0, 8)}`,
+      name: 'Synthetic service',
+      unitPriceMinor: 1_000,
+    }),
+  },
+  [`PATCH ${orgPrefix}/service-codes/:id`]: {
+    permission: 'service_code.manage',
+    status: 200,
+    resourceKeys: ['serviceCodeId'],
+    body: () => ({ unitPriceMinor: 2_000 }),
+  },
+  [`GET ${invoicePath}`]: { permission: 'invoice.read', status: 200 },
+  [`POST ${invoicePath}`]: {
+    ...billingCase('billing.front_desk', 201),
+    resourceKeys: ['branchId', 'clinicalPatientId'],
+    body: ({ branchId, clinicalPatientId }) => ({ branchId, patientId: clinicalPatientId }),
+  },
+  [`GET ${invoicePath}/:id`]: {
+    ...billingCase('invoice.read', 200),
+    resourceKeys: ['invoices'],
+  },
+  [`PATCH ${invoicePath}/:id`]: {
+    ...billingCase('billing.front_desk', 200),
+    resourceKeys: ['invoices'],
+    body: () => ({ notes: 'Synthetic note' }),
+  },
+  [`DELETE ${invoicePath}/:id`]: {
+    ...billingCase('billing.front_desk', 204),
+    resourceKeys: ['invoices'],
+  },
+  [`POST ${invoicePath}/:id/issue`]: {
+    ...billingCase('billing.front_desk', 200),
+    resourceKeys: ['invoices'],
+  },
+  [`POST ${invoicePath}/:id/void`]: {
+    ...billingCase('billing.financial.manage', 200),
+    resourceKeys: ['invoices'],
+    body: () => ({ reason: 'Synthetic void' }),
+  },
+  [`POST ${invoicePath}/:id/payments`]: {
+    ...billingCase('billing.front_desk', 201),
+    resourceKeys: ['invoices'],
+    body: () => ({ amountMinor: 1_000, method: 'cash' }),
+  },
+  [`GET ${claimPath}`]: { permission: 'claims.access', status: 200 },
+  [`POST ${claimPath}`]: {
+    ...billingCase('claims.access', 201),
+    resourceKeys: ['invoices', 'claimPolicyId'],
+    body: ({ invoices, claimPolicyId }) => ({
+      invoiceId: invoices.claim,
+      insurancePolicyId: claimPolicyId,
+      amountClaimedMinor: 1_000,
+    }),
+  },
+  [`GET ${claimPath}/:id`]: {
+    ...billingCase('claims.access', 200),
+    resourceKeys: ['claims'],
+  },
+  [`PATCH ${claimPath}/:id`]: {
+    ...billingCase('claims.access', 200),
+    resourceKeys: ['claims'],
+    body: () => ({ notes: 'Synthetic note' }),
+  },
+  [`POST ${claimPath}/:id/submit`]: {
+    ...billingCase('claims.access', 200),
+    resourceKeys: ['claims'],
+  },
+  [`POST ${claimPath}/:id/record-decision`]: {
+    ...billingCase('claims.access', 200),
+    resourceKeys: ['claims'],
+    body: () => ({ status: 'in_review' }),
+  },
+  [`POST ${claimPath}/:id/record-payment`]: {
+    ...billingCase('claims.access', 200),
+    resourceKeys: ['claims'],
+    body: () => ({}),
+  },
   [`POST ${orgPrefix}/portal-invitations`]: {
     permission: 'patient.verify',
     status: 201,
@@ -2176,6 +2283,7 @@ async function makeRouteFixture(
     VALUES ($1, $2, $3, $4, $5, 'fixture.pdf', 'application/pdf', 20, 'lab_report', 'available')`,
     [fileId, orgId, clinicalPatientId, candidate.id, `${orgId}/${fileId}`],
   );
+  const billing = await billingFixture(orgId, branchId, clinicalPatientId, candidate.id);
   for (const offset of [0, 7, 14]) {
     await harness.adminPool.query(
       `INSERT INTO availability_exceptions (organization_id, doctor_id, branch_id, kind, starts_at, ends_at, created_by)
@@ -2222,7 +2330,66 @@ async function makeRouteFixture(
     videoId,
     videoAppointmentId,
     portalInvitationId,
+    ...billing,
   };
+}
+
+/** M5 rows for the sweep, inserted as the superuser in the state each route needs. */
+async function billingFixture(orgId: string, branchId: string, patientId: string, userId: string) {
+  const serviceCodeId = randomUUID();
+  await harness.adminPool.query(
+    `INSERT INTO service_codes (id, organization_id, code, name, unit_price_minor)
+     VALUES ($1, $2, $3, 'Synthetic service', 1000)`,
+    [serviceCodeId, orgId, `FX-${serviceCodeId.slice(0, 8)}`],
+  );
+  const claimPolicyId = randomUUID();
+  await harness.adminPool.query(
+    `INSERT INTO insurance_policies (id, organization_id, patient_id, payer_name, member_id)
+     VALUES ($1, $2, $3, 'Fixture Payer', 'FIXTURE-CLAIM')`,
+    [claimPolicyId, orgId, patientId],
+  );
+  const invoices = {} as RouteFixture['invoices'];
+  for (const action of invoiceFixtureActions) {
+    const id = randomUUID();
+    await harness.adminPool.query(
+      `INSERT INTO invoices (id, organization_id, branch_id, patient_id, created_by, subtotal_minor, total_minor)
+       VALUES ($1, $2, $3, $4, $5, 10000, 10000)`,
+      [id, orgId, branchId, patientId, userId],
+    );
+    await harness.adminPool.query(
+      `INSERT INTO invoice_items (organization_id, invoice_id, description, quantity, unit_price_minor, line_subtotal_minor)
+       VALUES ($1, $2, 'Synthetic item', 1, 10000, 10000)`,
+      [orgId, id],
+    );
+    if (!['patch', 'delete', 'issue'].includes(action))
+      await harness.adminPool.query(
+        `UPDATE invoices SET status = 'issued', issued_at = now(),
+           invoice_number = 'INV-' || lpad(nextval('invoice_number_seq')::text, 6, '0')
+         WHERE id = $1`,
+        [id],
+      );
+    invoices[action] = id;
+  }
+  const claims = {} as RouteFixture['claims'];
+  for (const action of claimFixtureActions) {
+    const id = randomUUID();
+    const status =
+      action === 'record-decision'
+        ? 'submitted'
+        : action === 'record-payment'
+          ? 'approved'
+          : 'draft';
+    await harness.adminPool.query(
+      `INSERT INTO insurance_claims (id, organization_id, patient_id, invoice_id, insurance_policy_id,
+         claim_number, status, amount_claimed_minor, amount_approved_minor, submitted_at, created_by)
+       VALUES ($1, $2, $3, $4, $5, 'CLM-' || lpad(nextval('claim_number_seq')::text, 6, '0'),
+         $6, 1000, CASE WHEN $6 = 'approved' THEN 1000 END,
+         CASE WHEN $6 <> 'draft' THEN now() END, $7)`,
+      [id, orgId, patientId, invoices.claim, claimPolicyId, status, userId],
+    );
+    claims[action] = id;
+  }
+  return { serviceCodeId, claimPolicyId, invoices, claims };
 }
 
 function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
@@ -2243,28 +2410,48 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
     .replace(':action', 'sign')
     .replace(
       ':id',
-      pattern.startsWith(seriesPath)
-        ? fixture.appointmentSeriesId
-        : pattern.endsWith('/appointments/:id/video-session')
-          ? fixture.videoAppointmentId
-          : pattern.includes('/video-sessions/')
-            ? fixture.videoId
-            : pattern.includes('/portal-invitations/')
-              ? fixture.portalInvitationId
-              : pattern.endsWith('/appointments/:id/encounter') ||
-                  pattern.endsWith('/appointments/:id/lab-status')
-                ? fixture.clinicalAppointments[verb === 'GET' ? 'GET' : 'POST']
-                : pattern.startsWith(`${orgPrefix}/files/`)
-                  ? fixture.fileId
-                  : pattern.includes('/encounters/')
-                    ? fixture.encounterId
-                    : pattern.includes('/patients/:id/')
-                      ? fixture.clinicalPatientId
-                      : pattern.startsWith(`${appointmentPath}/`)
-                        ? fixture.appointments[
-                            pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
-                          ]
-                        : ':id',
+      pattern.startsWith(`${orgPrefix}/service-codes/`)
+        ? fixture.serviceCodeId
+        : pattern.startsWith(`${invoicePath}/`)
+          ? fixture.invoices[
+              pattern.endsWith('/:id')
+                ? verb === 'GET'
+                  ? 'get'
+                  : verb === 'PATCH'
+                    ? 'patch'
+                    : 'delete'
+                : (pattern.split('/').at(-1) as 'issue' | 'void' | 'payments')
+            ]
+          : pattern.startsWith(`${claimPath}/`)
+            ? fixture.claims[
+                pattern.endsWith('/:id')
+                  ? verb === 'GET'
+                    ? 'get'
+                    : 'patch'
+                  : (pattern.split('/').at(-1) as 'submit' | 'record-decision' | 'record-payment')
+              ]
+            : pattern.startsWith(seriesPath)
+              ? fixture.appointmentSeriesId
+              : pattern.endsWith('/appointments/:id/video-session')
+                ? fixture.videoAppointmentId
+                : pattern.includes('/video-sessions/')
+                  ? fixture.videoId
+                  : pattern.includes('/portal-invitations/')
+                    ? fixture.portalInvitationId
+                    : pattern.endsWith('/appointments/:id/encounter') ||
+                        pattern.endsWith('/appointments/:id/lab-status')
+                      ? fixture.clinicalAppointments[verb === 'GET' ? 'GET' : 'POST']
+                      : pattern.startsWith(`${orgPrefix}/files/`)
+                        ? fixture.fileId
+                        : pattern.includes('/encounters/')
+                          ? fixture.encounterId
+                          : pattern.includes('/patients/:id/')
+                            ? fixture.clinicalPatientId
+                            : pattern.startsWith(`${appointmentPath}/`)
+                              ? fixture.appointments[
+                                  pattern.endsWith('/:id') ? 'get' : pattern.split('/').at(-1)!
+                                ]
+                              : ':id',
     )
     .replace(
       ':patientId',
@@ -2289,6 +2476,7 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
   const test = call(verb.toLowerCase() as Method, path, cookie);
   if (verb === 'POST' && pattern === appointmentPath) test.set('Idempotency-Key', randomUUID());
   if (pattern.endsWith('/reschedule')) test.set('If-Match', '1');
+  if (verb === 'PATCH' && pattern === `${invoicePath}/:id`) test.set('If-Match', '"1"');
   if (pattern.endsWith('/soap-note') || pattern.endsWith('/soap-note/sign'))
     test.set('If-Match', '"1-1"');
   if (pattern.endsWith('/audit-logs'))

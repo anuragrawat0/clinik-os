@@ -220,6 +220,8 @@ describe('Daily integration contract', () => {
         NODE_ENV: 'production',
         DAILY_API_KEY: 'key-secret',
         DAILY_DOMAIN: domain,
+        STRIPE_SECRET_KEY: 'sk_test_fixture',
+        STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
       }).DAILY_DOMAIN,
     ).toBe(domain);
   });
@@ -243,6 +245,8 @@ describe('Daily integration contract', () => {
           DAILY_MODE: 'fake',
           DAILY_API_KEY: 'private-key',
           DAILY_DOMAIN: 'private.daily.co',
+          STRIPE_SECRET_KEY: 'sk_test_fixture',
+          STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
           DATABASE_URL: 'postgresql://user:secret@127.0.0.1/db',
         });
       } catch (error) {

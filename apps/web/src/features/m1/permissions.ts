@@ -26,6 +26,9 @@ const registryNavigation = [
   },
   { path: '/doctors', label: 'Doctors', permission: 'schedule.read' },
   { path: '/calendar', label: 'Calendar', permission: 'appointment.read' },
+  { path: '/billing/invoices', label: 'Invoices', permission: 'invoice.read' },
+  { path: '/billing/claims', label: 'Claims', permission: 'claims.access' },
+  { path: '/billing/services', label: 'Services', permission: 'service_code.read' },
 ] as const satisfies ReadonlyArray<{
   path: string;
   label: string;

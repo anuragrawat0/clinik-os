@@ -173,3 +173,25 @@ The host template sets `DAILY_MODE=fake`. The API ignores Daily credentials in t
 For a real call on a disposable host setup, set `DAILY_MODE=real` and `DAILY_DOMAIN` to the Daily hostname, such as `clinic-sandbox.daily.co`. Supply `DAILY_API_KEY` in the API terminal environment. Restart the host API and web processes after changing these settings. Supply the mode and domain at web build time for a production build.
 
 Create a synthetic, verified patient with an email address, book a video visit, and send **Invite to portal** from their profile. Open the invitation from local Mailpit at `http://127.0.0.1:8025` in a separate browser profile. Accept it and sign in to **My video visits**. Use **Today** or the appointment's **Consultation room** link in the doctor's browser. [Host template](../.env.host.example)
+
+## Stripe test mode
+
+The host template sets `STRIPE_MODE=fake`. Fake Checkout skips Stripe and returns the patient straight to the payment status page, which keeps waiting until a signed webhook arrives. The fake is refused when `NODE_ENV=production`.
+
+To use the real Stripe test API on the host:
+
+1. In `.env.host`, set `STRIPE_MODE=real`, `STRIPE_SECRET_KEY=sk_test_…` and optionally `STRIPE_PUBLISHABLE_KEY=pk_test_…`. The API refuses any other key prefix and names only the field.
+2. Forward webhooks with the Stripe CLI:
+
+   ```sh
+   stripe listen --forward-to http://127.0.0.1:3001/api/v1/webhooks/stripe
+   ```
+
+   Use the API port from `API_PORT` (3001 by default). Through the web proxy the URL is `http://127.0.0.1:3000/api/v1/webhooks/stripe`.
+
+3. Copy the `whsec_…` value that `stripe listen` prints into `STRIPE_WEBHOOK_SECRET`, then restart the API.
+4. Sign in as a linked patient, open **My invoices**, select **Pay** and use test card `4242 4242 4242 4242` with any future expiry and any CVC.
+
+Return URLs default to `APP_BASE_URL`. `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` may override them, and `{INVOICE_ID}` is replaced with the invoice ID. Never commit `.env.host`, and never paste the keys or the webhook secret into logs or issues.
+
+The `clinik-smoke` stack runs WF-5 with `STRIPE_MODE=fake` and a synthetic `STRIPE_WEBHOOK_SECRET`. The test signs events locally.

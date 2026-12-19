@@ -90,6 +90,13 @@ services:
       DAILY_API_KEY: ${DAILY_API_KEY:-}
       DAILY_DOMAIN: ${DAILY_DOMAIN:-}
       DAILY_MODE: ${DAILY_MODE:-}
+      # D60: test mode only (sk_test_/whsec_); STRIPE_MODE=fake keeps Checkout local.
+      STRIPE_MODE: ${STRIPE_MODE:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_SUCCESS_URL: ${STRIPE_SUCCESS_URL:-}
+      STRIPE_CANCEL_URL: ${STRIPE_CANCEL_URL:-}
       DATABASE_URL: postgresql://clinic_app:${CLINIC_APP_PASSWORD:?Set CLINIC_APP_PASSWORD in .env}@postgres:5432/${DB_NAME:-clinik_os}
     init: true
     # Not published to the host: the API is reached only through web (same-origin /api).

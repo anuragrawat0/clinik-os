@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { UnpaidInvoices } from '@/features/billing/invoices';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import { clinicKey, clinicParams, useBranches, useMembers, useOrganization } from './clinic-data';
@@ -61,6 +62,7 @@ export function Dashboard() {
           </p>
         )}
       </Card>
+      <UnpaidInvoices />
       {links.length > 0 && (
         <Card className="mb-4 grid gap-4">
           <CardTitle>Quick links</CardTitle>
