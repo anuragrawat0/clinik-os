@@ -256,7 +256,13 @@ describe('Daily integration contract', () => {
     }).toThrow('DAILY_MODE');
     expect(fatal.mock.calls).toEqual([
       [
-        { step: 'config.load', errorClass: 'ZodError', code: null, fields: ['DAILY_MODE'] },
+        {
+          step: 'config.load',
+          errorClass: 'ZodError',
+          code: null,
+          systemCode: null,
+          configFields: ['DAILY_MODE'],
+        },
         'API startup failed',
       ],
     ]);

@@ -323,7 +323,13 @@ describe('Stripe startup guard', () => {
         }
         expect(fatal.mock.calls).toEqual([
           [
-            { step: 'config.load', errorClass: 'ZodError', code: null, fields: [field] },
+            {
+              step: 'config.load',
+              errorClass: 'ZodError',
+              code: null,
+              systemCode: null,
+              configFields: [field],
+            },
             'API startup failed',
           ],
         ]);
@@ -349,7 +355,8 @@ describe('Stripe startup guard', () => {
           step: 'config.load',
           errorClass: 'ZodError',
           code: null,
-          fields: ['STRIPE_SECRET_KEY'],
+          systemCode: null,
+          configFields: ['STRIPE_SECRET_KEY'],
         },
         'API startup failed',
       ],

@@ -844,7 +844,13 @@ describe('Opus M5 review probes', () => {
         }
         expect(fatal.mock.calls).toEqual([
           [
-            { step: 'config.load', errorClass: 'ZodError', code: null, fields: [field] },
+            {
+              step: 'config.load',
+              errorClass: 'ZodError',
+              code: null,
+              systemCode: null,
+              configFields: [field],
+            },
             'API startup failed',
           ],
         ]);

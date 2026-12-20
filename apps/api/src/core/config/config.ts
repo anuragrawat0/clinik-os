@@ -139,6 +139,7 @@ const apiConfigSchema = commonConfigSchema
     APP_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .refine((value) => {
+        if (!URL.canParse(value)) return false;
         const url = new URL(value);
         return url.username === '' && url.password === '' && url.href === `${url.origin}/`;
       }, 'APP_BASE_URL must be an HTTP(S) origin.')
@@ -175,6 +176,9 @@ const workerConfigSchema = commonConfigSchema.extend({
   ...smtpConfig,
   WORKER_DATABASE_URL: z.string().url(),
 });
+
+/** Every variable the API configuration reads. */
+export const apiConfigFields = Object.keys(apiConfigSchema.shape);
 
 export type ApiConfig = z.infer<typeof apiConfigSchema>;
 export type WorkerConfig = z.infer<typeof workerConfigSchema>;

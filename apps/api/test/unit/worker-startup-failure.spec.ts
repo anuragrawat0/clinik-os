@@ -1,37 +1,15 @@
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import { DatabaseError } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { logWorkerStartupFailure, StartupFailure } from '../../src/core/logging/startup-failure';
+import { runEntry } from '../helpers/run-entry';
 
 const password = 'synthetic-worker-password';
 const databaseUrl = (port: number) =>
   `postgresql://clinic_worker:${password}@127.0.0.1:${port}/synthetic`;
 
-/** Runs the real entry point and returns its exit code, output and fatal log entries. */
-async function startWorker(overrides: Record<string, string>) {
-  const child = spawn(process.execPath, ['--import', 'tsx', 'src/worker.ts'], {
-    env: {
-      PATH: process.env.PATH,
-      SystemRoot: process.env.SystemRoot,
-      TEMP: process.env.TEMP,
-      ...overrides,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 45_000,
-  });
-  let output = '';
-  child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-  child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
-  const [exitCode] = (await once(child, 'close')) as [number | null];
-  const fatal = output
-    .split('\n')
-    .filter((line) => line.startsWith('{'))
-    .map((line) => JSON.parse(line) as Record<string, unknown>)
-    .filter(({ level }) => level === 60);
-  return { exitCode, output, fatal };
-}
+const startWorker = (overrides: Record<string, string>) => runEntry('src/worker.ts', overrides);
 
 describe('worker startup failure', () => {
   it('logs the step, class, codes and configuration fields from the real entry point', async () => {

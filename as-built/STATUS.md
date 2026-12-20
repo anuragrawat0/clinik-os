@@ -1148,3 +1148,39 @@ Changes to tests that existed before M5, as classified in [review §3.5](audits/
 The M5 review added three probe files: [m5-review.e2e](../apps/api/test/http/m5-review.e2e.spec.ts), [m5-review.int](../apps/api/test/db/m5-review.int.spec.ts) and [m5-review.spec](../apps/web/test/unit/m5-review.spec.tsx).
 
 With the owner's approval, eight review probes that asserted the old behavior now assert the fix: R5-W3, R5-W5, R5-M4, R5-M5, R5-C2 and R5-F1 in [m5-review.e2e](../apps/api/test/http/m5-review.e2e.spec.ts), R5-D5 in [m5-review.int](../apps/api/test/db/m5-review.int.spec.ts) and R5-UI5 in [m5-review.spec](../apps/web/test/unit/m5-review.spec.tsx).
+
+## M5 setup fixes · 2026-12-20
+
+Setup fixes before merge, on branch `m5-billing`, uncommitted.
+
+| Item                                | Status   | Result                                                                                                                                                                                                                                                                                            |
+| ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAPI build without configuration | Verified | `pnpm --filter @clinik/api build` passed with an empty environment and left the snapshot byte-identical. `openapi:generate` now ignores exported variables.                                                                                                                                       |
+| Compose without provider keys       | Verified | On `clinik-smoke`, with every Daily and Stripe variable empty, the API became healthy, the worker started and the web proxy answered. Empty strings already counted as unset, so only `.env.example` changed. Tests now cover this, complete keys in real mode and production refusing the fakes. |
+| Structured startup failures         | Verified | The API, worker, migrator and `openapi:generate` log `step`, `errorClass`, `code`, `systemCode` and `configFields`. Command-line tools keep single codes by the owner's decision.                                                                                                                 |
+| Host-run notes and backlog          | Verified | [LOCAL_DEV_NOTES](LOCAL_DEV_NOTES.md#before-starting-on-the-host) · [BACKLOG](BACKLOG.md)                                                                                                                                                                                                         |
+| Live WF-1 to WF-5                   | Verified | All passed on `clinik-smoke` with fake Daily and fake Stripe, with 0013 down and up and 31 of 31 header and auth-form tests. The PHI scan of 894 log lines found 0 matches. Teardown left no containers, volumes or networks.                                                                     |
+
+The real Stripe test-mode round trip remains Implemented-unverified.
+
+### M5 setup-fix checks
+
+- Two consecutive `pnpm test` runs on the final code passed: 930 of 930 API tests in 85 files and 198 of 198 web tests in 23 files, both times. The PHI scan found 0 matches in both logs.
+- `pnpm lint`, `pnpm typecheck`, `pnpm boundary:check`, `git diff --check` and `pnpm audit --prod` passed. The web build ran inside the Compose image build. `pnpm format:check` reports only the git-ignored `guardModernizeDelegation.mjs`.
+
+### M5 setup-fix spot reverts
+
+Each guard was removed, its test failed, and the file was restored with the same sha256.
+
+| Guard removed                        | Failure                                                                 |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| Fixed generator configuration        | `openapi-generate.spec.ts`: generation exits 1 under exported variables |
+| Empty `STRIPE_MODE` counts as unset  | `fresh-clone-compose.spec.ts`: `STRIPE_MODE` rejected                   |
+| Empty `DAILY_DOMAIN` counts as unset | `fresh-clone-compose.spec.ts`: `DAILY_DOMAIN` rejected                  |
+| `configFields` in startup logs       | `startup-config.spec.ts`: `[]` instead of the field names               |
+| `LOG_LEVEL` fallback                 | `startup-config.spec.ts`: the process crashes before logging            |
+| `APP_BASE_URL` parse guard           | `startup-config.spec.ts`: `[]` instead of the field names               |
+
+### M5 setup-fix test changes
+
+Existing assertions changed from the API's old shape (`fields`, no `systemCode`) to the new one: `startup-failure.spec.ts`, `daily.spec.ts`, `m5-billing.spec.ts`, `m3b-storage-failure.spec.ts`, `m3b-storage-bootstrap.int.spec.ts` and, with the owner's approval, the review probe R5-F1 in [m5-review.e2e](../apps/api/test/http/m5-review.e2e.spec.ts). `worker-startup-failure.spec.ts` now uses the shared `run-entry.ts` helper.
