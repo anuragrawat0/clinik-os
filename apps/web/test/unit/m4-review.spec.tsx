@@ -80,7 +80,8 @@ describe('M4 review: D58 headers', () => {
 describe('M4 review: web PHI hygiene', () => {
   const telehealth = [
     ...files(join(src, 'features/telehealth')),
-    ...files(join(src, 'app/portal')),
+    // M5 portal billing pages (app/portal/invoices) are scanned in m5-web.spec.tsx.
+    ...files(join(src, 'app/portal')).filter((path) => !path.includes(join('portal', 'invoices'))),
     ...files(join(src, 'app/(workspace)/o/[orgSlug]/appointments/[appointmentId]/room')),
     join(src, 'features/patients/portal-invitation.tsx'),
   ];

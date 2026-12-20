@@ -113,6 +113,7 @@ exports[`permission catalogue > snapshots every role, granted permission and sco
     "insurance.manage": "Own",
     "invoice.read": "Own",
     "patient.demographics": "Own",
+    "portal.billing.read": "Own",
     "portal.video.read": "Own",
     "slots.read": "O",
     "telehealth.participate": "Own",

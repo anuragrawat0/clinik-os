@@ -1,4 +1,4 @@
-import { isStaffRole, rolePermissions, type Permission } from '@clinik/shared';
+import { isPortalPermission, isStaffRole, rolePermissions, type Permission } from '@clinik/shared';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -130,7 +130,7 @@ export class PermissionGuard implements CanActivate {
     );
     if (!permission) return true;
     const req = context.switchToHttp().getRequest<ClinicalReadRequest>();
-    if (permission === 'portal.video.read' && !req.tenant) {
+    if (typeof permission === 'string' && isPortalPermission(permission) && !req.tenant) {
       const userId = req.auth?.userId;
       if (!userId || !rolePermissions.patient[permission]) notFound();
       const [link] = await withTenantTransaction(this.connection.db, { orgId: '', userId }, (tx) =>

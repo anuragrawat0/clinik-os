@@ -64,6 +64,9 @@ jobs:
       COMPOSE_PROJECT_NAME: clinik-smoke
       DAILY_MODE: fake
       DAILY_DOMAIN: video-smoke.daily.co
+      STRIPE_MODE: fake
+      # Synthetic signing secret: the WF-5 test signs webhooks locally; Stripe is never called.
+      STRIPE_WEBHOOK_SECRET: whsec_clinik_smoke_synthetic_secret
 
     steps:
       - uses: actions/checkout@v4
@@ -171,6 +174,9 @@ jobs:
 
       - name: Run WF-4 telehealth smoke test
         run: pnpm exec playwright test apps/web/test/wf4-compose-smoke.spec.ts --workers=1
+
+      - name: Run WF-5 billing smoke test
+        run: pnpm exec playwright test apps/web/test/wf5-compose-smoke.spec.ts --workers=1
 
       - name: Scan captured smoke logs for synthetic PHI
         id: phi-scan

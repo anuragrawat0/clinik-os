@@ -28,6 +28,29 @@ const contentTypePolicy: RequestHandler = (_request, response, next) => {
   next();
 };
 
+const stripeWebhookPath = /^\/api\/v1\/webhooks\/stripe\/?$/i;
+const webhookBodyLimit = 1024 * 1024;
+
+/**
+ * Keeps the exact request bytes for the Stripe webhook only, because its signature covers the raw
+ * body. Nest's JSON parser sees the stream already consumed and leaves this body alone. Every other
+ * route keeps the normal parsers. An oversized body is dropped and fails signature verification.
+ */
+export const stripeWebhookRawBody: RequestHandler = (request, _response, next) => {
+  if (request.method !== 'POST' || !stripeWebhookPath.test(request.path)) return next();
+  const chunks: Buffer[] = [];
+  let size = 0;
+  request.on('data', (chunk: Buffer) => {
+    size += chunk.length;
+    if (size <= webhookBodyLimit) chunks.push(chunk);
+  });
+  request.once('end', () => {
+    request.body = size <= webhookBodyLimit ? Buffer.concat(chunks) : undefined;
+    next();
+  });
+  request.once('error', next);
+};
+
 export function configureHttpApp(app: INestApplication): OpenAPIObject {
   const express = app.getHttpAdapter().getInstance() as Express;
   express.disable('x-powered-by');
@@ -36,6 +59,7 @@ export function configureHttpApp(app: INestApplication): OpenAPIObject {
   app.useGlobalFilters(new ProblemDetailsFilter(() => app.get(AuditWriter)));
   app.useGlobalInterceptors(new ApiCacheInterceptor());
   app.use(contentTypePolicy);
+  app.use(stripeWebhookRawBody);
   app.use(
     pinoHttp({
       logger,

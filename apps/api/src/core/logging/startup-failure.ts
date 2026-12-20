@@ -1,4 +1,4 @@
-import { knownS3Error, knownSystemCode, networkErrorClass, systemErrorCode } from '@clinik/shared';
+import { knownS3Error, networkErrorClass, systemErrorCode } from '@clinik/shared';
 import { DatabaseError } from 'pg';
 import type { Logger } from 'pino';
 import { ZodError } from 'zod';
@@ -10,7 +10,9 @@ export type StartupStep =
   | 'http.init'
   | 'db.role-self-check.query'
   | 'db.role-self-check.validate'
-  | 'http.listen';
+  | 'http.listen'
+  | 'notifications.start'
+  | 'openapi.write';
 
 export class StartupFailure extends Error {
   constructor(
@@ -105,45 +107,70 @@ export function errorConstraint(error: unknown): string | undefined {
     : undefined;
 }
 
+/** The variables the API needs to reach file storage. */
+export const storageConfigFields = [
+  'STORAGE_INTERNAL_ORIGIN',
+  'STORAGE_BUCKET',
+  'STORAGE_ACCESS_KEY',
+  'STORAGE_SECRET_KEY',
+] as const;
+
+/** Names of the rejected environment variables. Zod paths hold schema keys, never values. */
+function configFields(error: unknown): string[] {
+  if (!(error instanceof ZodError)) return [];
+  return [
+    ...new Set(
+      error.issues.flatMap(({ path: [field] }) =>
+        typeof field === 'string' && /^[A-Z][A-Z0-9_]*$/.test(field) ? [field] : [],
+      ),
+    ),
+  ];
+}
+
+/** Logs safe diagnostics only: never the message, connection string or a configuration value. */
+export function logStartupFailure(
+  logger: Pick<Logger, 'fatal'>,
+  step: StartupStep,
+  failure: unknown,
+  message: string,
+): void {
+  if (failure instanceof StorageFailure) {
+    const details = storageFailureDetails(failure);
+    const fields =
+      details.code === 'STORAGE_NOT_CONFIGURED'
+        ? [...storageConfigFields]
+        : configFields(failure.cause);
+    logger.fatal({ ...details, configFields: fields }, message);
+    return;
+  }
+  const error = failure instanceof StartupFailure ? failure.cause : failure;
+  const connectionClosed =
+    error instanceof Error && error.message === 'Connection terminated unexpectedly';
+  logger.fatal(
+    {
+      step: failure instanceof StartupFailure ? failure.step : step,
+      errorClass: errorClass(error),
+      code: error instanceof DatabaseError ? (errorCode(error) ?? null) : null,
+      systemCode: systemErrorCode(error) ?? null,
+      configFields: configFields(error),
+      ...(connectionClosed ? { reason: 'database-connection-closed' } : {}),
+    },
+    message,
+  );
+}
+
 export function logApiStartupFailure(
   logger: Pick<Logger, 'fatal'>,
   step: StartupStep,
   failure: unknown,
 ): void {
-  if (failure instanceof StorageFailure) {
-    logger.fatal(storageFailureDetails(failure), 'API startup failed');
-    return;
-  }
-  const error = failure instanceof StartupFailure ? failure.cause : failure;
-  const dailyFields =
-    error instanceof ZodError
-      ? [
-          ...new Set(
-            error.issues.flatMap(({ path: [field] }) =>
-              field === 'DAILY_MODE' || field === 'DAILY_API_KEY' || field === 'DAILY_DOMAIN'
-                ? [field]
-                : [],
-            ),
-          ),
-        ]
-      : [];
-  const code = error instanceof Error && 'code' in error ? error.code : undefined;
-  const systemCode = knownSystemCode(code);
-  const connectionClosed =
-    error instanceof Error && error.message === 'Connection terminated unexpectedly';
+  logStartupFailure(logger, step, failure, 'API startup failed');
+}
 
-  logger.fatal(
-    {
-      step: failure instanceof StartupFailure ? failure.step : step,
-      errorClass: errorClass(error),
-      code:
-        error instanceof DatabaseError && typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code)
-          ? code
-          : null,
-      ...(systemCode ? { systemCode } : {}),
-      ...(connectionClosed ? { reason: 'database-connection-closed' } : {}),
-      ...(dailyFields.length ? { fields: dailyFields } : {}),
-    },
-    'API startup failed',
-  );
+export function logWorkerStartupFailure(
+  logger: Pick<Logger, 'fatal'>,
+  step: StartupStep,
+  failure: unknown,
+): void {
+  logStartupFailure(logger, step, failure, 'Worker startup failed');
 }

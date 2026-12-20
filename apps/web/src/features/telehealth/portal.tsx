@@ -36,6 +36,9 @@ export function PortalVisits() {
           Sign out
         </Button>
       </div>
+      <a className="text-primary underline underline-offset-4" href="/portal/invoices">
+        My invoices
+      </a>
       {logout.isError && <LoadError error={logout.error} />}
       {visits.isPending && <LoadingSkeleton label="Loading video visits" rows={3} />}
       {visits.isError && <ReadError error={visits.error} />}

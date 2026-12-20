@@ -63,7 +63,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const registry = registryPath.exec(requestPath)?.[1];
     const clinical = clinicalPath.exec(requestPath)?.[1];
     const video =
-      /^\/api\/v1\/(?:portal(?:\/|$)|orgs\/[^/]+\/(?:video-sessions|portal-invitations)(?:\/|$)|orgs\/[^/]+\/appointments\/[^/]+\/video-session\/?$)/i.test(
+      /^\/api\/v1\/(?:portal(?!\/invoices(?:\/|$))(?:\/|$)|orgs\/[^/]+\/(?:video-sessions|portal-invitations)(?:\/|$)|orgs\/[^/]+\/appointments\/[^/]+\/video-session\/?$)/i.test(
         requestPath,
       );
     const cause = exception instanceof HttpException ? (exception.cause ?? exception) : exception;
@@ -130,13 +130,15 @@ export class ProblemDetailsFilter implements ExceptionFilter {
         ? '/api/v1/auth/invitations'
         : video
           ? '/api/v1/telehealth'
-          : labStatusPath.test(requestPath)
-            ? '/api/v1/orgs/:orgId/appointments/:id/lab-status'
-            : clinical
-              ? `/api/v1/orgs/:orgId/${clinical.toLowerCase()}`
-              : registry && !safeRegistryPath.test(requestPath)
-                ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
-                : requestPath,
+          : /^\/api\/v1\/portal\/invoices(?:\/|$)/i.test(requestPath)
+            ? '/api/v1/portal/invoices'
+            : labStatusPath.test(requestPath)
+              ? '/api/v1/orgs/:orgId/appointments/:id/lab-status'
+              : clinical
+                ? `/api/v1/orgs/:orgId/${clinical.toLowerCase()}`
+                : registry && !safeRegistryPath.test(requestPath)
+                  ? `/api/v1/orgs/:orgId/${registry.toLowerCase()}`
+                  : requestPath,
       code,
       ...(request.id ? { requestId: request.id } : {}),
       ...(exception instanceof InvalidFieldsException && Object.keys(exception.fieldErrors).length

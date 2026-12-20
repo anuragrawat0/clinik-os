@@ -32,8 +32,14 @@ const redactPaths = [
   '*.diagnosis',
 ];
 
+// pino throws on an unknown level while this module loads, before any startup handler exists. Use
+// info instead; the API and worker configuration checks then report LOG_LEVEL by name.
+const requestedLevel = process.env.LOG_LEVEL ?? 'info';
+const level =
+  requestedLevel === 'silent' || requestedLevel in pino.levels.values ? requestedLevel : 'info';
+
 export const logger: Logger = pino({
-  level: process.env.LOG_LEVEL ?? 'info',
+  level,
   redact: { paths: redactPaths, censor: '[REDACTED]' },
   base: { service: process.env.SERVICE_NAME ?? 'clinik-api' },
 });

@@ -59,6 +59,7 @@ describe('M3b MinIO startup', () => {
           systemCode: null,
           httpStatus: 403,
           s3ErrorName: 'InvalidAccessKeyId',
+          configFields: [],
         },
         'API startup failed',
       );

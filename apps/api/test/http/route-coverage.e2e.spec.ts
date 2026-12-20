@@ -23,7 +23,12 @@ const ALLOWED_PUBLIC_ROUTES = [
   'POST /api/v1/auth/email/verify',
   'GET /api/v1/auth/invitations/:token',
   'POST /api/v1/auth/invitations/:token/accept',
+  // M5: Stripe calls it without a session; the signature over the raw body authenticates it.
+  'POST /api/v1/webhooks/stripe',
 ];
+
+/** Routes that skip the CSRF header check (@SkipCsrf). Only the Stripe webhook (M5). */
+const CSRF_EXEMPT_ROUTES = ['POST /api/v1/webhooks/stripe'];
 
 /**
  * Nest's own catch-all (registered in a nested router) that turns every unmatched path into a 404
@@ -150,13 +155,23 @@ describe('route coverage: every route is @Public or behind SessionGuard', () => 
   });
 
   it('every non-GET route refuses a request without the CSRF header (403) before the session check', async () => {
-    const mutating = routes.filter((route) => route.method !== 'GET');
+    const mutating = routes.filter(
+      (route) =>
+        route.method !== 'GET' && !CSRF_EXEMPT_ROUTES.includes(`${route.method} ${route.path}`),
+    );
     expect(mutating.length).toBeGreaterThan(0);
     for (const route of mutating) {
       const path = route.path.replace(/:[A-Za-z]+/g, '00000000-0000-0000-0000-000000000000');
       const res = await request(app.getHttpServer())[route.method.toLowerCase() as 'post'](path);
       expect(res.status, `${route.method} ${route.path}`).toBe(403);
       expect(res.body.code).toBe('CSRF_REJECTED');
+    }
+    for (const exempt of CSRF_EXEMPT_ROUTES) {
+      const [method, path] = exempt.split(' ') as ['POST', string];
+      expect(routes.some((route) => route.method === method && route.path === path)).toBe(true);
+      const res = await request(app.getHttpServer()).post(path);
+      expect(res.status, exempt).not.toBe(403);
+      expect(res.body.code).not.toBe('CSRF_REJECTED');
     }
   });
 

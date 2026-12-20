@@ -78,6 +78,9 @@ export type Role = StaffRole | 'platform_admin' | 'patient';
  *     video_chat.read / send                        | telehealth.participate
  *     In-call chart view / Rx draft                  | telehealth.consult
  *     Portal video list / join / chat (D57)          | portal.video.read
+ * 3.5 Portal invoice.read (Own, issued only) and
+ *     insurance_claim.read (Own, status) (D60)       | portal.billing.read
+ *     Portal payment.pay_online (D60)                | billing.pay_online
  *
  * Public organization details and patient self-registration are separate entry points.
  * Resource checks enforce the matrix's action and field restrictions, including doctor calendar
@@ -124,7 +127,8 @@ export type Permission =
   | 'telehealth.create'
   | 'telehealth.participate'
   | 'telehealth.consult'
-  | 'portal.video.read';
+  | 'portal.video.read'
+  | 'portal.billing.read';
 
 export type RoleScope = { role: Role; branchId: string | null };
 export type Scope = 'P' | 'O' | 'B' | 'Own';
@@ -242,8 +246,23 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
     'claims.access': 'Own',
     'telehealth.participate': 'Own',
     'portal.video.read': 'Own',
+    'portal.billing.read': 'Own',
   },
 };
+
+/**
+ * Patient-only permissions on `/portal` routes, which have no organization in the path. The guard
+ * requires a linked patient profile. Each service then rechecks the link to the specific resource.
+ */
+export const portalPermissions: readonly Permission[] = [
+  'portal.video.read',
+  'portal.billing.read',
+  'billing.pay_online',
+];
+
+export function isPortalPermission(permission: Permission): boolean {
+  return portalPermissions.includes(permission);
+}
 
 export function hasScope(permissionScope: PermissionScope | undefined, scope: Scope): boolean {
   return typeof permissionScope === 'string'

@@ -734,6 +734,11 @@ export const matrixRows: readonly MatrixRow[] = [
     permission: 'portal.video.read',
     scopes: { patient: 'Own' },
   },
+  {
+    row: 'D60 portal invoice and claim status read',
+    permission: 'portal.billing.read',
+    scopes: { patient: 'Own' },
+  },
   ...m2aRouteRows,
   ...m2bRouteRows,
   ...m2cRouteRows,

@@ -22,3 +22,4 @@ export * from './lab-result.js';
 export * from './prescription.js';
 export * from './storage-config.js';
 export * from './storage-diagnostics.js';
+export * from './money.js';

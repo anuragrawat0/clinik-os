@@ -28,7 +28,13 @@ describe('API startup failure logging', () => {
     }
 
     expect(fatal).toHaveBeenCalledExactlyOnceWith(
-      { step: 'db.role-self-check.query', errorClass: 'DatabaseError', code: '28P01' },
+      {
+        step: 'db.role-self-check.query',
+        errorClass: 'DatabaseError',
+        code: '28P01',
+        systemCode: null,
+        configFields: [],
+      },
       'API startup failed',
     );
     const output = JSON.stringify(fatal.mock.calls);
@@ -41,7 +47,14 @@ describe('API startup failure logging', () => {
     const fatal = vi.fn();
     logApiStartupFailure({ fatal }, 'http.init', new Error('Connection terminated unexpectedly'));
     expect(fatal).toHaveBeenCalledExactlyOnceWith(
-      { step: 'http.init', errorClass: 'Error', code: null, reason: 'database-connection-closed' },
+      {
+        step: 'http.init',
+        errorClass: 'Error',
+        code: null,
+        systemCode: null,
+        configFields: [],
+        reason: 'database-connection-closed',
+      },
       'API startup failed',
     );
   });
@@ -51,7 +64,13 @@ describe('API startup failure logging', () => {
     const error = Object.assign(new Error('private bind details'), { code: 'EADDRINUSE' });
     logApiStartupFailure({ fatal }, 'http.listen', error);
     expect(fatal).toHaveBeenCalledExactlyOnceWith(
-      { step: 'http.listen', errorClass: 'Error', code: null, systemCode: 'EADDRINUSE' },
+      {
+        step: 'http.listen',
+        errorClass: 'Error',
+        code: null,
+        systemCode: 'EADDRINUSE',
+        configFields: [],
+      },
       'API startup failed',
     );
   });
