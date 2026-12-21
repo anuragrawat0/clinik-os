@@ -127,6 +127,11 @@ export type Permission =
   | 'telehealth.create'
   | 'telehealth.participate'
   | 'telehealth.consult'
+  | 'portal.appointment.book'
+  | 'portal.appointment.cancel'
+  | 'portal.appointment.read'
+  | 'portal.profile.read'
+  | 'portal.record.read'
   | 'portal.video.read'
   | 'portal.billing.read';
 
@@ -245,6 +250,11 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
     'billing.pay_online': 'Own',
     'claims.access': 'Own',
     'telehealth.participate': 'Own',
+    'portal.appointment.book': 'Own',
+    'portal.appointment.cancel': 'Own',
+    'portal.appointment.read': 'Own',
+    'portal.profile.read': 'Own',
+    'portal.record.read': 'Own',
     'portal.video.read': 'Own',
     'portal.billing.read': 'Own',
   },
@@ -255,6 +265,11 @@ export const rolePermissions: Record<Role, Partial<Record<Permission, Permission
  * requires a linked patient profile. Each service then rechecks the link to the specific resource.
  */
 export const portalPermissions: readonly Permission[] = [
+  'portal.appointment.book',
+  'portal.appointment.cancel',
+  'portal.appointment.read',
+  'portal.profile.read',
+  'portal.record.read',
   'portal.video.read',
   'portal.billing.read',
   'billing.pay_online',

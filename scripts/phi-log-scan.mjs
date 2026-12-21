@@ -27,6 +27,13 @@ const sentinels = [
   'x-amz-signature=',
   // M5: synthetic WF-5 patient, the fixture customer email, and Stripe secrets or signatures.
   'wf5patient',
+  'wf6patient',
+  'wf6-patient-',
+  'synthetic wf6',
+  '1993-07-19',
+  'm6-fixture@example.test',
+  'hidden summary',
+  'private soap',
   'synthetic-customer@example.test',
   'whsec_',
   'sk_test_',

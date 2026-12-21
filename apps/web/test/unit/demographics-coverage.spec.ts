@@ -35,6 +35,13 @@ describe('patient demographics coverage', () => {
     expect(splitPhone(phone)).toEqual({ dialCode, nationalNumber });
   });
 
+  it.each(['98000 00000', '(98000) 00000', '98000-00000', '+919800000000', '+91 98000-00000'])(
+    'combines the staff dial code exactly once for %s',
+    (phone) => {
+      expect(read({ dialCode: '+91', phone })).toMatchObject({ phone: '+919800000000' });
+    },
+  );
+
   it('rejects a number entered without a dial code', () => {
     expect(read({ dialCode: '', phone: '9876543210' })).toEqual({
       errors: { phone: phoneMessage },

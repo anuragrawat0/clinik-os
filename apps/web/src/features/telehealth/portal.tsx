@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
@@ -62,18 +63,21 @@ export function PortalVisits() {
 }
 
 export function PortalJoin({ clinicId, sessionId }: { clinicId: string; sessionId: string }) {
+  const previous = useRef('');
   const room = useQuery({
     queryKey: ['portal', 'video-room', clinicId, sessionId],
     gcTime: 0,
     retry: false,
     refetchInterval: 3000,
-    queryFn: async ({ signal }) =>
-      resourceData(
-        await apiClient.GET('/api/v1/portal/clinics/{clinicId}/video-sessions/{id}', {
-          params: portalParams(clinicId, sessionId),
-          signal,
-        }),
-      ),
+    queryFn: async ({ signal }) => {
+      const result = await apiClient.GET('/api/v1/portal/clinics/{clinicId}/video-sessions/{id}', {
+        params: portalParams(clinicId, sessionId),
+        headers: previous.current ? { 'X-Visit-Revision': previous.current } : {},
+        signal,
+      });
+      previous.current = result.response.headers.get('X-Visit-Revision') ?? '';
+      return resourceData(result);
+    },
   });
   const visit =
     isProblem(room.error, 'NOT_FOUND') || isProblem(room.error, 'FORBIDDEN')

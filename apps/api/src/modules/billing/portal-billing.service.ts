@@ -25,7 +25,7 @@ import {
 
 const checkoutRoute = 'POST /portal/invoices/:id/checkout';
 const dayMs = 86_400_000;
-const visibleStatuses = ['issued', 'partially_paid', 'paid'] as const;
+const visibleStatuses = ['issued', 'partially_paid', 'paid', 'void'] as const;
 const payableStatuses = ['issued', 'partially_paid'] as const;
 
 type Invoice = typeof invoices.$inferSelect;
@@ -41,6 +41,10 @@ type CheckoutRequest = {
   requestId: string | undefined;
 };
 type Located = { orgId: string; clinic: string; invoice: typeof invoices.$inferSelect };
+
+export function invoiceRevision(view: PortalInvoiceDto) {
+  return createHash('sha256').update(JSON.stringify(view)).digest('hex');
+}
 
 function isPayable(invoice: Invoice): boolean {
   return payableStatuses.some((status) => status === invoice.status) && balanceMinor(invoice) > 0;
@@ -123,6 +127,17 @@ export class PortalBillingService {
         and(eq(insuranceClaims.organizationId, orgId), eq(insuranceClaims.invoiceId, invoice.id)),
       )
       .orderBy(asc(insuranceClaims.createdAt));
+    const history = await tx
+      .select({
+        method: payments.method,
+        status: payments.status,
+        amountMinor: payments.amountMinor,
+        received: payments.receivedAt,
+        created: payments.createdAt,
+      })
+      .from(payments)
+      .where(and(eq(payments.organizationId, orgId), eq(payments.invoiceId, invoice.id)))
+      .orderBy(desc(payments.createdAt), payments.id);
     const status = invoice.status as PortalInvoiceDto['status'];
     return {
       id: invoice.id,
@@ -135,7 +150,13 @@ export class PortalBillingService {
       totalMinor: invoice.totalMinor,
       amountPaidMinor: invoice.amountPaidMinor,
       balanceMinor: balanceMinor(invoice),
-      payable: status !== 'paid' && balanceMinor(invoice) > 0,
+      payable: isPayable(invoice),
+      payments: history.map(({ method, status, amountMinor, received, created }) => ({
+        method,
+        status,
+        amountMinor,
+        date: received ?? created,
+      })),
       items: items.map((item) => ({
         description: item.description,
         quantity: item.quantity,
@@ -146,8 +167,45 @@ export class PortalBillingService {
     } satisfies PortalInvoiceDto;
   }
 
+  async history(tx: TenantTransaction, orgId: string, userId: string, patientId: string) {
+    const rows = await this.ownInvoices(tx, orgId, userId)
+      .where(
+        and(
+          eq(invoices.organizationId, orgId),
+          eq(invoices.patientId, patientId),
+          inArray(invoices.status, visibleStatuses),
+        ),
+      )
+      .orderBy(desc(invoices.issuedAt), desc(invoices.id));
+    const views: PortalInvoiceDto[] = [];
+    for (const row of rows) views.push(await this.view(tx, { orgId, ...row }));
+    return views;
+  }
+
+  private auditRead(
+    tx: TenantTransaction,
+    orgId: string,
+    userId: string,
+    invoice: Invoice,
+    requestId?: string,
+  ) {
+    return this.audit.record(
+      {
+        organizationId: orgId,
+        actorUserId: userId,
+        actorRoles: ['patient'],
+        patientId: invoice.patientId,
+        resourceType: 'invoice',
+        resourceId: invoice.id,
+        action: 'portal.record.read',
+        outcome: 'success',
+        requestId,
+      },
+      tx,
+    );
+  }
   /** My invoices: issued or partially paid invoices of every linked profile. */
-  async list(userId: string): Promise<PortalInvoiceDto[]> {
+  async list(userId: string, requestId?: string): Promise<PortalInvoiceDto[]> {
     const result: PortalInvoiceDto[] = [];
     for (const orgId of await this.linkedOrganizations(userId)) {
       const rows = await this.inTenant(orgId, userId, async (tx) => {
@@ -155,7 +213,10 @@ export class PortalBillingService {
           .where(and(eq(invoices.organizationId, orgId), inArray(invoices.status, payableStatuses)))
           .orderBy(desc(invoices.issuedAt), desc(invoices.id));
         const views: PortalInvoiceDto[] = [];
-        for (const row of located) views.push(await this.view(tx, { orgId, ...row }));
+        for (const row of located) {
+          views.push(await this.view(tx, { orgId, ...row }));
+          await this.auditRead(tx, orgId, userId, row.invoice, requestId);
+        }
         return views;
       });
       result.push(...rows);
@@ -182,7 +243,12 @@ export class PortalBillingService {
   }
 
   /** The success page polls this. It only reads; the webhook alone marks payment. */
-  async get(userId: string, invoiceId: string): Promise<PortalInvoiceDto> {
+  async get(
+    userId: string,
+    invoiceId: string,
+    requestId?: string,
+    previous?: string,
+  ): Promise<PortalInvoiceDto> {
     const orgId = await this.locate(userId, invoiceId);
     return this.inTenant(orgId, userId, async (tx) => {
       const [row] = await this.ownInvoices(tx, orgId, userId).where(
@@ -193,7 +259,10 @@ export class PortalBillingService {
         ),
       );
       if (!row) notFound();
-      return this.view(tx, { orgId, ...row });
+      const view = await this.view(tx, { orgId, ...row });
+      if (previous !== invoiceRevision(view))
+        await this.auditRead(tx, orgId, userId, row.invoice, requestId);
+      return view;
     });
   }
 

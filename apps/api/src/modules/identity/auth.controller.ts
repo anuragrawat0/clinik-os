@@ -235,9 +235,8 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     const { token } = parseInput(verifyInput, body);
-    checkTokenResult(
-      await this.auth.verifyEmail(token, requestMetaFrom(req, this.ipResolver)),
-      res,
-    );
+    const result = await this.auth.verifyEmail(token, requestMetaFrom(req, this.ipResolver));
+    checkTokenResult(result, res);
+    if (result.ok) await this.profile.activateVerifiedRegistration(result.userId);
   }
 }

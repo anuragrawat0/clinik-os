@@ -39,6 +39,7 @@ type Appointment = typeof appointments.$inferSelect;
 type Status = Appointment['status'];
 type RequestMeta = Omit<EventContext, 'tx' | 'actorUserId' | 'afterCommit'>;
 const bookingRoute = 'POST /appointments';
+const portalBookingRoute = 'POST /portal/profiles/:id/appointments';
 const movableStatuses = ['scheduled', 'confirmed'] as const;
 const dayMs = 86_400_000;
 const transitionRules = {
@@ -56,6 +57,13 @@ const transitionRules = {
   string,
   { from: readonly Status[]; action: string; permission: string }
 >;
+
+export function canPatientCancel(item: Pick<Appointment, 'status' | 'startsAt'>, now: Date) {
+  return (
+    movableStatuses.some((status) => status === item.status) &&
+    item.startsAt.getTime() - now.getTime() > dayMs
+  );
+}
 
 function assertStatus(status: Status, allowed: readonly Status[]) {
   if (!allowed.includes(status)) throw new HttpException({ code: 'INVALID_TRANSITION' }, 409);
@@ -203,6 +211,34 @@ export class AppointmentService {
 
   async book(actor: TenantOperation, key: string, input: Booking, meta: RequestMeta) {
     const locked = await this.organization.lockForMember(actor, appointmentManage);
+    return this.bookLocked(locked, key, input, meta, bookingRoute);
+  }
+
+  // The portal supplies the locked, linked patient. Never take a patient or override from the body.
+  bookForPatient(
+    actor: TenantOperation & { patientId: string },
+    key: string,
+    input: Omit<Booking, 'patientId' | 'override' | 'reason'>,
+    meta: RequestMeta,
+  ) {
+    const { doctorId, branchId, visitMode, startsAt } = input;
+    return this.bookLocked(
+      actor,
+      key,
+      { patientId: actor.patientId, doctorId, branchId, visitMode, startsAt },
+      meta,
+      portalBookingRoute,
+    );
+  }
+
+  private async bookLocked(
+    locked: TenantOperation,
+    key: string,
+    input: Booking,
+    meta: RequestMeta,
+    route: typeof bookingRoute | typeof portalBookingRoute,
+  ) {
+    const portal = route === portalBookingRoute;
     const { tx, orgId, userId } = locked;
     const now = this.clock.now();
     const hash = createHash('sha256').update(JSON.stringify(input)).digest();
@@ -213,28 +249,43 @@ export class AppointmentService {
     );
     const [previous] = await tx.select().from(idempotencyKeys).where(selector);
     if (previous && previous.expiresAt > now) {
-      if (previous.route !== bookingRoute || !previous.requestHash.equals(hash))
+      if (previous.route !== route || !previous.requestHash.equals(hash))
         throw new HttpException({ code: 'IDEMPOTENCY_KEY_REUSED' }, 422);
       const response = previous.responseBody as BookingResultDto;
       const entry = await this.load(locked, response.id);
-      requireAppointmentScope(locked, appointmentManage, this.selectionTarget(entry));
+      if (portal) {
+        if (entry.appointment.patientId !== input.patientId) notFound();
+      } else requireAppointmentScope(locked, appointmentManage, this.selectionTarget(entry));
       if (input.override)
         requireAppointmentScope(locked, appointmentOverride, this.selectionTarget(entry));
       return { status: previous.responseStatus, body: response };
     }
-    const target = await this.rules.target(locked, input, appointmentManage, !!input.override);
+    const target = await this.rules.target(
+      locked,
+      input,
+      portal ? 'portal.appointment.book' : appointmentManage,
+      !!input.override,
+    );
     assertFutureStart(input.startsAt, now);
+    if (portal && target.verification === 'pending')
+      await this.checkPendingLimit(locked, input.patientId, now);
     const slot = await this.rules.evaluate(locked, target, input.startsAt, input.visitMode, {
       overrideMinutes: input.override?.durationMinutes,
     });
     if (slot.conflict) rejectBooking(slot.conflict);
-    const row = await this.insertBooking(locked, input, slot.endsAt).catch(propagateBookingError);
+    const row = await this.insertBooking(
+      locked,
+      input,
+      slot.endsAt,
+      undefined,
+      portal ? 'portal' : 'staff',
+    ).catch(propagateBookingError);
     await this.recordBooking(locked, row, meta, now, {
       overrideMinutes: input.override?.durationMinutes,
     });
     const body = result(row);
     const stored = {
-      route: bookingRoute,
+      route,
       requestHash: hash,
       responseBody: body,
       responseStatus: 201,
@@ -254,11 +305,30 @@ export class AppointmentService {
     return { status: stored.responseStatus, body };
   }
 
+  // Only a portal booking invokes this under the organization lock, after replay.
+  // Staff bookings count towards the total but staff can still book or move visits.
+  private async checkPendingLimit({ tx, orgId }: TenantOperation, patientId: string, now: Date) {
+    const held = await tx
+      .select({ id: appointments.id })
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.organizationId, orgId),
+          eq(appointments.patientId, patientId),
+          gt(appointments.endsAt, now),
+          inArray(appointments.status, ['scheduled', 'confirmed', 'checked_in', 'in_progress']),
+        ),
+      )
+      .limit(3);
+    if (held.length >= 3) throw new HttpException({ code: 'PENDING_BOOKING_LIMIT' }, 422);
+  }
+
   private async insertBooking(
     { tx, orgId, userId }: TenantOperation,
     { patientId, doctorId, branchId, reason, startsAt, visitMode }: Booking,
     endsAt: Date,
     seriesId?: string,
+    bookingChannel: 'staff' | 'portal' = 'staff',
   ) {
     const [row] = await tx
       .insert(appointments)
@@ -272,7 +342,7 @@ export class AppointmentService {
         visitMode,
         seriesId,
         organizationId: orgId,
-        bookingChannel: 'staff',
+        bookingChannel,
         bookedBy: userId,
       })
       .returning();
@@ -321,12 +391,16 @@ export class AppointmentService {
         resourceId: item.id,
         patientId: item.patientId,
         outcome: 'success',
-        metadata: {
-          patientId: item.patientId,
-          doctorId: item.doctorId,
-          branchId: item.branchId,
-          ...details,
-        },
+        ...('patientId' in actor
+          ? { actorRoles: ['patient'], metadata: details }
+          : {
+              metadata: {
+                patientId: item.patientId,
+                doctorId: item.doctorId,
+                branchId: item.branchId,
+                ...details,
+              },
+            }),
       },
       actor.tx,
     );
@@ -377,6 +451,29 @@ export class AppointmentService {
         { ...meta, tx, actorUserId: userId, afterCommit: actor.afterCommit },
       );
     return result(row);
+  }
+
+  async cancelForPatient(
+    actor: TenantOperation & { patientId: string },
+    id: string,
+    meta: RequestMeta,
+  ) {
+    const [item] = await actor.tx
+      .select()
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.organizationId, actor.orgId),
+          eq(appointments.patientId, actor.patientId),
+          eq(appointments.id, id),
+        ),
+      )
+      .for('update');
+    if (!item) notFound();
+    const now = this.clock.now();
+    if (!canPatientCancel(item, now))
+      throw new HttpException({ code: 'CANCELLATION_WINDOW_CLOSED' }, 422);
+    return this.changeStatus(actor, item, 'cancelled', meta, now, 'patient_request');
   }
 
   async startVisit(actor: TenantOperation, id: string, meta: RequestMeta) {

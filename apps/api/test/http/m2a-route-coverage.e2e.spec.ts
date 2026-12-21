@@ -81,12 +81,16 @@ it('exposes exactly the M2a and patient EMR routes with the oracle permissions i
 it('exposes exactly the M2b routes with the oracle permissions in Express and OpenAPI', () => {
   const prefix = '/api/v1/orgs/:orgId';
   const m2bPath = /\/(?:availability-rules|availability-exceptions|slots)(?:\/|$)/;
-  const expected = m2bRouteRows
-    .map(({ row, permission }) => {
+  const expected = [
+    ...m2bRouteRows.map(({ row, permission }) => {
       const [method, path] = row.split(' ');
       return { key: `${method} ${prefix}${path}`, permission };
-    })
-    .sort((a, b) => a.key.localeCompare(b.key));
+    }),
+    {
+      key: 'GET /api/v1/portal/orgs/:slug/branches/:branchId/slots',
+      permission: 'portal.appointment.read',
+    },
+  ].sort((a, b) => a.key.localeCompare(b.key));
   const controllers = collectControllerRoutes(app).filter(({ path }) => m2bPath.test(path));
   for (const { controller } of controllers)
     expect(Reflect.getMetadata(HIDE_FROM_PLATFORM_ADMIN, controller)).toBe(true);
@@ -124,16 +128,25 @@ it('exposes exactly the appointment routes with oracle permissions in Express an
   const prefix = '/api/v1/orgs/:orgId';
   const pathPattern = /\/(?:appointments|appointment-series)(?:\/|$)/;
   const expected = [
-    ...m2cRouteRows,
-    ...m3aRouteRows.filter(({ row }) => row.includes(' /appointments/')),
-    ...m3bRouteRows.filter(({ row }) => row.includes(' /appointments/')),
-    { row: 'GET /appointments/:id/video-session', permission: 'telehealth.participate' },
-  ]
-    .map(({ row, permission }) => {
+    ...[
+      ...m2cRouteRows,
+      ...m3aRouteRows.filter(({ row }) => row.includes(' /appointments/')),
+      ...m3bRouteRows.filter(({ row }) => row.includes(' /appointments/')),
+      { row: 'GET /appointments/:id/video-session', permission: 'telehealth.participate' },
+    ].map(({ row, permission }) => {
       const [method, path] = row.split(' ');
       return { key: `${method} ${prefix}${path}`, permission };
-    })
-    .sort((a, b) => a.key.localeCompare(b.key));
+    }),
+    {
+      key: 'GET /api/v1/portal/profiles/:patientId/appointments',
+      permission: 'portal.appointment.read',
+    },
+    {
+      key: 'POST /api/v1/portal/profiles/:patientId/appointments',
+      permission: 'portal.appointment.book',
+    },
+    { key: 'POST /api/v1/portal/appointments/:id/cancel', permission: 'portal.appointment.cancel' },
+  ].sort((a, b) => a.key.localeCompare(b.key));
   const routes = collectControllerRoutes(app).filter(({ path }) => pathPattern.test(path));
   for (const { controller } of routes)
     expect(Reflect.getMetadata(HIDE_FROM_PLATFORM_ADMIN, controller)).toBe(true);

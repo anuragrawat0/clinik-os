@@ -1,7 +1,5 @@
-import { PortalVisits } from '@/features/telehealth/portal';
-
-export const metadata = { title: 'My video visits | Clinik OS' };
+import { Portal } from '@/features/portal/portal';
 
 export default function Page() {
-  return <PortalVisits />;
+  return <Portal />;
 }

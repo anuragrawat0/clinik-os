@@ -3,11 +3,11 @@
 ## Backlog
 
 - **D9 automatic draft invoices.** Create a draft from the appointment's service code when an appointment completes, and offer the appointment link in the invoice builder. Deferred in M5. [D62](adr/D62-defer-auto-draft-invoices.md)
-- **A9 "invoice issued" email (M6).** ARCHITECTURE A9 lists a patient email when an invoice is issued. M5 sends none. Worker jobs stay reminders only (D22), so choose the delivery path when M6 adds it. [D43](adr/D43-notification-delivery.md)
+- **A9 "invoice issued" email.** Deferred beyond the M6 portal slice. Choose a delivery path consistent with reminders-only worker jobs. [D43](adr/D43-notification-delivery.md)
 - **Delayed payment methods.** Handle `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` before enabling Stripe methods that confirm later. M5 settles `checkout.session.completed` only. [D60](adr/D60-portal-checkout-and-webhooks.md#webhook)
 - **Card-only Checkout in code.** Set `payment_method_types: ['card']` when creating a Checkout session, so a delayed method enabled in the Stripe dashboard cannot leave a payment pending. Until then, keep delayed methods off in the dashboard. [D60](adr/D60-portal-checkout-and-webhooks.md)
 - **Expired link from a reused idempotency key.** Repeating a checkout request with the same key within 24 hours returns the stored response, even if that Checkout session has since expired. Check the session state before replaying the link. [D60](adr/D60-portal-checkout-and-webhooks.md)
-- **Short-notice video-visit reminder (proposed for M6).** Send a reminder for video visits that are booked too close to their start for the existing reminder. [D43](adr/D43-notification-delivery.md)
+- **Short-notice reminder.** Deferred beyond M6. Cover visits booked too late for the 24-hour reminder. [D43](adr/D43-notification-delivery.md)
 - **Refunds.** Refund overpayments and payments with `needs_refund` (mismatched, cancelled or void-invoice Checkout payments), including the `refunded` payment status and `charge.refunded` events. M5 flags these cases and audits them. [D60](adr/D60-portal-checkout-and-webhooks.md)
 - **Real Stripe CLI check.** With `STRIPE_MODE=real` and the owner's test keys, run `stripe listen`, pay an invoice with test card 4242 4242 4242 4242 from the portal, and confirm that the forwarded `checkout.session.completed` settles the invoice and a resend is a duplicate. CI and the automated tests use the fake and local signatures only. [Local setup](LOCAL_DEV_NOTES.md#stripe-test-mode)
 - **M3-F07 chart bounds and pagination.** D59 approves the full chart in the M4 call panel for the demo. Define chart bounds and audited pagination. The largest seeded chart returned 566,995 bytes in 155, 112 and 103 ms across three requests and contained 1,057 labs and 109 timeline entries. [D59](adr/D59-in-call-chart.md) · [M3 audit](audits/2026-12-14-m3-audit.md)
@@ -23,7 +23,10 @@
 - **F7 unsigned cancelled prescriptions.** Consider a forward migration to make unsigned cancellation terminal at the database boundary if a future writer bypasses the transition service. DATABASE_DESIGN §10 assigns transition checks to the service in this slice. [Review](audits/2026-12-12-m3a-review.md#3-findings)
 - **Abandon visit.** Revisit a dedicated workflow if early-departure handling needs one. For M3a, OD-4 uses a short signed SOAP note and visit completion. [D45](adr/D45-encounter-lifecycle.md)
 
-- **M6 clinical portal.** Apply D5 to released lab results, attachments and visit summaries when implementing portal routes. M3b establishes the staff release state. [D50](adr/D50-lab-workflow.md) · [D51](adr/D51-visit-summary.md)
+- Patient idle timeout 60 min needs a reviewed change in the protected identity core.
+- **Patient profile editing.** Defer changes to contact details and insurance beyond M6.
+- **Interrupted activation.** A failure between committed email redemption and account activation can leave a verified login pending. Recovery from this narrow failure needs a reviewed identity workflow. Lost and expired emails are covered by re-registration under [D63](adr/D63-patient-registration.md).
+- **M6 review decisions resolved.** The two Low findings needing owner decisions were R6-07 (portal-only cap counting all upcoming bookings per pending profile and clinic) and R6-08 (released labs during open encounters). Both are implemented. R6-09 through R6-11 cover slot refresh, patient-facing messages and Retry-After and are also implemented.
 - **Abandoned upload cleanup and malware scanning.** M3b deletes files rejected at confirmation. Cleanup of abandoned pending uploads and malware scanning remain deferred. [D49](adr/D49-file-storage.md)
   - Scope MinIO credentials to the storage bucket and clean up orphan objects created when a PUT link is reused after rejection. [D49](adr/D49-file-storage.md)
 

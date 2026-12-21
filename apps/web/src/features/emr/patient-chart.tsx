@@ -289,6 +289,19 @@ const resources: Record<string, string> = {
   visit_summary: 'Visit summary',
   file_download: 'File download',
   open_visits: 'Open visits',
+  profile: 'Portal profile',
+  slots: 'Appointment times',
+  appointments: 'Appointments',
+  visits: 'Visit history',
+  diagnoses: 'Diagnoses',
+  prescriptions: 'Prescriptions',
+  labs: 'Lab results',
+  lab_report: 'Lab report',
+  invoices: 'Invoices',
+  invoice: 'Invoice',
+  video_session: 'Video visit',
+  video_chat: 'Consultation chat',
+  consultation_messages: 'Consultation chat',
 };
 
 type AccessItem = components['schemas']['AuditLogPageDto']['items'][number];
@@ -308,6 +321,7 @@ function groupAccess(items: AccessItem[]) {
       previous &&
       item.actorUserId &&
       previous.first.actorUserId === item.actorUserId &&
+      previous.first.actorLabel === item.actorLabel &&
       Date.parse(previous.first.occurredAt) - Date.parse(item.occurredAt) <= 10 * 60 * 1000
     ) {
       previous.last = item;
@@ -377,7 +391,11 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
       <ul className="divide-y divide-border">
         {groupAccess(items).map(({ first, last, resources, count, denied }) => (
           <li key={first.id} className="grid gap-1 py-2 sm:grid-cols-3">
-            <strong>{first.actorName ?? 'Clinic member'}</strong>
+            <strong>
+              {first.actorLabel === 'Patient (self)'
+                ? first.actorLabel
+                : (first.actorName ?? 'Clinic member')}
+            </strong>
             <span>
               {[...resources].join(', ')} · {count} {count === 1 ? 'read' : 'reads'}
               {denied > 0 && ` (${denied} denied)`}

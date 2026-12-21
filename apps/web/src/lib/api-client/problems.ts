@@ -11,9 +11,12 @@ const messages: Readonly<Record<string, string>> = {
   DOCTOR_HAS_SCHEDULE:
     'Resolve the doctor’s future, checked-in, or in-progress appointments, open weekly hours, and future exceptions before removing this role.',
   SLOT_TAKEN: 'This time was just booked. Pick another.',
-  PATIENT_DOUBLE_BOOKED: 'This patient already has an appointment at this time.',
+  PATIENT_DOUBLE_BOOKED: 'An appointment is already booked for this time.',
+  PENDING_BOOKING_LIMIT:
+    'Up to three upcoming appointments are allowed before the clinic confirms your details. Contact the clinic for help.',
   OUTSIDE_AVAILABILITY: 'Pick a time from the doctor’s current availability.',
   APPOINTMENT_IN_PAST: 'Choose a start time in the future.',
+  CANCELLATION_WINDOW_CLOSED: 'Online cancellation is closed. Contact the clinic for help.',
   SERIES_CONFLICT: 'The series could not be booked. Review the conflicting dates.',
   INVALID_TRANSITION: 'This record cannot move to the selected status.',
   SUMMARY_RELEASED: 'The released visit summary is read-only.',
@@ -25,7 +28,7 @@ const messages: Readonly<Record<string, string>> = {
   VIDEO_SESSION_UNAVAILABLE: 'This video visit has ended or is unavailable.',
   PATIENT_EMAIL_REQUIRED:
     'Add an email address to the patient profile before sending an invitation.',
-  PATIENT_ALREADY_LINKED: 'This patient already has portal access.',
+  PATIENT_ALREADY_LINKED: 'Portal access is already set up.',
   VERSION_REQUIRED: 'Reopen the record to load its current version, then try again.',
   VERSION_CONFLICT: 'This record changed. Review the current version before trying again.',
   ENCOUNTER_ALREADY_EXISTS: 'A visit is already open for this appointment.',
@@ -37,7 +40,7 @@ const messages: Readonly<Record<string, string>> = {
   IDEMPOTENCY_KEY_REUSED:
     'This booking was already submitted. Reopen the booking dialog to start a new one.',
   IDEMPOTENCY_KEY_REQUIRED: 'Reopen the booking dialog and submit the booking again.',
-  PATIENT_INACTIVE: 'Choose an active patient.',
+  PATIENT_INACTIVE: 'This record is inactive. Contact the clinic for help.',
   INVALID_AVAILABILITY_HOURS: 'Enter an end time after the start time for each block.',
   INVALID_EXCEPTION_LOCAL_TIME:
     'Both times must exist in the selected time zone and the end must be after the start.',

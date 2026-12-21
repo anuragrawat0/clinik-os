@@ -19,6 +19,8 @@ import { AuditWriter } from '../../core/audit';
 import { CLOCK, type Clock } from '../../core/clock/clock';
 import { DATABASE, DatabaseConnection } from '../../core/db/database.module';
 import {
+  auditLogs,
+  authTokens,
   branches,
   invitations,
   organizationMembers,
@@ -28,6 +30,7 @@ import {
   users,
 } from '../../core/db/schema/m1a';
 import { patients } from '../../core/db/schema/m2a';
+import { lockPendingRegistration } from '../identity/pending-registration';
 import { patientAccounts } from '../../core/db/schema/m4';
 import { withTenantTransaction, type TenantTransaction } from '../../core/db/transaction-context';
 import { parseInput } from '../../core/errors/http-validation';
@@ -278,12 +281,14 @@ export class InvitationService {
     }
     if (!patient.email) throw new HttpException({ code: 'PATIENT_EMAIL_REQUIRED' }, 422);
     const [link] = await tx
-      .select({ id: patientAccounts.id })
+      .select({ email: users.email, status: users.status, verified: users.emailVerifiedAt })
       .from(patientAccounts)
+      .innerJoin(users, eq(users.id, patientAccounts.userId))
       .where(
         and(eq(patientAccounts.organizationId, orgId), eq(patientAccounts.patientId, patientId)),
       );
-    if (link) throw new HttpException({ code: 'PATIENT_ALREADY_LINKED' }, 409);
+    if (link && !(link.status === 'pending' && !link.verified && link.email === patient.email))
+      throw new HttpException({ code: 'PATIENT_ALREADY_LINKED' }, 409);
     const now = this.clock.now();
     await tx
       .update(invitations)
@@ -461,7 +466,7 @@ export class InvitationService {
 
   private async findUser(tx: TenantTransaction, email: string) {
     const [user] = await tx
-      .select({ id: users.id, status: users.status })
+      .select({ id: users.id, status: users.status, verified: users.emailVerifiedAt })
       .from(users)
       .where(eq(users.email, email));
     return user;
@@ -521,6 +526,22 @@ export class InvitationService {
     patientId: string,
     userId: string,
   ) {
+    // D64: staff must have explicitly identified this exact surviving chart.
+    // Preserve both charts, their verification states and all appointments.
+    await tx.delete(patientAccounts).where(
+      and(
+        eq(patientAccounts.organizationId, orgId),
+        eq(patientAccounts.userId, userId),
+        sql`exists (select 1 from ${patients} where ${patients.organizationId}=${orgId}
+       and ${patients.id}=${patientAccounts.patientId} and ${patients.status}='inactive'
+       and ${patients.sourceSystem}='portal'
+       and exists (select 1 from ${auditLogs} where ${auditLogs.organizationId}=${orgId}
+          and ${auditLogs.patientId}=${patients.id} and ${auditLogs.outcome}='success'
+          and ${auditLogs.action} in ('patient.marked_duplicate','patient.deactivated')
+          and ${auditLogs.metadata}->>'reasonCode'='duplicate_of_existing'
+          and ${auditLogs.metadata}->>'existingPatientId'=${patientId}::text))`,
+      ),
+    );
     await tx
       .insert(patientAccounts)
       .values({ organizationId: orgId, patientId, userId })
@@ -536,6 +557,64 @@ export class InvitationService {
         ),
       );
     if (!link) unavailable();
+  }
+
+  private async takeOverRegistration(
+    tx: TenantTransaction,
+    invitation: typeof invitations.$inferSelect,
+    userId: string,
+    fullName: string,
+    passwordHash: string,
+    meta: RequestMeta,
+  ) {
+    if (!(await lockPendingRegistration(tx, userId))) unauthenticated();
+    const now = this.clock.now();
+    await tx
+      .update(authTokens)
+      .set({ consumedAt: now })
+      .where(
+        and(
+          eq(authTokens.userId, userId),
+          eq(authTokens.purpose, 'email_verify'),
+          isNull(authTokens.consumedAt),
+        ),
+      );
+    await tx
+      .update(users)
+      .set({ fullName, passwordHash, status: 'active', emailVerifiedAt: now })
+      .where(eq(users.id, userId));
+
+    // Discover only this pending login's own links. Each deletion still needs
+    // transaction-local tenant context, including a registration at another clinic.
+    await tx.execute(
+      sql`select set_config('app.current_org_id','',true),set_config('app.current_user_id',${userId},true)`,
+    );
+    const links = await tx
+      .select({ orgId: patientAccounts.organizationId })
+      .from(patientAccounts)
+      .where(eq(patientAccounts.userId, userId));
+    for (const { orgId } of links) {
+      await tx.execute(sql`select set_config('app.current_org_id',${orgId},true)`);
+      await tx
+        .delete(patientAccounts)
+        .where(and(eq(patientAccounts.organizationId, orgId), eq(patientAccounts.userId, userId)));
+    }
+    await tx.execute(
+      sql`select set_config('app.current_org_id',${invitation.organizationId},true),set_config('app.current_user_id','',true)`,
+    );
+    await this.audit.record(
+      {
+        ...meta,
+        action: 'invitation.registration_claimed',
+        outcome: 'success',
+        organizationId: invitation.organizationId,
+        actorUserId: userId,
+        resourceType: 'invitation',
+        resourceId: invitation.id,
+        changedFields: ['emailVerifiedAt', 'status', 'patientAccount'],
+      },
+      tx,
+    );
   }
 
   async accept(
@@ -562,7 +641,7 @@ export class InvitationService {
       const { fullName, password } = parseInput(acceptInvitationInput, body ?? {});
       let existing = await this.findUser(tx, invitation.email);
       let newUserId: string | undefined;
-      if (!existing) {
+      if (!existing || (existing.status === 'pending' && !existing.verified)) {
         if (fullName === undefined || password === undefined) {
           throw new HttpException({ code: 'INVALID_REQUEST' }, HttpStatus.UNPROCESSABLE_ENTITY);
         }
@@ -570,19 +649,35 @@ export class InvitationService {
         if (policy !== 'ok')
           throw new HttpException({ code: policy }, HttpStatus.UNPROCESSABLE_ENTITY);
 
-        const [inserted] = await tx
-          .insert(users)
-          .values({
-            email: invitation.email,
-            fullName,
-            passwordHash: await this.passwords.hash(password),
-            status: 'active',
-            emailVerifiedAt: this.clock.now(),
-          })
-          .onConflictDoNothing({ target: users.email })
-          .returning({ id: users.id });
+        const passwordHash = await this.passwords.hash(password);
+        const [inserted] = existing
+          ? []
+          : await tx
+              .insert(users)
+              .values({
+                email: invitation.email,
+                fullName,
+                passwordHash,
+                status: 'active',
+                emailVerifiedAt: this.clock.now(),
+              })
+              .onConflictDoNothing({ target: users.email })
+              .returning({ id: users.id });
         newUserId = inserted?.id;
-        if (!newUserId) existing = await this.findUser(tx, invitation.email);
+        if (!newUserId) {
+          existing = await this.findUser(tx, invitation.email);
+          if (existing?.status === 'pending' && !existing.verified) {
+            await this.takeOverRegistration(
+              tx,
+              invitation,
+              existing.id,
+              fullName,
+              passwordHash,
+              meta,
+            );
+            newUserId = existing.id;
+          }
+        }
       }
 
       let userId: string;

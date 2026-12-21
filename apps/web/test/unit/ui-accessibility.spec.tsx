@@ -934,6 +934,56 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
     },
   );
 
+  it('shows a phone example before submission and sends compact international numbers from the portal', async () => {
+    const requests: unknown[] = [];
+    await account('org_owner', 401);
+    await page.route('**/api/v1/portal/orgs/test-clinic', (route) =>
+      route.fulfill({ json: { name: 'Test Clinic', branches: [] } }),
+    );
+    await page.route('**/api/v1/portal/orgs/test-clinic/register', async (route) => {
+      requests.push(route.request().postDataJSON());
+      await route.fulfill({ status: 202, json: { accepted: true } });
+    });
+    await mount('/portal/test-clinic/register');
+    await page.getByLabel('First name').fill(patient.firstName);
+    await page.getByLabel('Last name').fill(patient.lastName);
+    await page.getByLabel('Date of birth').fill(patient.dateOfBirth);
+    await page.getByLabel('Email').fill('synthetic@example.test');
+    await page.getByLabel(/Password/).fill('Synthetic-Phone-123!');
+    const phone = page.getByLabel(/Phone with country code/);
+    const submit = page.getByRole('button', { name: 'Register' });
+    await phone.fill('+91 98X00 00000');
+    await submit.click();
+    await expect(phone).toHaveAccessibleDescription(/such as \+12025550101/);
+    await expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(requests).toEqual([]);
+    await phone.fill('+91 9800000000');
+    await submit.click();
+    await expect(page.getByText(/Check your email for next steps/)).toBeVisible();
+    expect(requests).toEqual([expect.objectContaining({ phone: '+919800000000' })]);
+  });
+
+  it('accepts a formatted international number in the staff phone control without truncating or doubling the dial code', async () => {
+    const requests: unknown[] = [];
+    await page.route(`**${api}/patients`, async (route) => {
+      requests.push(route.request().postDataJSON());
+      await route.fulfill({ status: 201, json: patient });
+    });
+    await mount(`${clinic}/patients/new`);
+    const form = page.getByRole('form', { name: 'Register patient' });
+    await form.getByLabel('First name').fill(patient.firstName);
+    await form.getByLabel('Last name').fill(patient.lastName);
+    await form.getByLabel('Date of birth').fill(patient.dateOfBirth);
+    const phone = form.getByLabel('Phone number');
+    await phone.fill('+1 (202) 555-0101');
+    await phone.press('Tab');
+    await expect(form.getByLabel('Dial code')).toHaveValue('+1');
+    await expect(phone).toHaveValue('2025550101');
+    await form.getByRole('button', { name: 'Register patient' }).click();
+    await expect(page).toHaveURL(origin + `${clinic}/patients/${patient.id}`);
+    expect(requests).toEqual([expect.objectContaining({ phone: '+12025550101' })]);
+  });
+
   it('selects countries by keyboard, switches the region control, and submits the split phone and custom gender', async () => {
     const requests: unknown[] = [];
     await page.route(`**${api}/patients`, async (route) => {

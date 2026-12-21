@@ -178,6 +178,9 @@ jobs:
       - name: Run WF-5 billing smoke test
         run: pnpm exec playwright test apps/web/test/wf5-compose-smoke.spec.ts --workers=1
 
+      - name: Run WF-6 patient portal and accessibility smoke test
+        run: pnpm exec playwright test apps/web/test/wf6-compose-smoke.spec.ts --workers=1
+
       - name: Scan captured smoke logs for synthetic PHI
         id: phi-scan
         if: ${{ always() && !cancelled() }}

@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -21,7 +22,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { HideFromPlatformAdmin, Require, tenantResourceId } from '../../core/access/access';
 import { ClinicalResource } from '../../core/access/clinical-read-access';
 import { ClinicalReadInterceptor, clinicalRead } from '../../core/access/clinical-read.interceptor';
@@ -157,21 +158,28 @@ export class PortalVideoController {
 
   @Get('video-visits')
   @ApiOkResponse({ type: [VideoVisitDto] })
-  visits(@CurrentAuth() auth: PortalAuth) {
-    return this.video.portalVisits(auth.userId);
+  visits(@CurrentAuth() auth: PortalAuth, @Req() req: RequestWithId) {
+    return this.video.portalVisits(auth.userId, req.id);
   }
 
   @Get('clinics/:clinicId/video-sessions/:id')
   @portalSessionParams()
   @ApiOkResponse({ type: VideoVisitDto })
-  room(
+  async room(
     @CurrentAuth() auth: PortalAuth,
     @Param('clinicId') clinicId: string,
     @Param('id') id: string,
+    @Req() req: RequestWithId,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.video.portal(tenantResourceId(clinicId), auth.userId, (actor) =>
-      this.video.room(actor, { id: tenantResourceId(id) }, 'Patient'),
+    const { view, revision } = await this.video.portal(
+      tenantResourceId(clinicId),
+      auth.userId,
+      (actor) =>
+        this.video.portalRoom(actor, tenantResourceId(id), req.id, req.header('X-Visit-Revision')),
     );
+    res.setHeader('X-Visit-Revision', revision);
+    return view;
   }
 
   @Post('clinics/:clinicId/video-sessions/:id/token')

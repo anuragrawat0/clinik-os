@@ -18,6 +18,24 @@ import type { MeResponseDto } from './auth.dto';
 export class AuthProfileService {
   constructor(@Inject(DATABASE) private readonly database: DatabaseConnection) {}
 
+  // The token service commits verification first. Only a linked, pending user can
+  // transition here. A disabled account can never be reactivated by a token.
+  async activateVerifiedRegistration(userId: string) {
+    await withTenantTransaction(this.database.db, { orgId: '', userId }, async (tx) => {
+      await tx
+        .update(users)
+        .set({ status: 'active' })
+        .where(
+          and(
+            eq(users.id, userId),
+            eq(users.status, 'pending'),
+            sql`${users.emailVerifiedAt} is not null and ${users.passwordHash} is not null`,
+            sql`exists (select 1 from ${patientAccounts} where ${patientAccounts.userId} = ${userId})`,
+          ),
+        );
+    });
+  }
+
   async getActiveEmail(userId: string): Promise<string | undefined> {
     const [user] = await this.database.db
       .select({ email: users.email })

@@ -1700,6 +1700,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/orgs/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RegistrationController_directory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/orgs/{slug}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistrationController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_profiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/orgs/{slug}/branches/{branchId}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_slots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_list"];
+        put?: never;
+        post: operations["PortalController_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/appointments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PortalController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_visits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/diagnoses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_diagnoses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/prescriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_prescriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/lab-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_labs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/profiles/{patientId}/lab-results/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PortalController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1917,7 +2109,7 @@ export interface components {
             /** @enum {string} */
             actorType: "user" | "system" | "webhook";
             /** @enum {string|null} */
-            actorLabel: "platform_admin" | "member" | "system" | "former_member" | null;
+            actorLabel: "platform_admin" | "member" | "system" | "former_member" | "Patient (self)" | null;
             actorName: string | null;
             action: string;
             resourceType: string;
@@ -2640,6 +2832,7 @@ export interface components {
             gender?: string | null;
             /** Format: email */
             email?: string | null;
+            /** @example +12025550101 */
             phone?: string | null;
             addressLine1?: string | null;
             addressLine2?: string | null;
@@ -2710,6 +2903,7 @@ export interface components {
             gender?: string | null;
             /** Format: email */
             email?: string | null;
+            /** @example +1 (202) 555-0101 */
             phone?: string | null;
             addressLine1?: string | null;
             addressLine2?: string | null;
@@ -2732,6 +2926,7 @@ export interface components {
             gender?: string | null;
             /** Format: email */
             email?: string | null;
+            /** @example +1 (202) 555-0101 */
             phone?: string | null;
             addressLine1?: string | null;
             addressLine2?: string | null;
@@ -3135,6 +3330,13 @@ export interface components {
             /** Format: date-time */
             receivedAt?: string;
         };
+        PortalPaymentDto: {
+            method: string;
+            status: string;
+            amountMinor: number;
+            /** Format: date-time */
+            date: string;
+        };
         PortalInvoiceItemDto: {
             description: string;
             quantity: number;
@@ -3147,6 +3349,7 @@ export interface components {
             status: "draft" | "submitted" | "in_review" | "approved" | "partially_approved" | "rejected" | "paid";
         };
         PortalInvoiceDto: {
+            payments: components["schemas"]["PortalPaymentDto"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -3154,7 +3357,7 @@ export interface components {
             clinic: string;
             invoiceNumber: string;
             /** @enum {string} */
-            status: "issued" | "partially_paid" | "paid";
+            status: "issued" | "partially_paid" | "paid" | "void";
             /** Format: date-time */
             issuedAt: string;
             /** Format: date */
@@ -3176,6 +3379,132 @@ export interface components {
         };
         WebhookAckDto: {
             received: boolean;
+        };
+        PublicDoctorDto: {
+            id: string;
+            name: string;
+            specialty: string | null;
+        };
+        PublicBranchDto: {
+            id: string;
+            name: string;
+            timezone: string;
+            doctors: components["schemas"]["PublicDoctorDto"][];
+        };
+        ClinicDirectoryDto: {
+            name: string;
+            branches: components["schemas"]["PublicBranchDto"][];
+        };
+        RegisterDto: {
+            firstName: string;
+            lastName: string;
+            /** Format: date */
+            dateOfBirth: string;
+            /** Format: email */
+            email: string;
+            /** @example +1 (202) 555-0101 */
+            phone?: string;
+            /**
+             * Format: password
+             * @description Required except when adding a clinic to the signed-in verified account.
+             */
+            password?: string;
+        };
+        AcceptedDto: {
+            accepted: boolean;
+        };
+        LinkedProfileDto: {
+            /** @description Opaque profile reference valid only in this session */
+            patientId: string;
+            clinic: string;
+            slug: string;
+            verified: boolean;
+        };
+        PortalSlotDto: {
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            visitModes: ("in_person" | "video")[];
+        };
+        PortalSlotsDto: {
+            items: components["schemas"]["PortalSlotDto"][];
+        };
+        PortalAppointmentDto: {
+            id: string;
+            branch: string;
+            doctor: string;
+            timezone: string;
+            /** @enum {string} */
+            visitMode: "in_person" | "video";
+            /** @enum {string} */
+            status: "scheduled" | "confirmed" | "checked_in" | "in_progress" | "completed" | "cancelled" | "no_show";
+            canCancel: boolean;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            sessionId: string | null;
+            clinicId: string;
+        };
+        PortalBookingDto: {
+            doctorId: string;
+            branchId: string;
+            /** @enum {string} */
+            visitMode: "in_person" | "video";
+            /** Format: date-time */
+            startsAt: string;
+        };
+        PortalDiagnosisDto: {
+            display: string;
+            code: string;
+            codeSystem: string;
+            clinicalStatus: string;
+            onsetDate: string | null;
+        };
+        PortalMedicationDto: {
+            medication: string;
+            dose: string | null;
+            route: string | null;
+            frequency: string | null;
+            durationDays: number | null;
+            instructions: string | null;
+            quantity: string | null;
+            refills: number;
+        };
+        PortalPrescriptionDto: {
+            /** Format: date-time */
+            signedAt: string;
+            status: string;
+            items: components["schemas"]["PortalMedicationDto"][];
+        };
+        PortalVisitDto: {
+            /** Format: date-time */
+            startedAt: string;
+            diagnoses: components["schemas"]["PortalDiagnosisDto"][];
+            facility?: string | null;
+            branch?: string | null;
+            timezone?: string | null;
+            doctor?: string | null;
+            /** @enum {string} */
+            visitType?: "in_person" | "video";
+            patientSummary?: string;
+            prescriptions?: components["schemas"]["PortalPrescriptionDto"][];
+        };
+        PortalLabDto: {
+            display: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            valueNumeric: string | null;
+            valueText: string | null;
+            unit: string | null;
+            interpretation: string | null;
+            referenceLow: string | null;
+            referenceHigh: string | null;
+            reportId: string | null;
+        };
+        PortalReportDto: {
+            url: string;
         };
     };
     responses: never;
@@ -9246,7 +9575,9 @@ export interface operations {
     PortalBillingController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
             path: {
                 id: string;
             };
@@ -9376,6 +9707,424 @@ export interface operations {
             };
             /** @description WEBHOOK_RETRY or SERVICE_UNAVAILABLE */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RegistrationController_directory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicDirectoryDto"];
+                };
+            };
+        };
+    };
+    RegistrationController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDto"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedDto"];
+                };
+            };
+            /** @description Password policy rejected the password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_profiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedProfileDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_slots: {
+        parameters: {
+            query: {
+                mode?: "in_person" | "video";
+                to: string;
+                from: string;
+                doctorId: string;
+            };
+            header?: never;
+            path: {
+                branchId: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalSlotsDto"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_list: {
+        parameters: {
+            query?: {
+                upcoming?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAppointmentDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_book: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalBookingDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingResultDto"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REQUIRED or INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SLOT_TAKEN, PATIENT_DOUBLE_BOOKED or OUTSIDE_AVAILABILITY */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description APPOINTMENT_IN_PAST or IDEMPOTENCY_KEY_REUSED or PENDING_BOOKING_LIMIT */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingResultDto"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CANCELLATION_WINDOW_CLOSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_visits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalVisitDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_diagnoses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDiagnosisDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_prescriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPrescriptionDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_labs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalLabDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalInvoiceDto"][];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PortalController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Session-specific selector from GET /portal/profiles */
+                patientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalReportDto"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

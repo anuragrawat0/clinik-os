@@ -740,7 +740,9 @@ describe('M4 telehealth and portal acceptance', () => {
     const second = await room((await book(anotherId, 20)).appointment);
     // M5 portal billing routes (/portal/invoices) are swept in m5-stripe.e2e.spec.ts.
     const portalRoutes = collectControllerRoutes(http.app).filter(
-      ({ path }) => path.startsWith(`${api}/portal/`) && !path.startsWith(`${api}/portal/invoices`),
+      // M6 enumerates the complete portal including the public routes.
+      ({ path }) =>
+        path.startsWith(`${api}/portal/clinics/`) || path === `${api}/portal/video-visits`,
     );
     expect(
       portalRoutes.map(({ method, path }) => `${method} ${path.split('/:id').at(-1)}`).sort(),

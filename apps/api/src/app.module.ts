@@ -14,6 +14,7 @@ import { SchedulingModule } from './modules/scheduling';
 import { TenancyModule } from './modules/tenancy';
 import { TelehealthModule } from './modules/telehealth';
 import { BillingModule } from './modules/billing';
+import { PortalModule } from './modules/portal';
 
 export { database, identityCore };
 
@@ -34,6 +35,7 @@ export { database, identityCore };
     PatientsModule,
     TelehealthModule,
     BillingModule,
+    PortalModule,
   ],
   controllers: [HealthController],
 })

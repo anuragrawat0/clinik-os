@@ -7038,6 +7038,14 @@
         "operationId": "PortalBillingController_get",
         "parameters": [
           {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -7171,6 +7179,617 @@
         },
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/api/v1/portal/orgs/{slug}": {
+      "get": {
+        "operationId": "RegistrationController_directory",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicDirectoryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/orgs/{slug}/register": {
+      "post": {
+        "operationId": "RegistrationController_register",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Password policy rejected the password"
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles": {
+      "get": {
+        "operationId": "PortalController_profiles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkedProfileDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/orgs/{slug}/branches/{branchId}/slots": {
+      "get": {
+        "operationId": "PortalController_slots",
+        "parameters": [
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "in_person",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalSlotsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/appointments": {
+      "get": {
+        "operationId": "PortalController_list",
+        "parameters": [
+          {
+            "name": "upcoming",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalAppointmentDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      },
+      "post": {
+        "operationId": "PortalController_book",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalBookingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "IDEMPOTENCY_KEY_REQUIRED or INVALID_REQUEST"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "409": {
+            "description": "SLOT_TAKEN, PATIENT_DOUBLE_BOOKED or OUTSIDE_AVAILABILITY"
+          },
+          "422": {
+            "description": "APPOINTMENT_IN_PAST or IDEMPOTENCY_KEY_REUSED or PENDING_BOOKING_LIMIT"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/appointments/{id}/cancel": {
+      "post": {
+        "operationId": "PortalController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "422": {
+            "description": "CANCELLATION_WINDOW_CLOSED"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/visits": {
+      "get": {
+        "operationId": "PortalController_visits",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalVisitDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/diagnoses": {
+      "get": {
+        "operationId": "PortalController_diagnoses",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalDiagnosisDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/prescriptions": {
+      "get": {
+        "operationId": "PortalController_prescriptions",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalPrescriptionDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/lab-results": {
+      "get": {
+        "operationId": "PortalController_labs",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalLabDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/invoices": {
+      "get": {
+        "operationId": "PortalController_invoices",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalInvoiceDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/portal/profiles/{patientId}/lab-results/{id}/download": {
+      "get": {
+        "operationId": "PortalController_download",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "description": "Session-specific selector from GET /portal/profiles",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalReportDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
         ]
       }
     }
@@ -7927,7 +8546,8 @@
               "platform_admin",
               "member",
               "system",
-              "former_member"
+              "former_member",
+              "Patient (self)"
             ],
             "nullable": true
           },
@@ -10578,8 +11198,9 @@
           },
           "phone": {
             "type": "string",
-            "pattern": "^\\+[1-9]\\d{6,14}$",
-            "nullable": true
+            "example": "+12025550101",
+            "nullable": true,
+            "pattern": "^\\+[1-9]\\d{6,14}$"
           },
           "addressLine1": {
             "type": "string",
@@ -10848,7 +11469,7 @@
           },
           "phone": {
             "type": "string",
-            "pattern": "^\\+[1-9]\\d{6,14}$",
+            "example": "+1 (202) 555-0101",
             "nullable": true
           },
           "addressLine1": {
@@ -10929,7 +11550,7 @@
           },
           "phone": {
             "type": "string",
-            "pattern": "^\\+[1-9]\\d{6,14}$",
+            "example": "+1 (202) 555-0101",
             "nullable": true
           },
           "addressLine1": {
@@ -12339,6 +12960,30 @@
           }
         }
       },
+      "PortalPaymentDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "number"
+          },
+          "date": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "status",
+          "amountMinor",
+          "date"
+        ]
+      },
       "PortalInvoiceItemDto": {
         "type": "object",
         "properties": {
@@ -12389,6 +13034,12 @@
       "PortalInvoiceDto": {
         "type": "object",
         "properties": {
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalPaymentDto"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12408,7 +13059,8 @@
             "enum": [
               "issued",
               "partially_paid",
-              "paid"
+              "paid",
+              "void"
             ]
           },
           "issuedAt": {
@@ -12446,6 +13098,7 @@
           }
         },
         "required": [
+          "payments",
           "id",
           "organizationId",
           "clinic",
@@ -12495,6 +13148,485 @@
         },
         "required": [
           "received"
+        ]
+      },
+      "PublicDoctorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "specialty"
+        ]
+      },
+      "PublicBranchDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "doctors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicDoctorDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "timezone",
+          "doctors"
+        ]
+      },
+      "ClinicDirectoryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicBranchDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "branches"
+        ]
+      },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+1 (202) 555-0101"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "description": "Required except when adding a clinic to the signed-in verified account."
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName",
+          "dateOfBirth",
+          "email"
+        ]
+      },
+      "AcceptedDto": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
+      "LinkedProfileDto": {
+        "type": "object",
+        "properties": {
+          "patientId": {
+            "type": "string",
+            "description": "Opaque profile reference valid only in this session"
+          },
+          "clinic": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "patientId",
+          "clinic",
+          "slug",
+          "verified"
+        ]
+      },
+      "PortalSlotDto": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "visitModes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "in_person",
+                "video"
+              ]
+            }
+          }
+        },
+        "required": [
+          "startsAt",
+          "endsAt",
+          "visitModes"
+        ]
+      },
+      "PortalSlotsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalSlotDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PortalAppointmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "doctor": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "visitMode": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "confirmed",
+              "checked_in",
+              "in_progress",
+              "completed",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "clinicId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "branch",
+          "doctor",
+          "timezone",
+          "visitMode",
+          "status",
+          "canCancel",
+          "startsAt",
+          "endsAt",
+          "sessionId",
+          "clinicId"
+        ]
+      },
+      "PortalBookingDto": {
+        "type": "object",
+        "properties": {
+          "doctorId": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "string"
+          },
+          "visitMode": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video"
+            ]
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doctorId",
+          "branchId",
+          "visitMode",
+          "startsAt"
+        ]
+      },
+      "PortalDiagnosisDto": {
+        "type": "object",
+        "properties": {
+          "display": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "codeSystem": {
+            "type": "string"
+          },
+          "clinicalStatus": {
+            "type": "string"
+          },
+          "onsetDate": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "display",
+          "code",
+          "codeSystem",
+          "clinicalStatus",
+          "onsetDate"
+        ]
+      },
+      "PortalMedicationDto": {
+        "type": "object",
+        "properties": {
+          "medication": {
+            "type": "string"
+          },
+          "dose": {
+            "type": "string",
+            "nullable": true
+          },
+          "route": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "instructions": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "refills": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "medication",
+          "dose",
+          "route",
+          "frequency",
+          "durationDays",
+          "instructions",
+          "quantity",
+          "refills"
+        ]
+      },
+      "PortalPrescriptionDto": {
+        "type": "object",
+        "properties": {
+          "signedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalMedicationDto"
+            }
+          }
+        },
+        "required": [
+          "signedAt",
+          "status",
+          "items"
+        ]
+      },
+      "PortalVisitDto": {
+        "type": "object",
+        "properties": {
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "diagnoses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalDiagnosisDto"
+            }
+          },
+          "facility": {
+            "type": "string",
+            "nullable": true
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          },
+          "doctor": {
+            "type": "string",
+            "nullable": true
+          },
+          "visitType": {
+            "type": "string",
+            "enum": [
+              "in_person",
+              "video"
+            ]
+          },
+          "patientSummary": {
+            "type": "string"
+          },
+          "prescriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalPrescriptionDto"
+            }
+          }
+        },
+        "required": [
+          "startedAt",
+          "diagnoses"
+        ]
+      },
+      "PortalLabDto": {
+        "type": "object",
+        "properties": {
+          "display": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "valueNumeric": {
+            "type": "string",
+            "nullable": true
+          },
+          "valueText": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "interpretation": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceLow": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceHigh": {
+            "type": "string",
+            "nullable": true
+          },
+          "reportId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "display",
+          "effectiveAt",
+          "valueNumeric",
+          "valueText",
+          "unit",
+          "interpretation",
+          "referenceLow",
+          "referenceHigh",
+          "reportId"
+        ]
+      },
+      "PortalReportDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ]
       }
     }
