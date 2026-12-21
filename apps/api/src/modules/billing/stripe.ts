@@ -100,6 +100,7 @@ export class StripePaymentsProvider implements PaymentsProvider {
       const session = await this.client.checkout.sessions.create(
         {
           mode: 'payment',
+          allowed_payment_method_types: ['card'],
           client_reference_id: input.paymentId,
           line_items: [
             {

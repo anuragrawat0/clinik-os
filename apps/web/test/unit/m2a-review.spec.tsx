@@ -712,6 +712,7 @@ describe('mutation guards and error messages', () => {
   });
 
   it('marks a duplicate once for a double submit', async () => {
+    ui.records.set('patients', { ...patient, cancellationVisits: [] });
     ui.pages.set('search', [{ items: [patient], nextCursor: null } as Page]);
     ui.pages.set('duplicates', [{ items: [match], nextCursor: null } as Page]);
     ui.fetch.mockResolvedValueOnce(Response.json({ ...patient, status: 'inactive' }));
@@ -744,6 +745,7 @@ describe('mutation guards and error messages', () => {
   });
 
   it('deactivates a patient once for a double click with only the reason code', async () => {
+    ui.records.set('patients', { ...patient, cancellationVisits: [] });
     ui.fetch.mockResolvedValueOnce(Response.json({ ...patient, status: 'inactive' }));
     const screen = (
       <DeactivatePatientDialog

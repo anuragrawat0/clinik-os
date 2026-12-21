@@ -327,6 +327,7 @@ export class ClaimTimelineEntryDto {
 }
 
 export class ClaimDto extends ClaimSummaryDto {
+  @ApiProperty({ type: String }) timezone!: string;
   @ApiProperty({ type: [ClaimTimelineEntryDto] }) timeline!: ClaimTimelineEntryDto[];
 }
 
@@ -408,6 +409,7 @@ class PortalPaymentDto {
   @ApiProperty({ type: Date }) date!: Date;
 }
 export class PortalInvoiceDto {
+  @ApiProperty({ type: String }) timezone!: string;
   @ApiProperty({ type: [PortalPaymentDto] }) payments!: PortalPaymentDto[];
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'uuid' }) organizationId!: string;

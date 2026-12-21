@@ -673,6 +673,50 @@ describe('M6 portal', () => {
     expect(panel.text).not.toMatch(/Private lab|Synthetic lab/);
   });
 
+  it('R6-16 shows released labs during an open visit without exposing the visit', async () => {
+    const id = await verifiedPatient(http);
+    const { cookie } = await portalUser(http, id);
+    const path = await profile(cookie);
+    const [visit] = await sql(
+      "insert into encounters(organization_id,patient_id,branch_id,doctor_id,encounter_type,status,started_at) values ($1,$2,$3,$4,'in_person','open',now()) returning id",
+      [organizationA, id, primaryBranch, doctorId],
+    );
+    await sql(
+      "insert into observations(organization_id,patient_id,encounter_id,category,code,display,value_text,effective_at,released_to_patient_at) select $1,$2,$3,'laboratory','123',s,s,now(),case when s='released' then now() end from unnest(array['released','hidden']) s",
+      [organizationA, id, visit.id],
+    );
+    expect((await get(path + '/visits', cookie).expect(200)).body).toEqual([]);
+    expect(
+      (await get(path + '/lab-results', cookie).expect(200)).body.map(
+        (row: { display: string }) => row.display,
+      ),
+    ).toEqual(['released']);
+  });
+  it('R6-16 relinks verified duplicates only to the recorded target', async () => {
+    const { cookie } = await signup();
+    const [{ patient_id: original }] = await sql('select patient_id from patient_accounts');
+    const target = await verifiedPatient(http),
+      other = await verifiedPatient(http);
+    await sql('update patients set email=$1 where id in ($2,$3)', [details.email, target, other]);
+    const path = org + '/patients/' + original;
+    await post(path + '/verify', staff.cookie).expect(200);
+    await post(path + '/deactivate', staff.cookie)
+      .send({ reasonCode: 'duplicate_of_existing', existingPatientId: target })
+      .expect(200);
+    const mail = vi.spyOn(http.app.get(AuthMailer), 'sendInvitation').mockResolvedValue('sent');
+    for (const patientId of [other, target]) {
+      await post(org + '/portal-invitations', staff.cookie)
+        .send({ patientId })
+        .expect(201);
+      await post(api + '/auth/invitations/' + mail.mock.calls.at(-1)![2] + '/accept', cookie)
+        .send({})
+        .expect(patientId === target ? 204 : 404);
+      expect(await sql('select patient_id from patient_accounts')).toEqual([
+        { patient_id: patientId === target ? target : original },
+      ]);
+    }
+  });
+
   it('D64 requires a staff invitation after marking a duplicate, retaining the old record', async () => {
     const { cookie, path } = await signup();
     const [pending] = await sql('select patient_id from patient_accounts');

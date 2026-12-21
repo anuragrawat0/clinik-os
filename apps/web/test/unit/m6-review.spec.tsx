@@ -562,10 +562,10 @@ describe.skipIf(skipChromiumFixture)('Opus M6 review: portal in Chromium at 360 
 
 // Fix verification, 2026-12-21. Appended after the builder's review fixes.
 describe('Opus M6 fix verification: problem codes', () => {
-  it('R6-V10 current behaviour: a staff-only refusal tells staff to contact the clinic', () => {
-    // PATIENT_INACTIVE comes only from staff booking and invoicing: a portal link requires an
-    // active chart, so a patient never sees it. R6-15: the message is now written for patients.
-    check(problemMessage({ code: 'PATIENT_INACTIVE' })).toMatch(/Contact the clinic/);
+  it('R6-V10 staff receive a direct inactive record message', () => {
+    const message = problemMessage({ code: 'PATIENT_INACTIVE' });
+    check(message).toBe('This patient record is inactive.');
+    check(message).not.toMatch(/Contact the clinic/);
     check(problemMessage({ code: 'PENDING_BOOKING_LIMIT' })).toMatch(/three upcoming/);
   });
 });

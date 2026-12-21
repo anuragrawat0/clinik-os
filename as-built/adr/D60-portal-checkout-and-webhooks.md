@@ -59,3 +59,13 @@ Portal invoice reads use `portal.billing.read` (patient, Own), added to the shar
 - Tests and CI never call Stripe. They use the fake and sign payloads locally with a synthetic secret.
 
 [Webhook service](../../apps/api/src/modules/billing/webhook.service.ts) · [Provider](../../apps/api/src/modules/billing/stripe.ts) · [Portal checkout](../../apps/api/src/modules/billing/portal-billing.service.ts) · [Local setup](../LOCAL_DEV_NOTES.md#stripe-test-mode)
+
+## Amendment · 2026-12-19
+
+The review revision settled earlier pending sessions before opening another Checkout, enforced INR limits and handled webhook races and rejected paid events. Cancellation, refund flags and live-event rejection audits preserve the decision without saving customer payloads.
+
+## Amendment · 2026-12-22
+
+Checkout now requests cards only through the installed SDK's `allowed_payment_method_types`. Keep delayed methods disabled until asynchronous settlement is implemented.
+
+A matching key no longer returns a stored URL blindly. Check the link and balance again and retrieve session state outside the transaction (D31). Reuse the live open URL for the same balance. Cancel the expired payment and return a fresh session, reusing a concurrent winner. A completed session awaiting its webhook yields `409 PAYMENT_CONFIRMING`. The webhook remains the settlement authority.

@@ -1,4 +1,5 @@
 'use client';
+import { when } from '@/features/portal/common';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -105,8 +106,8 @@ export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; p
           <ul aria-label="Payment history" className="m-0 grid gap-1 pl-4 text-sm">
             {invoice.payments.map((payment, index) => (
               <li key={index}>
-                {new Date(payment.date).toLocaleDateString('en-IN')} · {payment.method} ·{' '}
-                {payment.status} · <Money minor={payment.amountMinor} />
+                {when(payment.date, invoice.timezone)} · {payment.method} · {payment.status} ·{' '}
+                <Money minor={payment.amountMinor} />
               </li>
             ))}
           </ul>

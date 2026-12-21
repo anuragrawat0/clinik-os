@@ -75,6 +75,8 @@ function QueueItem({
         <DuplicatePanel clinic={clinic} query={duplicates} />
         {hasMatches && (
           <MarkDuplicateForm
+            orgId={orgId}
+            patientId={patient.id}
             matches={matches}
             disabled={action.isPending}
             onMark={(body) =>

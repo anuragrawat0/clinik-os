@@ -19,3 +19,7 @@ This supersedes the delivery-time audit lookup above. Delivery uses the notifica
 
 - [Patient transition](../../apps/api/src/modules/patients/patient.service.ts)
 - [Outbox cancellation](../../apps/api/src/modules/notifications/appointment-outbox.ts)
+
+## Amendment · 2026-12-22
+
+[D67](D67-inactive-charts.md) changes both deactivation and duplicate marking. Future scheduled and confirmed appointments are cancelled through scheduling. Pending reminders end as cancelled with `PATIENT_INACTIVE`. The ordinary D41 cancellation notice still queues and D55 handles the room after commit.

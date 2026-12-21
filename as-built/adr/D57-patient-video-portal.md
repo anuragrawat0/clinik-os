@@ -7,3 +7,7 @@ Portal authorization discovers links using the signed-in user's transaction-loca
 A staff account may also hold a verified patient link in the same clinic. The portal authorizes access through that link and ignores the account's staff roles. Staff endpoints use staff role and assignment checks independently of the patient link.
 
 [Invitation service](../../apps/api/src/modules/tenancy/invitation.service.ts) · [Portal routes](../../apps/api/src/modules/telehealth/telehealth.controller.ts)
+
+## Amendment · 2026-12-22
+
+Portal authorization continues to ignore staff roles. On staff routes, [D68](D68-staff-self-actions.md) requires checking whether the target is the actor's own linked patient before the listed clinical, verification and financial actions. Staff reads keep existing role and audit rules.

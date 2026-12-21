@@ -40,7 +40,11 @@ const messages: Readonly<Record<string, string>> = {
   IDEMPOTENCY_KEY_REUSED:
     'This booking was already submitted. Reopen the booking dialog to start a new one.',
   IDEMPOTENCY_KEY_REQUIRED: 'Reopen the booking dialog and submit the booking again.',
-  PATIENT_INACTIVE: 'This record is inactive. Contact the clinic for help.',
+  PATIENT_INACTIVE: 'This patient record is inactive.',
+  PATIENT_HAS_OPEN_ITEMS:
+    'Finish open visits and settle or void outstanding invoices before deactivating this record.',
+  SELF_ACTION_FORBIDDEN:
+    'Ask another authorized staff member to perform this action on your record.',
   INVALID_AVAILABILITY_HOURS: 'Enter an end time after the start time for each block.',
   INVALID_EXCEPTION_LOCAL_TIME:
     'Both times must exist in the selected time zone and the end must be after the start.',

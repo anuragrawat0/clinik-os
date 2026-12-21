@@ -1,3 +1,5 @@
+import { AuditWriter } from '../../core/audit';
+import { preventSelfAction } from '../../core/access/self-action';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { forbidden, notFound } from '../../core/access/access';
@@ -95,6 +97,7 @@ export class ClinicalRecordsService {
     @Inject(OrganizationService) private readonly organization: OrganizationService,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LabService) private readonly labs: LabService,
+    @Inject(AuditWriter) private readonly audit: AuditWriter,
   ) {}
 
   async chart(actor: TenantOperation, patientId: string) {
@@ -452,6 +455,8 @@ export class ClinicalRecordsService {
   ) {
     const encounter = await this.visits.requireAuthor(actor, encounterId);
     const current = await this.loadPrescription(actor, encounterId, id);
+    if (to === 'active')
+      await preventSelfAction(actor, encounter.patientId, this.audit, 'prescription.sign');
     if (to === 'active' && encounter.status !== 'open')
       throw new HttpException({ code: 'ENCOUNTER_CLOSED' }, 409);
     const sources: readonly Prescription['status'][] = transitionSources[to];

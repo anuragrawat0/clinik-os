@@ -478,6 +478,34 @@ describe('0013 billing migration', () => {
     ).rejects.toMatchObject({ code: '23503', constraint: 'appointments_service_code_fkey' });
   });
 
+  it('D66 validates a populated link with both tables visible, with identical catalogue on up/down/up', async () => {
+    const url = db.connectionString('clinic_migrator');
+    const q = (sql: string, params: unknown[] = []) =>
+      db.adminPool.query(sql, params).then((r) => r.rows);
+    await runMigrations(url, 'down', migrationsDirectory);
+    const [{ id }] = await q(
+      "insert into service_codes(organization_id,code,name,unit_price_minor) values ($1,'M7','Synthetic',100) returning id",
+      [organizationA],
+    );
+    await q('update appointments set service_code_id=$1 where id=$2', [id, appointment]);
+    const catalog = () =>
+      q(`select c.relname,c.relforcerowsecurity,k.conname,k.convalidated,pg_get_constraintdef(k.oid) as def
+      from pg_class c join pg_constraint k on k.conrelid=c.oid where c.relname in ('appointments','service_codes') order by 1,3`);
+    const before = await catalog();
+    expect(before.some((row) => row.conname === 'appointments_service_code_fkey')).toBe(true);
+    expect(
+      new Set(before.filter((row) => row.relforcerowsecurity).map((row) => row.relname)),
+    ).toEqual(new Set(['appointments', 'service_codes']));
+    for (const dir of ['up', 'down', 'up'] as const) {
+      await runMigrations(url, dir, migrationsDirectory);
+      expect(await catalog()).toEqual(before);
+      expect(
+        await q('select service_code_id from appointments where id=$1', [appointment]),
+      ).toEqual([{ service_code_id: id }]);
+    }
+    await q('update appointments set service_code_id=null where id=$1', [appointment]);
+  });
+
   it('rolls 0013 up/down/up from populated 0012 and keeps billing data across a re-up', async () => {
     const url = db.connectionString('clinic_migrator');
     const tables = async () =>
@@ -502,6 +530,7 @@ describe('0013 billing migration', () => {
       ).rows.map((row: { name: string }) => row.name);
     expect(await tables()).toEqual(m5Tables);
     expect(await added()).toEqual(expected);
+    await runMigrations(url, 'down', migrationsDirectory); // 0014
     await runMigrations(url, 'down', migrationsDirectory);
     expect(await tables()).toEqual([]);
     expect(await added()).toEqual([]);

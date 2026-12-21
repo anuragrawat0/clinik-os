@@ -134,6 +134,7 @@ function portalInvoice(overrides: Partial<Schema['PortalInvoiceDto']> = {}) {
     id: invoiceId,
     organizationId: org,
     clinic: 'Synthetic Clinic',
+    timezone: 'Asia/Kolkata',
     invoiceNumber: 'INV-000007',
     status: 'issued',
     issuedAt: stamp,
@@ -179,7 +180,7 @@ describe.skipIf(skipChromiumFixture)('M5 Chromium billing and portal payment', (
   afterAll(async () => browser?.close());
 
   async function open(path: string, handler: Handler, calls: Captured[] = []): Promise<Page> {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ timezoneId: 'America/Los_Angeles' });
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
@@ -395,10 +396,11 @@ describe.skipIf(skipChromiumFixture)('M5 Chromium billing and portal payment', (
       rejectionReason: null,
       notes: null,
       createdAt: stamp,
+      timezone: 'Asia/Kolkata',
       timeline: [
         { status: 'draft', at: '2031-07-01T09:00:00.000Z' },
         { status: 'submitted', at: '2031-07-01T09:05:00.000Z' },
-        { status: 'in_review', at: '2031-07-01T09:10:00.000Z' },
+        { status: 'in_review', at: '2031-07-01T23:30:00.000Z' },
       ],
     } satisfies Schema['ClaimDto'];
     const calls: Captured[] = [];
@@ -414,6 +416,7 @@ describe.skipIf(skipChromiumFixture)('M5 Chromium billing and portal payment', (
     const timeline = page.getByRole('region', { name: 'Status timeline' });
     await check(timeline.getByRole('listitem')).toHaveCount(3);
     await check(timeline).toContainText('In review');
+    await check(timeline).toContainText('Jul 2, 2031, 5:00 AM');
     await check(page.getByText('The insurer paid ₹50.00 more than it approved.')).toBeVisible();
     await page.getByRole('button', { name: 'Mark rejected' }).click();
     const dialog = page.getByRole('dialog', { name: 'Record rejected' });

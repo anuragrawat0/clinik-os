@@ -1,3 +1,4 @@
+import { preventSelfAction } from '../../core/access/self-action';
 import {
   balanceMinor,
   hasScope,
@@ -466,13 +467,23 @@ export class BillingService {
     if (patient.status !== 'active') unprocessable('PATIENT_INACTIVE');
     if (input.appointmentId) {
       const [appointment] = await tx
-        .select({ patientId: appointments.patientId })
+        .select({
+          patientId: appointments.patientId,
+          branchId: appointments.branchId,
+          status: appointments.status,
+        })
         .from(appointments)
         .where(
           and(eq(appointments.organizationId, orgId), eq(appointments.id, input.appointmentId)),
-        );
+        )
+        .for('share');
       if (!appointment) notFound();
-      if (appointment.patientId !== input.patientId) unprocessable('APPOINTMENT_MISMATCH');
+      if (
+        appointment.patientId !== input.patientId ||
+        appointment.branchId !== input.branchId ||
+        appointment.status === 'cancelled'
+      )
+        unprocessable('APPOINTMENT_MISMATCH');
     }
     const items = await this.resolveItems(actor, input.items);
     const totals = this.totals(items, input.discountMinor);
@@ -585,6 +596,13 @@ export class BillingService {
   async issue(actor: Actor, id: string, meta: Meta) {
     const { tx, orgId } = actor;
     const invoice = await this.loadInvoice(actor, id, 'billing.front_desk', 'update');
+    await preventSelfAction(actor, invoice.patientId, this.audit, 'invoice.issue');
+    const [chart] = await tx
+      .select({ status: patients.status })
+      .from(patients)
+      .where(and(eq(patients.organizationId, orgId), eq(patients.id, invoice.patientId)))
+      .for('share');
+    if (chart?.status !== 'active') unprocessable('PATIENT_INACTIVE');
     assertInvoiceTransition(invoice, 'issued');
     const [{ count }] = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -619,6 +637,7 @@ export class BillingService {
   async void(actor: Actor, id: string, reason: string, meta: Meta) {
     const { tx, orgId } = actor;
     const invoice = await this.loadInvoice(actor, id, 'billing.financial.manage', 'update');
+    await preventSelfAction(actor, invoice.patientId, this.audit, 'invoice.void');
     assertInvoiceTransition(invoice, 'void');
     const [voided] = await tx
       .update(invoices)
@@ -683,6 +702,7 @@ export class BillingService {
   ): Promise<PaymentResultDto> {
     const { tx, orgId, userId } = actor;
     const invoice = await this.loadInvoice(actor, id, 'billing.front_desk', 'update');
+    await preventSelfAction(actor, invoice.patientId, this.audit, 'payment.record');
     const now = this.clock.now();
     const receivedAt = input.receivedAt ? new Date(input.receivedAt) : now;
     if (receivedAt.getTime() > now.getTime() + 60_000) unprocessable('INVALID_DATE');
@@ -754,6 +774,7 @@ export class BillingService {
           claim: insuranceClaims,
           invoiceNumber: invoices.invoiceNumber,
           branchId: invoices.branchId,
+          timezone: branches.timezone,
           firstName: patients.firstName,
           lastName: patients.lastName,
           payerName: insurancePolicies.payerName,
@@ -765,6 +786,13 @@ export class BillingService {
           and(
             eq(invoices.organizationId, insuranceClaims.organizationId),
             eq(invoices.id, insuranceClaims.invoiceId),
+          ),
+        )
+        .innerJoin(
+          branches,
+          and(
+            eq(branches.organizationId, invoices.organizationId),
+            eq(branches.id, invoices.branchId),
           ),
         )
         .innerJoin(
@@ -848,6 +876,7 @@ export class BillingService {
     const [row] = await (lock ? query.for('update', { of: insuranceClaims }) : query);
     if (!row) notFound();
     this.requireBranch(actor, 'claims.access', row.branchId);
+    if (lock) await preventSelfAction(actor, row.claim.patientId, this.audit, 'claim.manage');
     return row;
   }
 
@@ -879,12 +908,13 @@ export class BillingService {
         ? [{ status: status as ClaimStatus, at }]
         : [];
     });
-    return { ...this.claimSummary(row), timeline };
+    return { ...this.claimSummary(row), timezone: row.timezone, timeline };
   }
 
   async createClaim(actor: Actor, input: z.infer<typeof claimInput>, meta: Meta) {
     const { tx, orgId, userId } = actor;
     const invoice = await this.loadInvoice(actor, input.invoiceId, 'claims.access');
+    await preventSelfAction(actor, invoice.patientId, this.audit, 'claim.create');
     if (!['issued', 'partially_paid', 'paid'].includes(invoice.status))
       conflict('INVOICE_NOT_CLAIMABLE');
     if (input.amountClaimedMinor > invoice.totalMinor) unprocessable('CLAIM_EXCEEDS_INVOICE');

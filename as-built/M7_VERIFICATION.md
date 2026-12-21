@@ -1,0 +1,122 @@
+# M7 verification · 2026-12-22
+
+Branch `m7-demo`, starting at `3c7c5c75f97c1b2b9bf51976312262e5ad0e3163`. All work is local and uncommitted. The temporary copy includes non-ignored untracked files. The audit report and three A46 suites were already untracked at the start. Only the listed A46 test changes apply. The audit report itself is untouched.
+
+[Demo script](DEMO_SCRIPT.md) · [Read-only owner SQL for inactive charts](LOCAL_DEV_NOTES.md#inactive-chart-counts) · [Provider evidence and gate limits](adr/D70-demo-gate.md)
+
+## Existing tests and probes
+
+Final line numbers below. The new standalone M7 suites cover D67 races, legacy billing, D68, F05, F11, D69 and the log scanner. All old setups remain in place unless a query or interaction is named.
+
+| File and line                                                                                                                                           | Before                                                                  | After                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/test/http/m6-review.e2e.spec.ts:1477,1490–1492` · R6-V3                                                                                       | Earlier cookie authenticated after takeover (200), new cookie unchecked | Keep claim 204, check old cookie 401 and claimant cookie 200 on `/auth/me`. Drop “current behaviour” from title. R6-V9 stays unchanged.                        |
+| `apps/web/test/unit/m6-review.spec.tsx:565–569` · R6-V10                                                                                                | Inactive message matched `/Contact the clinic/`                         | Exactly “This patient record is inactive.” and no match for `/Contact the clinic/`. Drop “current behaviour” from title. Retain the pending booking assertion. |
+| `apps/api/test/http/m2-audit.e2e.spec.ts:606,641–644` · M2-R8                                                                                           | Reminder cancelled, original visit preserved                            | One future visit cancelled, reminder cancelled, one pending cancellation notice, existing chart unchanged. Compare the full serialized state.                  |
+| `apps/api/test/db/m4-m6-audit.int.spec.ts:209` · B1                                                                                                     | Three downs to populated 0010                                           | Four downs including 0014 to reach the same pin.                                                                                                               |
+| `apps/api/test/db/m4-m6-audit.int.spec.ts:397–439` · B5                                                                                                 | 0013 installed a valid-marked key over a dangling link                  | Keep the faulty 0013 fixture. 0014 must fail with 23503 naming `appointments_service_code_fkey`, leave FORCE restored and roll back.                           |
+| `apps/api/test/http/m4-m6-audit.e2e.spec.ts:370` · C4                                                                                                   | Deactivation with open bill succeeded and video stayed startable        | 409 until paid, then cancellation, relink to survivor and start refused with 422.                                                                              |
+| `apps/api/test/http/m4-m6-audit.e2e.spec.ts:425` · C5                                                                                                   | Mid-visit deactivation succeeded                                        | 409. Reproduce the historical inactive state in the fixture to keep the original portal, visit and webhook checks.                                             |
+| `apps/api/test/http/m4-m6-audit.e2e.spec.ts:467,480` · C6                                                                                               | Own manual payment succeeded                                            | 403 self-action denial. Retain role-based audited reads.                                                                                                       |
+| `apps/api/test/http/m4-m6-audit.e2e.spec.ts:521,572` · C7                                                                                               | Doctor removal returned 204 during a joinable video visit               | 409 `DOCTOR_HAS_SCHEDULE` with access preserved.                                                                                                               |
+| `apps/api/test/http/m4-m6-audit.e2e.spec.ts:705,712,866,875,881` · D1/D5                                                                                | Two invitation exceptions, dual-role send 201                           | No unhidden protected routes, dual-role send and revoke both 404.                                                                                              |
+| `apps/web/test/unit/m4-m6-audit.spec.tsx:67–69` · W3                                                                                                    | Four zoneless displays                                                  | Empty list with the same equality matcher.                                                                                                                     |
+| `apps/api/test/db/m5-billing.int.spec.ts:481,533`                                                                                                       | Existing rollback expected 0013 at head                                 | Pin past 0014 first. Add populated 0013 valid-link round trip with exact catalogue comparisons, both FORCE flags and link preserved.                           |
+| `apps/api/test/fixtures/rbac-matrix.ts:789`, `apps/api/test/helpers/express-routes.ts:4,80`, `apps/api/test/http/m2a-route-coverage.e2e.spec.ts:13,184` | No M4–M6 route rows or effective hide flag in collector                 | Add M4–M6 permission rows, resolve handler and controller metadata and check mounted routes and OpenAPI.                                                       |
+| `apps/api/test/http/m4-telehealth.e2e.spec.ts:144`                                                                                                      | Only audit caught removed creation guard                                | Add claimed room deletion case, require refusal without recreation.                                                                                            |
+| `apps/api/test/http/m5-stripe.e2e.spec.ts:351`, `apps/api/test/unit/m5-billing.spec.ts:409`                                                             | No live same-key lifecycle check or explicit method expectation         | Add open, expired, concurrent and completed replay checks and require card-only in provider matcher.                                                           |
+| `apps/api/test/http/m6-portal.e2e.spec.ts:676,695`                                                                                                      | N4/N9/N10 in review only                                                | Add released labs during open visit and verified duplicate relinking to the recorded target only.                                                              |
+| `apps/web/test/unit/m2a-review.spec.tsx:715,748`, `apps/web/test/unit/m2a-workflows.spec.tsx:357,389`                                                   | No preview response                                                     | Supply empty cancellation previews. Retain payload, target exclusion and double-submit expectations.                                                           |
+| `apps/web/test/unit/m4-web.spec.tsx:28`                                                                                                                 | Browser teardown defaulted to 10 s                                      | Allow 60 s for shutdown, matching setup.                                                                                                                       |
+| `apps/web/test/unit/m5-web.spec.tsx:137,183,399,403,419`                                                                                                | Browser default zone, 09:10 UTC timeline                                | Supply Asia/Kolkata, emulate Los Angeles, use 23:30 UTC and assert 2 July at 05:00 in clinic time.                                                             |
+| `apps/web/test/unit/ui-accessibility-fixture.tsx:22,122`, `apps/web/test/unit/ui-accessibility.spec.tsx:937,1221`                                       | No clinic home, link or cancellation fixture checks                     | Add accessible clinic home, QR, copy and future-visit preview interactions.                                                                                    |
+
+## Owner browser checks
+
+- Run the [six workflows](DEMO_SCRIPT.md) in independent browser profiles. Check stale slot conflicts, desk verification, signed-note immutability, access history and absence of SOAP in the portal. Check the separately scheduled 24-hour reminder in Mailpit. WF-2 smoke observes the series confirmation.
+- As owner and admin, copy and scan the registration link. Confirm the same single clinic, branches and Register/Sign in destinations. A receptionist should not have the card. Verify the login hint.
+- In a non-IST browser near midnight UTC, compare claim timeline, payment history and both record dates with the clinic date. Try removing a doctor during an otherwise unblocked video join window. Expect 409.
+- Preview deactivation and duplicate marking on a spare synthetic chart. Check a blocked open item, later cancellation, rebooking guidance and one notice. Confirm staff self-actions are forbidden and audited. Pending invitation visibility after reload remains in BACKLOG.
+- Owner manual Stripe test mode still requires a card payment, webhook settlement and resend without duplicate credit. Real Daily requires a card for joining. Check two participants, expiry, End, hosted deletion, ejection, participant renaming, recording and screen sharing. See D70 for exactly what the owner observed.
+- After commit, run the true fresh-clone gate. M0–M6 await the owner’s actual PR #24 run URL and coverage. M7 CI is pending: owner adds the URL after the PR's CI run.
+
+## Spot-reverts
+
+Each isolated change ran in the temporary copy, failed the targeted test with exit 1 and was restored in a finally block. All eleven restorations were byte-exact. Both the pre-change and restored SHA-256 match the corresponding working file. Paths below are relative to `apps/api/`.
+
+| Case         | File and observed failure                                                                                | SHA-256 before and after                                           | SHA-256 during mutation                                            |
+| ------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| D66-validate | `migrations/0014_m7_validate_service_code.up.sql` · VALIDATE alone skipped orphan · B5                   | `fce1094fc31333a0b6a7a8d96773a1f686d35c0c3fb5f05febb7a16c52d2d516` | `f144a13e5a7adfd097940f35d05f9cb75a636f8e2784ab7056c413177ecbcb82` |
+| D66-one      | `migrations/0014_m7_validate_service_code.up.sql` · Lift FORCE only on child · valid row rejected        | `fce1094fc31333a0b6a7a8d96773a1f686d35c0c3fb5f05febb7a16c52d2d516` | `456c9697ab2cbb15dd94c3d82e776e384ec2cc7dcfb24b2fcba7b27578c65a76` |
+| D67          | `src/modules/patients/patient.service.ts` · Remove future cancellation · M2-R8                           | `91d1067c02fe38bba42324aaeb435edc2bd8617c6b779e5731224df6a64f1584` | `7300c62e9e0debd2fdb9a549c9a7ff56020182cbfb582d486fdf69a18af6df1b` |
+| D68          | `src/core/access/self-action.ts` · Skip self-action guard · own verification allowed                     | `a5478b4a96c7d9dcc270e66bad012710fa613f21dca99d6a08449d5d918d2b28` | `22a69cdb478dd3bc606dfcdef87cec0eec33ba120697684c5cd79dca357ed362` |
+| F05          | `src/modules/scheduling/availability.service.ts` · Drop video grace · role removal returned 204          | `f541595e8bd58ce5451efcb70f7788df055859887cd904cef680763f412a6fe6` | `d3dc872ffc06dcee415158609fcd993dfb8a0460d32fc2f01083081818eb788f` |
+| F02          | `src/modules/tenancy/organization.controller.ts` · Remove invitation hides · dual-role send returned 201 | `b4afad6a6d5b170883fa83c8226bafba9e196e7141033104ee14214452f1e4c3` | `fa1c8a61dbcebd41093a242e99f2d1b4d6933a1ec39572d2c028e3bade8c8b6c` |
+| F08          | `src/modules/telehealth/telehealth.service.ts` · Remove creation claim · deleted room recreated          | `544bbffb44267bfe1084244535eabb5e841416d60dfd87fde04de6f262dc587b` | `ead7a874466c8a8539628b3ff775dd182f07f0775b8248f31366107bfce152ec` |
+| R6-13        | `src/modules/tenancy/invitation.service.ts` · Keep prior sessions · old cookie still valid               | `a5b7b24e41f14b581aea1c3e6022a56bd45a41178c2f8bed82d2e7788b0b9c0c` | `d040ad9c8804bd738a1069de9d821e02faee349bfedf465234c74e8907f6d1b0` |
+| card         | `src/modules/billing/stripe.ts` · Omit card restriction · provider matcher failed                        | `f4f2e167f2f3327dbd4a8e8fd5b1f2ab820852e341345818c7ff06d4fba6ab5d` | `f439f47ce978337b5eba0241c50e2bbd9ed8b3d7116e961a9ec83bc41e7f48ea` |
+| expired      | `src/modules/billing/portal-billing.service.ts` · Reuse expired offer · old payment still pending        | `382daff54be12964fef86cc655e9439689d21af327e40eb4e891baa4864f02c3` | `545d2e586693c51dbb0bf8409e1f265c5d8c5e0c4ac1bc52fab4c760ee3be9b1` |
+| demo         | `src/cli/demo-data.ts` · Skip prefix refusal · non-demo guard failed                                     | `3592893062512aee136f30c994fda4244487d274bd811dd7f1c3eb3db59c0175` | `ba06f56df8fe5eb6106aac3405eedd44115f81c60ce03b3da1862027451a71a8` |
+
+## Browser stability and spot checks
+
+Full web suite, ten consecutive runs of `pnpm --filter @clinik/web test`, exit 0 each. No Chromium skips. The M4 browser close hook allows 60 seconds.
+
+```text
+1 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  68.99s
+2 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  67.40s
+3 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  70.52s
+4 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  69.94s
+5 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  78.80s
+6 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  81.68s
+7 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  78.41s
+8 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  78.13s
+9 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  72.54s
+10 Test Files  25 passed (25) | Tests  220 passed (220) | Duration  77.01s
+```
+
+The valid-link 0014 test starts at populated 0013 with both FORCE flags present. It compares constraint definitions, validation state and FORCE after each up/down/up and retains the linked appointment. B5 checks rejection of a dangling row, the unchanged ledger head at 0013, restored FORCE and the prior key. Both targeted D66 mutations above fail independently.
+
+## Build and generated files
+
+`pnpm build` exited 0. After the build, `pnpm api:openapi` and `pnpm api:client` exited 0. The updated snapshots include the cancellation preview and time-zone fields. Regeneration repeated these SHA-256 values exactly.
+
+```text
+51EF0A69F5B7DA06A6E6911D64A5859BE0EA88D4854774E790BD6BAECCA5D2E9  apps/api/openapi/openapi.json
+A28E4914119831682D9B29DB64D180F8576E1FB0321819F50DE74F9C33B4B7A6  apps/web/src/lib/api-client/schema.d.ts
+pnpm audit --prod
+No known vulnerabilities found
+```
+
+## Pre-commit gate · working copy
+
+The copy included 580 tracked and untracked non-ignored files from the working tree, with no `.env.host`. Used `.env.example` with fakes, `pnpm install --frozen-lockfile` (exit 0), synthetic signatures and `docker compose -p clinik-smoke up --build -d` on fresh volumes. Set the local workflow environment switch required by WF-2 and WF-3. No GitHub run is implied.
+
+An initial run passed WF-1 but two ownership-transfer assertions encountered a second status element on the new link card. The card now uses a polite live region. Neither existing browser assertion changed. Cleanup exited 0 and scanning the interrupted run including 381 service lines found zero matches. The rerun started again on fresh volumes. Selected output follows.
+
+```text
+WF-1 passed.
+  31 passed (11.0s)
+  ok 1 apps\web\test\wf2-compose-smoke.spec.ts:208:1 › WF-2 receptionist books and moves a series, then the doctor completes the visit (25.6s)
+  1 passed (28.0s)
+  ok 1 apps\web\test\wf3-compose-smoke.spec.ts:142:1 › WF-3 doctors document and complete a visit, then the owner verifies chart access (13.3s)
+  1 passed (15.1s)
+WF-4 booking, portal invite, login and waiting passed
+WF-4 participant tokens, colleague denial, chart and bidirectional chat passed
+WF-4 prescription and SOAP signed, call ended, visit completed and expired token refused
+  ok 1 apps\web\test\wf4-compose-smoke.spec.ts:96:1 › WF-4 doctor and linked patient hold a private video visit with chat and complete it (14.1s)
+  1 passed (15.9s)
+WF-5 catalogue, invoice issue and partial payment passed
+WF-5 checkout, tampered and replayed webhooks, and webhook-only settlement passed
+  ok 1 apps\web\test\wf5-compose-smoke.spec.ts:124:1 › WF-5 bill a visit, take a partial payment, and settle the rest through Stripe Checkout (8.3s)
+  1 passed (10.1s)
+WF-6 registration, Mailpit verification, login and desk verification passed
+WF-6 patient isolation, portal booking, cancellation and 24-hour refusal passed
+WF-6 closed visit, released summary, confirmed diagnosis, signed prescription, released lab and SOAP exclusion passed
+WF-6 fake checkout, signed webhook, payment history and 360 px axe checks passed
+WF-6 no active profile and signed-in second clinic enrollment passed
+  ok 1 apps\web\test\wf6-compose-smoke.spec.ts:138:1 › WF-6 self-registration through settlement on a mobile portal (13.5s)
+  1 passed (15.3s)
+```
+
+WF-2 verifies a Mailpit series confirmation. A separately timed reminder remains on the browser checklist. WF-5 smoke uses a partial payment and online settlement. The insurance claim sequence is covered by API tests and the seeded walkthrough. No hosted provider was contacted.

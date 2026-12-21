@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { AuditWriter } from '../../core/audit';
+import type { TenantTransaction } from '../../core/db/transaction-context';
 import type { DatabaseConnection } from '../../core/db/database.module';
 import { organizations } from '../../core/db/schema/m1a';
 import { patients } from '../../core/db/schema/m2a';
@@ -29,184 +30,190 @@ function resourceCounts(): Counts {
 }
 
 export function importBundle(connection: DatabaseConnection, orgId: string, bundle: SyntheaBundle) {
-  return runInTenant(connection.db, orgId, async (tx) => {
-    const counts = resourceCounts();
-    const source = { organizationId: orgId, sourceSystem: 'synthea' as const };
-    const [newPatient] = await tx
-      .insert(patients)
-      .values({
-        ...bundle.patient,
-        ...source,
-        mrn: sql`'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0')`,
-        verificationStatus: 'verified',
-        verifiedAt: sql`now()`,
-      })
-      .onConflictDoNothing({
-        target: [patients.organizationId, patients.sourceSystem, patients.sourceRef],
-        where: isNotNull(patients.sourceRef),
-      })
-      .returning({ id: patients.id });
-    const [existing] = newPatient
-      ? []
+  return runInTenant(connection.db, orgId, (tx) =>
+    importBundleInTenant(connection, tx, orgId, bundle),
+  );
+}
+
+// Demo setup already owns a tenant transaction. Keep the mapper, conflict keys and audit identical.
+export async function importBundleInTenant(
+  connection: DatabaseConnection,
+  tx: TenantTransaction,
+  orgId: string,
+  bundle: SyntheaBundle,
+) {
+  const counts = resourceCounts();
+  const source = { organizationId: orgId, sourceSystem: 'synthea' as const };
+  const [newPatient] = await tx
+    .insert(patients)
+    .values({
+      ...bundle.patient,
+      ...source,
+      mrn: sql`'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0')`,
+      verificationStatus: 'verified',
+      verifiedAt: sql`now()`,
+    })
+    .onConflictDoNothing({
+      target: [patients.organizationId, patients.sourceSystem, patients.sourceRef],
+      where: isNotNull(patients.sourceRef),
+    })
+    .returning({ id: patients.id });
+  const [existing] = newPatient
+    ? []
+    : await tx
+        .select({ id: patients.id })
+        .from(patients)
+        .where(
+          and(
+            eq(patients.organizationId, orgId),
+            eq(patients.sourceSystem, 'synthea'),
+            eq(patients.sourceRef, bundle.patient.sourceRef),
+          ),
+        );
+  const patientId = (newPatient ?? existing)?.id;
+  if (!patientId) throw new Error('SYNTHETIC_PATIENT_MISSING');
+  const clinicalSource = { ...source, patientId };
+  const count = (resource: ResourceType, total: number, inserted: number) => {
+    counts[resource] = { inserted, alreadyPresent: total - inserted };
+  };
+  count('Patient', 1, Number(Boolean(newPatient)));
+
+  const newEncounters = bundle.encounters.length
+    ? await tx
+        .insert(encounters)
+        .values(
+          bundle.encounters.map((row) => ({
+            ...row,
+            ...clinicalSource,
+            encounterType: 'imported' as const,
+            status: 'closed' as const,
+          })),
+        )
+        .onConflictDoNothing({
+          target: [encounters.organizationId, encounters.sourceSystem, encounters.sourceRef],
+          where: isNotNull(encounters.sourceRef),
+        })
+        .returning({ id: encounters.id, sourceRef: encounters.sourceRef })
+    : [];
+  count('Encounter', bundle.encounters.length, newEncounters.length);
+  const patientEncounters =
+    newEncounters.length === bundle.encounters.length
+      ? newEncounters
       : await tx
-          .select({ id: patients.id })
-          .from(patients)
+          .select({ id: encounters.id, sourceRef: encounters.sourceRef })
+          .from(encounters)
           .where(
             and(
-              eq(patients.organizationId, orgId),
-              eq(patients.sourceSystem, 'synthea'),
-              eq(patients.sourceRef, bundle.patient.sourceRef),
+              eq(encounters.organizationId, orgId),
+              eq(encounters.patientId, patientId),
+              eq(encounters.sourceSystem, 'synthea'),
             ),
           );
-    const patientId = (newPatient ?? existing)?.id;
-    if (!patientId) throw new Error('SYNTHETIC_PATIENT_MISSING');
-    const clinicalSource = { ...source, patientId };
-    const count = (resource: ResourceType, total: number, inserted: number) => {
-      counts[resource] = { inserted, alreadyPresent: total - inserted };
-    };
-    count('Patient', 1, Number(Boolean(newPatient)));
+  const encounterIds = new Map(patientEncounters.map(({ id, sourceRef }) => [sourceRef, id]));
+  if (bundle.encounters.some(({ sourceRef }) => !encounterIds.has(sourceRef)))
+    throw new Error('SYNTHETIC_ENCOUNTER_CONFLICT');
+  const encounterLink = (ref: string | undefined) =>
+    ref === undefined ? undefined : encounterIds.get(ref);
 
-    const newEncounters = bundle.encounters.length
-      ? await tx
-          .insert(encounters)
-          .values(
-            bundle.encounters.map((row) => ({
-              ...row,
-              ...clinicalSource,
-              encounterType: 'imported' as const,
-              status: 'closed' as const,
-            })),
-          )
-          .onConflictDoNothing({
-            target: [encounters.organizationId, encounters.sourceSystem, encounters.sourceRef],
-            where: isNotNull(encounters.sourceRef),
-          })
-          .returning({ id: encounters.id, sourceRef: encounters.sourceRef })
-      : [];
-    count('Encounter', bundle.encounters.length, newEncounters.length);
-    const patientEncounters =
-      newEncounters.length === bundle.encounters.length
-        ? newEncounters
-        : await tx
-            .select({ id: encounters.id, sourceRef: encounters.sourceRef })
-            .from(encounters)
-            .where(
-              and(
-                eq(encounters.organizationId, orgId),
-                eq(encounters.patientId, patientId),
-                eq(encounters.sourceSystem, 'synthea'),
-              ),
-            );
-    const encounterIds = new Map(patientEncounters.map(({ id, sourceRef }) => [sourceRef, id]));
-    if (bundle.encounters.some(({ sourceRef }) => !encounterIds.has(sourceRef)))
-      throw new Error('SYNTHETIC_ENCOUNTER_CONFLICT');
-    const encounterLink = (ref: string | undefined) =>
-      ref === undefined ? undefined : encounterIds.get(ref);
+  const conditions = bundle.conditions.length
+    ? await tx
+        .insert(diagnoses)
+        .values(
+          bundle.conditions.map(({ encounterRef, ...row }) => ({
+            ...row,
+            ...clinicalSource,
+            encounterId: encounterLink(encounterRef),
+            codeSystem: 'snomed' as const,
+          })),
+        )
+        .onConflictDoNothing({
+          target: [diagnoses.organizationId, diagnoses.sourceSystem, diagnoses.sourceRef],
+          where: isNotNull(diagnoses.sourceRef),
+        })
+        .returning({ id: diagnoses.id })
+    : [];
+  count('Condition', bundle.conditions.length, conditions.length);
 
-    const conditions = bundle.conditions.length
-      ? await tx
-          .insert(diagnoses)
-          .values(
-            bundle.conditions.map(({ encounterRef, ...row }) => ({
-              ...row,
-              ...clinicalSource,
-              encounterId: encounterLink(encounterRef),
-              codeSystem: 'snomed' as const,
-            })),
-          )
-          .onConflictDoNothing({
-            target: [diagnoses.organizationId, diagnoses.sourceSystem, diagnoses.sourceRef],
-            where: isNotNull(diagnoses.sourceRef),
-          })
-          .returning({ id: diagnoses.id })
-      : [];
-    count('Condition', bundle.conditions.length, conditions.length);
+  const allergyRows = bundle.allergies.length
+    ? await tx
+        .insert(allergies)
+        .values(bundle.allergies.map((row) => ({ ...row, ...clinicalSource })))
+        .onConflictDoNothing({
+          target: [allergies.organizationId, allergies.sourceSystem, allergies.sourceRef],
+          where: isNotNull(allergies.sourceRef),
+        })
+        .returning({ id: allergies.id })
+    : [];
+  count('AllergyIntolerance', bundle.allergies.length, allergyRows.length);
 
-    const allergyRows = bundle.allergies.length
-      ? await tx
-          .insert(allergies)
-          .values(bundle.allergies.map((row) => ({ ...row, ...clinicalSource })))
-          .onConflictDoNothing({
-            target: [allergies.organizationId, allergies.sourceSystem, allergies.sourceRef],
-            where: isNotNull(allergies.sourceRef),
-          })
-          .returning({ id: allergies.id })
-      : [];
-    count('AllergyIntolerance', bundle.allergies.length, allergyRows.length);
-
-    const medicationRows = bundle.medications.length
-      ? await tx
-          .insert(prescriptions)
-          .values(
-            bundle.medications.map(({ encounterRef, ...row }) => ({
-              ...row,
-              ...clinicalSource,
-              encounterId: encounterLink(encounterRef),
-            })),
-          )
-          .onConflictDoNothing({
-            target: [
-              prescriptions.organizationId,
-              prescriptions.sourceSystem,
-              prescriptions.sourceRef,
-            ],
-            where: isNotNull(prescriptions.sourceRef),
-          })
-          .returning({ id: prescriptions.id, sourceRef: prescriptions.sourceRef })
-      : [];
-    if (medicationRows.length) {
-      const items = new Map(bundle.medications.map(({ sourceRef, item }) => [sourceRef, item]));
-      await tx.insert(prescriptionItems).values(
-        medicationRows.map(({ id, sourceRef }) => {
-          const item = sourceRef && items.get(sourceRef);
-          if (!item) throw new Error('SYNTHETIC_MEDICATION_MISSING');
-          return {
-            ...item,
-            organizationId: orgId,
-            prescriptionId: id,
-            medicationCodeSystem: 'rxnorm' as const,
-          };
-        }),
-      );
-    }
-    count('MedicationRequest', bundle.medications.length, medicationRows.length);
-
-    const observationRows = bundle.observations.length
-      ? await tx
-          .insert(observations)
-          .values(
-            bundle.observations.map(({ encounterRef, ...row }) => ({
-              ...row,
-              ...clinicalSource,
-              encounterId: encounterLink(encounterRef),
-            })),
-          )
-          .onConflictDoNothing({
-            target: [
-              observations.organizationId,
-              observations.sourceSystem,
-              observations.sourceRef,
-            ],
-            where: isNotNull(observations.sourceRef),
-          })
-          .returning({ id: observations.id })
-      : [];
-    count('Observation', bundle.observations.length, observationRows.length);
-
-    await new AuditWriter(connection).record(
-      {
-        action: 'synthea.bundle_imported',
-        outcome: 'success',
-        actorType: 'system',
-        organizationId: orgId,
-        patientId,
-        resourceType: 'synthea_bundle',
-        metadata: { ...counts, skipped: bundle.skipped },
-      },
-      tx,
+  const medicationRows = bundle.medications.length
+    ? await tx
+        .insert(prescriptions)
+        .values(
+          bundle.medications.map(({ encounterRef, ...row }) => ({
+            ...row,
+            ...clinicalSource,
+            encounterId: encounterLink(encounterRef),
+          })),
+        )
+        .onConflictDoNothing({
+          target: [
+            prescriptions.organizationId,
+            prescriptions.sourceSystem,
+            prescriptions.sourceRef,
+          ],
+          where: isNotNull(prescriptions.sourceRef),
+        })
+        .returning({ id: prescriptions.id, sourceRef: prescriptions.sourceRef })
+    : [];
+  if (medicationRows.length) {
+    const items = new Map(bundle.medications.map(({ sourceRef, item }) => [sourceRef, item]));
+    await tx.insert(prescriptionItems).values(
+      medicationRows.map(({ id, sourceRef }) => {
+        const item = sourceRef && items.get(sourceRef);
+        if (!item) throw new Error('SYNTHETIC_MEDICATION_MISSING');
+        return {
+          ...item,
+          organizationId: orgId,
+          prescriptionId: id,
+          medicationCodeSystem: 'rxnorm' as const,
+        };
+      }),
     );
-    return counts;
-  });
+  }
+  count('MedicationRequest', bundle.medications.length, medicationRows.length);
+
+  const observationRows = bundle.observations.length
+    ? await tx
+        .insert(observations)
+        .values(
+          bundle.observations.map(({ encounterRef, ...row }) => ({
+            ...row,
+            ...clinicalSource,
+            encounterId: encounterLink(encounterRef),
+          })),
+        )
+        .onConflictDoNothing({
+          target: [observations.organizationId, observations.sourceSystem, observations.sourceRef],
+          where: isNotNull(observations.sourceRef),
+        })
+        .returning({ id: observations.id })
+    : [];
+  count('Observation', bundle.observations.length, observationRows.length);
+
+  await new AuditWriter(connection).record(
+    {
+      action: 'synthea.bundle_imported',
+      outcome: 'success',
+      actorType: 'system',
+      organizationId: orgId,
+      patientId,
+      resourceType: 'synthea_bundle',
+      metadata: { ...counts, skipped: bundle.skipped },
+    },
+    tx,
+  );
+  return counts;
 }
 
 export async function seedDirectory(

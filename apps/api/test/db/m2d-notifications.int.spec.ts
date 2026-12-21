@@ -11,7 +11,12 @@ import {
   notificationQueue,
   NotificationWorker,
 } from '../../src/modules/notifications/notification-worker';
-import { createM2dMigrationFixture, organizationA, organizationB } from './harness';
+import {
+  createM2dMigrationFixture,
+  organizationA,
+  organizationB,
+  startDatabaseHarness,
+} from './harness';
 import { FakeClock } from '../helpers/fake-clock';
 import {
   foreignBranch,
@@ -97,7 +102,7 @@ async function statuses() {
 describe('M2d worker and notification lifecycle', () => {
   beforeAll(async () => {
     m2d = await createM2dMigrationFixture();
-    http = await startM2aHttp(clock, m2d.directory);
+    http = await startM2aHttp(clock);
     const connectionString = http.harness.connectionString('clinic_worker');
     for (let index = 0; index < 2; index++) {
       const pool = new Pool({ connectionString, statement_timeout: 2_000 });
@@ -137,8 +142,13 @@ describe('M2d worker and notification lifecycle', () => {
     await bosses[0].deleteAllJobs(notificationQueue);
   });
 
-  it('applies, rolls back and reapplies only the worker grants and policies', async () => {
-    const { workerPool, connectionString } = http.harness;
+  it('applies, rolls back and reapplies only the worker grants and policies', async ({
+    onTestFinished,
+  }) => {
+    // Only the grants round trip targets 0008. HTTP handlers require the current schema.
+    const pinned = await startDatabaseHarness(m2d.directory);
+    onTestFinished(() => pinned.stop());
+    const { workerPool, connectionString } = pinned;
     const migrator = connectionString('clinic_migrator');
     await runMigrations(migrator, 'down', m2d.directory);
     try {
@@ -159,7 +169,7 @@ describe('M2d worker and notification lifecycle', () => {
       'worker_due_select',
       'worker_due_update',
     ]);
-  });
+  }, 180_000);
 
   it('W1 rejects out-of-context writes and keeps discovery and audit access scoped', async () => {
     const [id] = await seedNotifications(1, organizationB);

@@ -1474,7 +1474,7 @@ describe('Opus M6 review probes', () => {
       expect(await userRow(stuck)).toEqual(held);
     });
 
-    it('R6-V3 current behaviour: a claim activates the login without ending its earlier sessions', async () => {
+    it('R6-V3 a claim revokes earlier sessions and authenticates the claimant', async () => {
       const mail = mailbox();
       const email = 'r6-v3@example.test';
       await signup(email).expect(202);
@@ -1487,9 +1487,9 @@ describe('Opus M6 review probes', () => {
       const squatter = `__Host-session=${rawToken}`;
       await get(`${portal}/profiles`, squatter).expect(401);
       await inviteStaff(email);
-      await accept(mail.invitation.mock.calls[0]![2]).expect(204);
-      // R6-13: the claim revokes nothing, so the earlier session now authenticates. Fixed, this is 401.
-      await get(`${api}/auth/me`, squatter).expect(200);
+      const claimant = await accept(mail.invitation.mock.calls[0]![2]).expect(204);
+      await get(`${api}/auth/me`, squatter).expect(401);
+      await get(`${api}/auth/me`, cookieOf(claimant.headers)).expect(200);
     });
 
     it('R6-V9 current behaviour: a repeat at another clinic keeps the first clinic and its details', async () => {

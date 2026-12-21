@@ -19,6 +19,8 @@ import { PatientProfile } from '@/features/patients/profile';
 import { RegisterPatient } from '@/features/patients/registration';
 import { Patients } from '@/features/patients/search';
 import { VerificationQueue } from '@/features/patients/verification-queue';
+import { ClinicHome } from '@/features/portal/clinic-home';
+import { RegistrationLink } from '@/features/m1/organization';
 import { Register } from '@/features/portal/register';
 import { getQueryClient } from '@/lib/query-client';
 
@@ -117,6 +119,10 @@ createRoot(root).render(
       <Fixture />
     ) : path === '/app' ? (
       <Account />
+    ) : path === '/portal/test-clinic' ? (
+      <ClinicHome slug="test-clinic" />
+    ) : path === '/registration-card' ? (
+      <RegistrationLink slug="test-clinic" />
     ) : path === '/portal/test-clinic/register' ? (
       <Register slug="test-clinic" />
     ) : (

@@ -225,3 +225,47 @@ To use the real Stripe test API on the host:
 Return URLs default to `APP_BASE_URL`. `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` may override them, and `{INVOICE_ID}` is replaced with the invoice ID. Never commit `.env.host`, and never paste the keys or the webhook secret into logs or issues.
 
 The `clinik-smoke` stack runs WF-5 with `STRIPE_MODE=fake` and a synthetic `STRIPE_WEBHOOK_SECRET`. The test signs events locally.
+
+## Demo setup
+
+Use a migrated disposable development database through a local `clinic_app` connection. Build from the repository root with `pnpm build`. Set `DATABASE_URL` in this shell, disable real provider credentials and use `DAILY_MODE=fake` and `STRIPE_MODE=fake`. Keep secrets out of commands, output and source files. In PowerShell, enter a new password at the masked prompt.
+
+```powershell
+$credential = Read-Host 'Demo password' -AsSecureString
+try {
+  $env:DEMO_PASSWORD = [System.Net.NetworkCredential]::new('', $credential).Password
+  pnpm demo:setup
+} finally {
+  Remove-Item Env:DEMO_PASSWORD -ErrorAction SilentlyContinue
+  $credential.Dispose()
+}
+```
+
+Use the normal password policy (12–128 characters). A weaker value is refused. Append `@example.test` to the printed login stems. The password applies only to newly created accounts. Repeat on the same clinic day to see zero appointments added. A later day fills only missing occurrences for that day. Never use this command to rotate a password. See [D69](adr/D69-demo-seed.md) and the [walkthrough](DEMO_SCRIPT.md).
+
+### Portal links
+
+Open [/portal/demo-lotus](http://localhost:3000/portal/demo-lotus) or [/portal/demo-cedar](http://localhost:3000/portal/demo-cedar) on the local web origin. Each page offers **Register** and **Sign in** for a known clinic. There is no clinic directory. Owners and admins can use **Patient registration link** in clinic settings to copy the URL or display the SVG QR code. A phone scanning a localhost URL would reach itself. For a single-machine demo, open the copied link in a separate browser profile.
+
+## Inactive chart counts
+
+For D67, run this single read-only statement in an authorized tenant transaction with `app.current_org_id` already set. Run separately for each clinic. No context means no tenant data. The counts are independent of each other and expose no identifiers. Resolve legacy work at the desk. Do not move records or auto-repair balances.
+
+```sql
+WITH inactive AS (
+  SELECT organization_id, id
+  FROM patients
+  WHERE organization_id = nullif(current_setting('app.current_org_id', true), '')::uuid
+    AND status = 'inactive'
+)
+SELECT
+  count(*) FILTER (WHERE a.status IN ('checked_in', 'in_progress')) AS active_visits,
+  count(*) FILTER (WHERE a.status IN ('scheduled', 'confirmed')
+                    AND a.starts_at > now()) AS future_visits,
+  (SELECT count(*)
+   FROM invoices i JOIN inactive p
+     ON (i.organization_id, i.patient_id) = (p.organization_id, p.id)
+   WHERE i.status IN ('issued', 'partially_paid')) AS open_invoices
+FROM appointments a JOIN inactive p
+  ON (a.organization_id, a.patient_id) = (p.organization_id, p.id)
+```

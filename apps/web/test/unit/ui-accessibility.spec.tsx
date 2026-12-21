@@ -934,6 +934,39 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
     },
   );
 
+  it('links one clinic home to registration and login and copies that same URL from its QR card', async () => {
+    await page.route('**/api/v1/portal/orgs/test-clinic', (route) =>
+      route.fulfill({
+        json: {
+          name: 'Test Clinic',
+          branches: [{ id: 'one', name: 'East clinic', timezone: 'Asia/Kolkata', doctors: [] }],
+        },
+      }),
+    );
+    await mount('/portal/test-clinic');
+    await expect(page.getByText('East clinic')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Register' })).toHaveAttribute(
+      'href',
+      '/portal/test-clinic/register',
+    );
+    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: (text: string) => {
+            document.body.dataset.copied = text;
+          },
+        },
+      }),
+    );
+    await mount('/registration-card');
+    await expect(page.locator('svg[role=img]')).toBeVisible();
+    await page.getByRole('button', { name: 'Copy' }).click();
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-copied',
+      origin + '/portal/test-clinic',
+    );
+  });
   it('shows a phone example before submission and sends compact international numbers from the portal', async () => {
     const requests: unknown[] = [];
     await account('org_owner', 401);
@@ -1183,6 +1216,24 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
+  });
+
+  it('previews the future cancellations in branch time before a desk decision', async () => {
+    await page.route('**/patients/*?previewCancellation=true', (route) =>
+      route.fulfill({
+        json: {
+          ...patient,
+          cancellationVisits: [
+            { startsAt: '2031-07-01T23:30:00Z', timezone: 'Asia/Kolkata', visitMode: 'video' },
+          ],
+        },
+      }),
+    );
+    await mount(`${clinic}/patients/${patient.id}`);
+    await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Deactivate patient' });
+    await expect(dialog).toContainText('Jul 2, 2031, 5:00 AM');
+    await expect(dialog).toContainText('Rebook any needed visits on the surviving chart');
   });
 
   it('keeps deactivation open while busy and sends exactly one request on a double click', async () => {

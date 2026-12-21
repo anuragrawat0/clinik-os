@@ -406,6 +406,7 @@ describe('payments provider', () => {
     expect(options).toEqual({ idempotencyKey: 'checkout-fixture' });
     expect(params).toMatchObject({
       mode: 'payment',
+      allowed_payment_method_types: ['card'],
       client_reference_id: input.paymentId,
       metadata: {
         organization_id: input.organizationId,

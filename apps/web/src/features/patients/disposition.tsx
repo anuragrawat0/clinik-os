@@ -8,7 +8,8 @@ import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { Dialog, LoadError, Notice } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
-import { usePatientAction, type Patient } from './patient-data';
+import { when } from '@/features/portal/common';
+import { useCancellationPreview, usePatientAction, type Patient } from './patient-data';
 import { PatientSearch, patientName } from './search';
 
 const reasonLabels = {
@@ -18,11 +19,38 @@ const reasonLabels = {
   other: 'Other',
 };
 
+function CancellationWarning({ preview }: { preview: ReturnType<typeof useCancellationPreview> }) {
+  if (preview.isError) return <LoadError error={preview.error} />;
+  if (preview.isPending) return <p role="status">Checking future visits…</p>;
+  const visits = preview.data.cancellationVisits ?? [];
+  return visits.length ? (
+    <div className="grid gap-2">
+      <strong>These future visits will be cancelled</strong>
+      <ul>
+        {visits.map((visit, index) => (
+          <li key={index}>
+            {when(visit.startsAt, visit.timezone)} · {visit.timezone} ·{' '}
+            {visit.visitMode === 'video' ? 'Video' : 'In person'}
+          </li>
+        ))}
+      </ul>
+      <p>
+        Rebook any needed visits on the surviving chart. Visits and records will stay on this chart.
+      </p>
+    </div>
+  ) : (
+    <p>No future visits to cancel.</p>
+  );
+}
 export function MarkDuplicateForm({
+  orgId,
+  patientId,
   matches,
   disabled,
   onMark,
 }: {
+  orgId: string;
+  patientId: string;
   matches: readonly {
     id: string;
     mrn: string;
@@ -35,6 +63,8 @@ export function MarkDuplicateForm({
 }) {
   const hydrated = useHydrated();
   const [selected, setSelected] = useState('');
+  const preview = useCancellationPreview(orgId, patientId, !!selected);
+  const [confirm, setConfirm] = useState(false);
   const eligible = matches.filter(({ status }) => status === 'active');
   if (eligible.length === 0) return null;
   const existingPatientId = eligible.some(({ id }) => id === selected) ? selected : '';
@@ -44,7 +74,19 @@ export function MarkDuplicateForm({
       method="post"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!hydrated || disabled || !existingPatientId) return;
+        if (
+          !hydrated ||
+          disabled ||
+          !existingPatientId ||
+          !preview.data ||
+          preview.isFetching ||
+          preview.isError
+        )
+          return;
+        if (preview.data.cancellationVisits?.length) {
+          setConfirm(true);
+          return;
+        }
         const body = markDuplicateInput.safeParse({ existingPatientId });
         if (body.success) onMark(body.data);
       }}
@@ -67,9 +109,36 @@ export function MarkDuplicateForm({
           </Select>
         )}
       </FormField>
-      <Button type="submit" tone="quiet" disabled={!hydrated || disabled || !existingPatientId}>
+      <Button
+        type="submit"
+        tone="quiet"
+        disabled={
+          !hydrated ||
+          disabled ||
+          !existingPatientId ||
+          !preview.data ||
+          preview.isFetching ||
+          preview.isError
+        }
+      >
         Mark duplicate
       </Button>
+      {selected && preview.isError && <LoadError error={preview.error} />}
+      {confirm && (
+        <Dialog title="Mark duplicate" busy={disabled} onClose={() => setConfirm(false)}>
+          <CancellationWarning preview={preview} />
+          <Button
+            type="button"
+            disabled={disabled || !preview.data || preview.isFetching || preview.isError}
+            onClick={() => {
+              setConfirm(false);
+              onMark({ existingPatientId });
+            }}
+          >
+            Confirm cancellation and mark duplicate
+          </Button>
+        </Dialog>
+      )}
     </form>
   );
 }
@@ -94,7 +163,13 @@ export function DeactivatePatientDialog({
   const body = deactivatePatientInput.safeParse(
     duplicate ? { reasonCode: reason, existingPatientId: existing?.id } : { reasonCode: reason },
   );
-  const canSubmit = body.success && existing?.id !== patientId;
+  const preview = useCancellationPreview(orgId, patientId);
+  const canSubmit =
+    !!preview.data &&
+    !preview.isFetching &&
+    !preview.isError &&
+    body.success &&
+    existing?.id !== patientId;
 
   return (
     <Dialog title="Deactivate patient" onClose={onClose} busy={action.isPending} wide={duplicate}>
@@ -135,6 +210,7 @@ export function DeactivatePatientDialog({
             />
           </div>
         )}
+        <CancellationWarning preview={preview} />
         {action.isError && <LoadError error={action.error} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" tone="quiet" disabled={action.isPending} onClick={onClose}>

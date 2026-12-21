@@ -2822,6 +2822,13 @@ export interface components {
             /** @default 50 */
             limit: number;
         };
+        CancellationVisitDto: {
+            /** Format: date-time */
+            startsAt: string;
+            timezone: string;
+            /** @enum {string} */
+            visitMode: "video" | "in_person";
+        };
         PatientDto: {
             firstName: string;
             lastName: string;
@@ -2842,6 +2849,7 @@ export interface components {
             country?: string | null;
             /** Format: uuid */
             preferredBranchId?: string | null;
+            cancellationVisits?: components["schemas"]["CancellationVisitDto"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -3312,6 +3320,7 @@ export interface components {
             notes: string | null;
             /** Format: date-time */
             createdAt: string;
+            timezone: string;
             timeline: components["schemas"]["ClaimTimelineEntryDto"][];
         };
         ClaimPatchDto: {
@@ -3349,6 +3358,7 @@ export interface components {
             status: "draft" | "submitted" | "in_review" | "approved" | "partially_approved" | "rejected" | "paid";
         };
         PortalInvoiceDto: {
+            timezone: string;
             payments: components["schemas"]["PortalPaymentDto"][];
             /** Format: uuid */
             id: string;
@@ -3417,6 +3427,7 @@ export interface components {
             /** @description Opaque profile reference valid only in this session */
             patientId: string;
             clinic: string;
+            timezone: string;
             slug: string;
             verified: boolean;
         };
@@ -7747,7 +7758,9 @@ export interface operations {
     };
     PatientController_get: {
         parameters: {
-            query?: never;
+            query?: {
+                previewCancellation?: "true";
+            };
             header?: never;
             path: {
                 patientId: string;

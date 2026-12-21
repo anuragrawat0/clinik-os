@@ -134,3 +134,18 @@ export function usePatientAction(orgId: string, patientId: string, onResolved?: 
     },
   });
 }
+
+export function useCancellationPreview(orgId: string, patientId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...detailKey(orgId, patientId), 'preview'],
+    enabled,
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      resourceData(
+        await apiClient.GET(patientPath, {
+          params: { ...patientParams(orgId, patientId), query: { previewCancellation: 'true' } },
+          signal,
+        }),
+      ),
+  });
+}
