@@ -35,6 +35,8 @@ function actorDisplay({ actorType, actorLabel, actorName }: components['schemas'
   if (actorType === 'system') return 'System';
   if (actorType === 'webhook') return 'Webhook';
   switch (actorLabel) {
+    case 'Patient (self)':
+      return actorLabel;
     case 'platform_admin':
       return 'Platform administrator';
     case 'member':

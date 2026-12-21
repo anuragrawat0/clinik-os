@@ -194,6 +194,14 @@ For a real call on a disposable host setup, set `DAILY_MODE=real` and `DAILY_DOM
 
 Create a synthetic, verified patient with an email address, book a video visit, and send **Invite to portal** from their profile. Open the invitation from local Mailpit at `http://127.0.0.1:8025` in a separate browser profile. Accept it and sign in to **My video visits**. Use **Today** or the appointment's **Consultation room** link in the doctor's browser. [Host template](../.env.host.example)
 
+## M6 · Self-registration with Mailpit
+
+1. Use a local synthetic clinic with an active branch, doctor and future slots. Open `/portal/<clinic-slug>/register` on the configured web origin. Use fictional details and a fresh address under `example.test`.
+2. Confirm that the page explains first-visit confirmation. Submit once. For a lost email, choose **Request a new link** and repeat registration using the same address and desired password. Only the latest link and password work. Verified accounts receive sign-in/reset instructions. Sign-in is blocked until verification.
+3. Open [local Mailpit](http://127.0.0.1:8025), find the verification message and open its single-use link on the same web origin. Never paste tokens into logs or tickets. Sign in and open `/portal`.
+4. Check the pending profile in the receptionist verification queue. Verify the patient before starting an encounter. To test multiple profiles, stay signed in and register at another clinic with the prefilled email and no password field, then reopen the portal and choose a clinic.
+5. Use fake providers and synthetic records for [the workflow checks](M6_VERIFICATION.md). The existing identity session expires after 30 idle minutes.
+
 ## Stripe test mode
 
 Docker Compose needs no Daily or Stripe keys. With `DAILY_API_KEY` and `STRIPE_SECRET_KEY` empty or absent, development uses the fakes. An incomplete real setup stops the API and names the missing field.

@@ -73,7 +73,7 @@ import {
 } from './billing.dto';
 import { invoiceStatuses, claimStatuses } from '../../core/db/schema/m5';
 import { BillingService, parseVersion } from './billing.service';
-import { PortalBillingService } from './portal-billing.service';
+import { PortalBillingService, invoiceRevision } from './portal-billing.service';
 import { StripeWebhookService } from './webhook.service';
 
 type RequestWithId = Request & { id?: string };
@@ -408,16 +408,30 @@ export class PortalBillingController {
   @Get()
   @Require('portal.billing.read')
   @ApiOkResponse({ type: [PortalInvoiceDto] })
-  list(@CurrentAuth() auth: PortalAuth) {
-    return this.portal.list(auth.userId);
+  list(@CurrentAuth() auth: PortalAuth, @Req() req: RequestWithId) {
+    return this.portal.list(auth.userId, req.id);
   }
 
   @Get(':id')
   @Require('portal.billing.read')
   @idParam
   @ApiOkResponse({ type: PortalInvoiceDto })
-  get(@CurrentAuth() auth: PortalAuth, @Param('id') id: string) {
-    return this.portal.get(auth.userId, tenantResourceId(id));
+  @ApiHeader({ name: 'If-None-Match', required: false })
+  async get(
+    @CurrentAuth() auth: PortalAuth,
+    @Param('id') id: string,
+    @Req() req: RequestWithId,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const previous = req.headers['if-none-match'];
+    const view = await this.portal.get(auth.userId, tenantResourceId(id), req.id, previous);
+    const revision = invoiceRevision(view);
+    response.setHeader('X-Invoice-Revision', revision);
+    if (previous === revision) {
+      response.status(304);
+      return;
+    }
+    return view;
   }
 
   @Post(':id/checkout')

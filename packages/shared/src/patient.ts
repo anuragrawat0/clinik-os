@@ -3,6 +3,21 @@ import { z } from 'zod';
 export const sexAtBirthValues = ['female', 'male', 'intersex', 'unknown'] as const;
 export const sexAtBirth = z.enum(sexAtBirthValues);
 export const patientPhone = z.string().regex(/^\+[1-9]\d{6,14}$/);
+
+// Only strip presentation characters. Keep letters, extra plus signs and
+// unmatched brackets visible to the E.164 validator.
+export function normalizePhone(value: string): string {
+  return value
+    .replace(/[\p{Zs}\u2010-\u2015-]/gu, '')
+    .replace(/\((\+?\d+)\)|\[(\+?\d+)\]/g, '$1$2');
+}
+
+export const optionalPhoneInput = z
+  .string()
+  .trim()
+  .transform((value) => (value === '' ? null : normalizePhone(value)))
+  .pipe(patientPhone.nullable());
+
 export const patientEmail = z.string().trim().toLowerCase().pipe(z.email().max(254));
 export const patientMrn = z.string().regex(/^MRN-\d{6}$/);
 export const patientReasonCode = z.enum([

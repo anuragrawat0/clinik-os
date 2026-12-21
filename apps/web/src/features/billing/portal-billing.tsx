@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
@@ -73,7 +73,7 @@ function PayButton({ invoice }: { invoice: PortalInvoice }) {
   );
 }
 
-function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; pay?: boolean }) {
+export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; pay?: boolean }) {
   return (
     <Card className="grid gap-2" aria-label={`Invoice ${invoice.invoiceNumber}`}>
       <CardTitle>
@@ -98,6 +98,19 @@ function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; pay?: bo
             </li>
           ))}
         </ul>
+      )}
+      {invoice.payments?.length > 0 && (
+        <div>
+          <h3 className="my-1 text-sm">Payment history</h3>
+          <ul aria-label="Payment history" className="m-0 grid gap-1 pl-4 text-sm">
+            {invoice.payments.map((payment, index) => (
+              <li key={index}>
+                {new Date(payment.date).toLocaleDateString('en-IN')} · {payment.method} ·{' '}
+                {payment.status} · <Money minor={payment.amountMinor} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {pay && invoice.payable && <PayButton invoice={invoice} />}
     </Card>
@@ -137,6 +150,7 @@ const pollLimit = 40;
  */
 export function PortalPaymentReturn({ invoiceId }: { invoiceId: string }) {
   const [polls, setPolls] = useState(0);
+  const last = useRef<{ revision: string; view: PortalInvoice } | null>(null);
   const invoice = useQuery<PortalInvoice>({
     queryKey: [...portalInvoicesKey, invoiceId],
     gcTime: 0,
@@ -147,12 +161,17 @@ export function PortalPaymentReturn({ invoiceId }: { invoiceId: string }) {
         : pollMs,
     queryFn: async ({ signal }) => {
       setPolls((value) => value + 1);
-      return resourceData(
-        await apiClient.GET('/api/v1/portal/invoices/{id}', {
-          params: { path: { id: invoiceId } },
-          signal,
-        }),
-      );
+      const previous = last.current?.view.id === invoiceId ? last.current : null;
+      const result = await apiClient.GET('/api/v1/portal/invoices/{id}', {
+        params: { path: { id: invoiceId } },
+        headers: previous ? { 'If-None-Match': previous.revision } : {},
+        signal,
+      });
+      if (result.response.status === 304 && previous) return previous.view;
+      const view = resourceData(result);
+      const revision = result.response.headers.get('X-Invoice-Revision');
+      if (revision) last.current = { revision, view };
+      return view;
     },
   });
   const data = invoice.data;

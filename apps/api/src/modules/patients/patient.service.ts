@@ -1,4 +1,9 @@
-import { patientMrn, type DeactivatePatientInput, type MarkDuplicateInput } from '@clinik/shared';
+import {
+  optionalPhoneInput,
+  patientMrn,
+  type DeactivatePatientInput,
+  type MarkDuplicateInput,
+} from '@clinik/shared';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -35,6 +40,15 @@ type DuplicateInput = Pick<
   'firstName' | 'lastName' | 'dateOfBirth' | 'email' | 'phone'
 >;
 const patientName = sql`lower(${patients.lastName} || ' ' || ${patients.firstName})`;
+
+// Legacy rows can contain formatting. Mirror normalizePhone's Unicode spaces,
+// dashes and paired digit groups without changing the stored contact details.
+const phoneSeparators = '[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u2010-\u2015-]';
+const phoneGroups = /\((\+?[0-9]+)\)|\[(\+?[0-9]+)\]/;
+const storedPhone = sql<string>`regexp_replace(
+  regexp_replace(btrim(${patients.phone}, ${' \t\r\n\v\f'}), ${phoneSeparators}, '', 'g'),
+  ${phoneGroups.source}, ${'\\1\\2'}, 'g'
+)`;
 
 function stateChanged(): never {
   throw new HttpException({ code: 'PATIENT_STATE_CHANGED' }, 409);
@@ -78,7 +92,7 @@ export class PatientService {
     @Inject(DomainEventBus) private readonly events: DomainEventBus,
   ) {}
 
-  private async today({ tx, orgId }: TenantOperation): Promise<string> {
+  private async today({ tx, orgId }: Pick<TenantOperation, 'tx' | 'orgId'>): Promise<string> {
     const [organization] = await tx
       .select({ timeZone: organizations.defaultTimezone })
       .from(organizations)
@@ -145,9 +159,12 @@ export class PatientService {
     const emailMatches = email
       ? sql<boolean>`coalesce(${patients.email} = ${email}::citext, false)`
       : sql<boolean>`false`;
-    const phoneMatches = phone
-      ? sql<boolean>`coalesce(${patients.phone} = ${phone}, false)`
-      : sql<boolean>`false`;
+    // The staff duplicate list also passes a stored row as the source.
+    const sourcePhone = optionalPhoneInput.safeParse(phone);
+    const phoneMatches =
+      sourcePhone.success && sourcePhone.data
+        ? sql<boolean>`coalesce(${storedPhone} = ${sourcePhone.data}, false)`
+        : sql<boolean>`false`;
     const strength = sql<number>`((${nameMatches})::int + (${emailMatches})::int + (${phoneMatches})::int)`;
     const since = readCursorPosition(cursor, duplicateCursor);
     return tx
@@ -205,6 +222,29 @@ export class PatientService {
       .for('share');
     if (!branch) notFound();
     if (branch.status !== 'active') throw new HttpException({ code: 'BRANCH_INACTIVE' }, 422);
+  }
+
+  async validateRegistration(actor: Pick<TenantOperation, 'tx' | 'orgId'>, input: unknown) {
+    return parseInput(createPatientInput(await this.today(actor)), input);
+  }
+
+  async createPending(actor: TenantOperation, input: NewPatient) {
+    const { firstName, lastName, dateOfBirth, email, phone } = input;
+    const values = { firstName, lastName, dateOfBirth, email, phone };
+    // D64: run the same query, but only the staff queue can disclose candidates.
+    await this.duplicateRows(actor, values).limit(1);
+    const [patient] = await actor.tx
+      .insert(patients)
+      .values({
+        ...values,
+        organizationId: actor.orgId,
+        sourceSystem: 'portal',
+        verificationStatus: 'pending',
+        createdBy: actor.userId,
+        mrn: sql`'MRN-' || lpad(nextval('mrn_seq')::text, 6, '0')`,
+      })
+      .returning({ id: patients.id });
+    return patient.id;
   }
 
   async create(actor: TenantOperation, input: unknown, meta: RequestMeta) {

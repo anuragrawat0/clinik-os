@@ -2,6 +2,7 @@
 
 import {
   displayName,
+  normalizePhone,
   patientDateOfBirth,
   patientEmail,
   patientPhone,
@@ -92,10 +93,14 @@ export function readDemographics(
   const nationalNumber = textField(data, 'phone');
   const dialCode = textField(data, 'dialCode');
   const invalidDialCode = Boolean(nationalNumber || dialCode) && !dialCodes.includes(dialCode);
-  const phoneValue = nationalNumber ? `${dialCode}${nationalNumber}` : null;
+  const compact = normalizePhone(nationalNumber);
+  // A complete international number can also arrive via paste or autofill.
+  const international = compact.startsWith('+');
+  const phoneValue = international ? compact : nationalNumber ? `${dialCode}${compact}` : null;
+  const unknownPrefix = international && !splitPhone(compact).dialCode;
   const phone = read(
     'phone',
-    patientPhone.nullable().safeParse(invalidDialCode ? undefined : phoneValue),
+    patientPhone.nullable().safeParse(invalidDialCode || unknownPrefix ? undefined : phoneValue),
     'INVALID_PATIENT_PHONE',
   );
   const country = textField(data, 'country').toUpperCase();
@@ -213,10 +218,18 @@ function PhoneFields({ phone, errors }: { phone?: string | null; errors?: Demogr
             {...props}
             name="phone"
             type="tel"
-            inputMode="numeric"
-            maxLength={14}
+            inputMode="tel"
             value={nationalNumber}
             onChange={(event) => setNationalNumber(event.target.value)}
+            onBlur={() => {
+              const parsed = patientPhone.safeParse(normalizePhone(nationalNumber));
+              if (!parsed.success) return;
+              const parts = splitPhone(parsed.data);
+              if (parts.dialCode) {
+                setDialCode(parts.dialCode);
+                setNationalNumber(parts.nationalNumber);
+              }
+            }}
           />
         )}
       </FormField>

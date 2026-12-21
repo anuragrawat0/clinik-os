@@ -2,7 +2,7 @@ import {
   displayName,
   patientDateOfBirth,
   patientEmail,
-  patientPhone,
+  optionalPhoneInput,
   nonDuplicatePatientReasonCode,
   sexAtBirth,
   sexAtBirthValues,
@@ -32,7 +32,7 @@ function demographics(today: string) {
     sexAtBirth: sexAtBirth.nullable().optional(),
     gender: nullableText,
     email: patientEmail.nullable().optional(),
-    phone: patientPhone.nullable().optional(),
+    phone: optionalPhoneInput.nullable().optional(),
     addressLine1: nullableText,
     addressLine2: nullableText,
     city: nullableText,
@@ -95,7 +95,7 @@ export class DemographicsDto {
   @ApiPropertyOptional({ type: String, nullable: true }) declare gender?: string | null;
   @ApiPropertyOptional({ type: String, format: 'email', nullable: true }) declare email?:
     string | null;
-  @ApiPropertyOptional({ type: String, pattern: '^\\+[1-9]\\d{6,14}$', nullable: true })
+  @ApiPropertyOptional({ type: String, example: '+1 (202) 555-0101', nullable: true })
   declare phone?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) declare addressLine1?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) declare addressLine2?: string | null;
@@ -112,6 +112,13 @@ export class PatientCreateDto extends DemographicsDto {
 }
 export class PatientPatchDto extends PartialType(DemographicsDto) {}
 export class PatientDto extends DemographicsDto {
+  @ApiPropertyOptional({
+    type: String,
+    example: '+12025550101',
+    pattern: '^\\+[1-9]\\d{6,14}$',
+    nullable: true,
+  })
+  declare phone?: string | null;
   @ApiProperty({ type: String, format: 'uuid' }) declare id: string;
   @ApiProperty({ type: String, format: 'uuid' }) declare organizationId: string;
   @ApiProperty({ type: String, pattern: '^MRN-\\d{6}$' }) declare mrn: string;

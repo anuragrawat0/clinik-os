@@ -9,5 +9,7 @@ import { PatientService } from './patient.service';
   imports: [AuditModule.register(database), identityCore],
   controllers: [PatientController],
   providers: [PatientService, InsuranceService],
+  exports: [PatientService],
 })
 export class PatientsModule {}
+export { PatientService };

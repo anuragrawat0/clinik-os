@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { HttpException, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -32,6 +32,7 @@ import {
   videoWindow,
 } from './video-window';
 
+const revisionKey = randomBytes(32);
 type VideoSession = typeof videoSessions.$inferSelect;
 type PreparedToken = { session: VideoSession; refusal?: HttpException };
 type Role = 'Doctor' | 'Patient';
@@ -449,7 +450,19 @@ export class TelehealthService implements OnModuleInit {
     );
   }
 
-  async portalVisits(userId: string): Promise<VideoVisitDto[]> {
+  async portalRoom(actor: Actor, id: string, requestId: string, previous?: string) {
+    const row = await this.participant(actor, { id }, 'Patient');
+    const view = this.view(row, 'Patient');
+    // Time advances on every poll. Audit the visit and changes to what the patient can do.
+    const revision = createHmac('sha256', revisionKey)
+      .update(JSON.stringify({ ...view, serverNow: undefined, user: actor.userId }))
+      .digest('hex');
+    if (previous !== revision)
+      await this.auditFor(actor, row, 'Patient', 'portal.record.read', 'video_session', requestId);
+    return { view, revision };
+  }
+
+  async portalVisits(userId: string, requestId: string): Promise<VideoVisitDto[]> {
     const links = await withTenantTransaction(this.database.db, { orgId: '', userId }, (tx) =>
       tx
         .select({ orgId: patientAccounts.organizationId })
@@ -458,8 +471,8 @@ export class TelehealthService implements OnModuleInit {
     );
     const visits: VideoVisitDto[] = [];
     for (const { orgId } of links) {
-      const rows = await this.portal(orgId, userId, (actor) =>
-        this.selection(actor)
+      const rows = await this.portal(orgId, userId, async (actor) => {
+        const linked = await this.selection(actor)
           .innerJoin(patientAccounts, eq(patientAccounts.patientId, appointments.patientId))
           .innerJoin(patients, this.link(actor))
           .where(
@@ -469,8 +482,18 @@ export class TelehealthService implements OnModuleInit {
               gt(videoSessions.closesAt, this.clock.now()),
               activeVideoAppointment(),
             ),
-          ),
-      );
+          );
+        for (const row of linked)
+          await this.auditFor(
+            actor,
+            row,
+            'Patient',
+            'portal.record.read',
+            'video_session',
+            requestId,
+          );
+        return linked;
+      });
       visits.push(...rows.map((row) => this.view(row, 'Patient')));
     }
     return visits.sort((first, second) => first.startsAt.getTime() - second.startsAt.getTime());

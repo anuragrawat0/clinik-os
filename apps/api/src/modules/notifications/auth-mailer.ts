@@ -85,6 +85,20 @@ export class AuthMailer {
     }
   }
 
+  async registrationReminder(email: string): Promise<void> {
+    try {
+      await this.deliver(
+        email,
+        '',
+        'Your Clinik OS account',
+        'You already have a Clinik OS account. Sign in or reset your password. If you have not verified your email yet, use your verification link first.',
+        new URL('/login', this.config.APP_BASE_URL),
+      );
+    } catch (error) {
+      logDeliveryFailure(error);
+    }
+  }
+
   async sendInvitation(
     email: string,
     fullName: string | undefined,

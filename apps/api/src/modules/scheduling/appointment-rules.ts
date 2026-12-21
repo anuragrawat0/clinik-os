@@ -98,10 +98,11 @@ export class AppointmentRules {
       .where(and(eq(doctors.organizationId, orgId), eq(doctors.id, ids.doctorId)));
     if (!doctor) notFound();
     const target = { ...ids, doctorUserId: doctor.userId };
-    requireAppointmentScope(actor, permission, target);
+    if (permission !== 'portal.appointment.book')
+      requireAppointmentScope(actor, permission, target);
     if (override) requireAppointmentScope(actor, appointmentOverride, target);
     const [patient] = await tx
-      .select({ status: patients.status })
+      .select({ status: patients.status, verification: patients.verificationStatus })
       .from(patients)
       .where(and(eq(patients.organizationId, orgId), eq(patients.id, ids.patientId)))
       .for('share');
@@ -113,7 +114,7 @@ export class AppointmentRules {
     const assignments = await this.organization.findActiveMemberRoles(actor, doctor.userId);
     if (!assignments?.some(({ role, branchId }) => role === 'doctor' && branchId === ids.branchId))
       throw new HttpException({ code: 'DOCTOR_NOT_AT_BRANCH' }, 422);
-    return { ...target, timezone: branch.timezone, doctor };
+    return { ...target, timezone: branch.timezone, doctor, verification: patient.verification };
   }
 
   async evaluate(

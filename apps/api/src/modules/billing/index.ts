@@ -15,6 +15,7 @@ import { StripeWebhookService } from './webhook.service';
 
 @Module({
   imports: [database, AuditModule.register(database), AccessModule],
+  exports: [PortalBillingService],
   controllers: [BillingController, PortalBillingController, StripeWebhookController],
   providers: [
     BillingService,
@@ -30,3 +31,5 @@ import { StripeWebhookService } from './webhook.service';
   ],
 })
 export class BillingModule {}
+export { PortalBillingService };
+export { PortalInvoiceDto } from './billing.dto';

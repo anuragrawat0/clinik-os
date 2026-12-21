@@ -1184,3 +1184,46 @@ Each guard was removed, its test failed, and the file was restored with the same
 ### M5 setup-fix test changes
 
 Existing assertions changed from the API's old shape (`fields`, no `systemCode`) to the new one: `startup-failure.spec.ts`, `daily.spec.ts`, `m5-billing.spec.ts`, `m3b-storage-failure.spec.ts`, `m3b-storage-bootstrap.int.spec.ts` and, with the owner's approval, the review probe R5-F1 in [m5-review.e2e](../apps/api/test/http/m5-review.e2e.spec.ts). `worker-startup-failure.spec.ts` now uses the shared `run-entry.ts` helper.
+
+## M6 · Patient portal · 2026-12-20
+
+| Area                                       | Status   | Evidence                                                                                                                                                                        |
+| ------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Self-registration and staff verification   | Verified | D63 and D64 HTTP checks, live Mailpit redemption, desk verification and duplicate queue.                                                                                        |
+| Portal access and clinical visibility      | Verified | Route enumeration for same- and cross-clinic access, D5 projections, report signing and nine spot reverts.                                                                      |
+| Booking, cancellation, video and billing   | Verified | D23 concurrent replay, D40, R5, D41, D55, D65 and live WF-4 through WF-6 with fake providers.                                                                                   |
+| WF-6                                       | Verified | Live Chromium registration through paid history, Patient B refusal and near-start cancellation refusal. Axe found no serious or critical violations on the tested 360 px views. |
+| Patient idle timeout of 60 minutes         | Missing  | Owner retained the existing 30 minutes. See [discrepancies](AS_BUILT.md#discrepancies-requiring-a-qualifier).                                                                   |
+| Short-notice reminders and patient editing | Missing  | [Deferred](BACKLOG.md) per M6 scope.                                                                                                                                            |
+
+See [M6 verification](M6_VERIFICATION.md) for command output, file changes, spot-revert hashes and owner browser checks.
+
+### M6 · Local checks
+
+- **Verified** · Two consecutive full `pnpm test` runs on identical code each passed 941 API tests across 86 files and 198 web tests across 23 files. The two 6,968-line logs and final 1,069-line smoke service log contained zero PHI scan matches.
+- **Verified** · WF-1 through WF-6 passed in CI order on fresh `clinik-smoke` volumes, including 31 browser security checks. Migration 0013 rolled back and reapplied. The disposable stack, volumes and local images were removed.
+- **Verified** · Lint, type checking, dependency boundaries, build, byte-identical OpenAPI/client regeneration, production audit and Git whitespace checks.
+- **Partial** · Repository-wide formatting flagged the ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`. All files passed when excluding that one pre-existing runtime file.
+
+## M6 · Review fixes · 2026-12-21
+
+| Findings              | Status   | Evidence                                                                                                                                                                                                     |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R6-01, R6-02, R6-03   | Verified | Registration after expiry, password and token rotation, cross-clinic invitation takeover in three roles, competing invitation acceptances with one winner, disabled and verified account protection.         |
+| R6-04, R6-12          | Verified | Record access labels patient portal and chat reads as Patient (self). A staff invitation can replace an inactive duplicate's link after desk verification. Chart and appointment associations remain intact. |
+| R6-05, R6-06          | Verified | Builder timing spread 0.49 ms across four groups of 60. Eleven isolated negative checks failed as intended. Restored SHA-256 values matched.                                                                 |
+| R6-07, R6-08          | Verified | Patient-initiated bookings count all channels. Staff can exceed the cap. Released lab results appear during open encounters.                                                                                 |
+| R6-09, R6-10, R6-11   | Verified | Lost slot disappears on refresh. Patient wording, signed-in clinic enrollment and no active profile checked in Chromium. Both registration limits send Retry-After.                                          |
+| Full checks           | Verified | Both final runs passed 989 API and 206 web tests. Both logs had 8,246 lines and no scanner matches. Lint, types, boundaries, build, deterministic contract generation, audit and Git whitespace passed.      |
+| WF-1 through WF-6     | Verified | Final CI-order run with fake providers, 31 browser security checks and 360 px accessibility checks. No matches in 1,077 service log lines. Disposable stack removed.                                         |
+| Repository formatting | Partial  | The only warning was the pre-existing ignored Modernize runtime hook. All other files passed.                                                                                                                |
+
+See [review verification](M6_VERIFICATION.md#m6-review-fixes--2026-12-21) for amended probes, output, hashes and owner checks. [D63](adr/D63-patient-registration.md) and [D64](adr/D64-duplicate-handling.md) record the owner decisions.
+
+## M6 · Phone input · 2026-12-21
+
+**Verified** — Portal registration, staff patient creation and edits, and branch contact inputs accept spaces, dashes and brackets. A full international number pasted into the staff form supplies its own dial code. Blank optional numbers remain unset. The API normalizes numbers to E.164 before duplicate checks and storage.
+
+The [format cases](../apps/api/test/unit/phone-input.spec.ts) cover valid, invalid and blank values. The [portal API test](../apps/api/test/http/m6-portal.e2e.spec.ts) checks stored values and the staff duplicate warning. [Chromium tests](../apps/web/test/unit/ui-accessibility.spec.tsx) check both registration forms and the inline error example.
+
+**Verified** — The staff warning and duplicate list compare normalized phone values on both sides. Legacy rows retain their original formatting. [Both full runs and the two spot-reverts](M6_VERIFICATION.md#phone-normalization--2026-12-21) cover the corrected query. Each run passed 1,018 API tests and 214 web tests on the same source fingerprint.

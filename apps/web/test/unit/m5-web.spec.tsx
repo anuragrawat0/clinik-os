@@ -151,6 +151,7 @@ function portalInvoice(overrides: Partial<Schema['PortalInvoiceDto']> = {}) {
       },
     ],
     claims: [],
+    payments: [],
     ...overrides,
   } satisfies Schema['PortalInvoiceDto'];
 }

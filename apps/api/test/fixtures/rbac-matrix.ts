@@ -730,6 +730,23 @@ export const matrixRows: readonly MatrixRow[] = [
     scopes: { doctor: 'Own' },
   },
   {
+    row: 'M6 portal.appointment.book',
+    permission: 'portal.appointment.book',
+    scopes: { patient: 'Own' },
+  },
+  {
+    row: 'M6 portal.appointment.cancel',
+    permission: 'portal.appointment.cancel',
+    scopes: { patient: 'Own' },
+  },
+  {
+    row: 'M6 portal.appointment.read',
+    permission: 'portal.appointment.read',
+    scopes: { patient: 'Own' },
+  },
+  { row: 'M6 portal.profile.read', permission: 'portal.profile.read', scopes: { patient: 'Own' } },
+  { row: 'M6 portal.record.read', permission: 'portal.record.read', scopes: { patient: 'Own' } },
+  {
     row: 'D57 portal video list, join and chat',
     permission: 'portal.video.read',
     scopes: { patient: 'Own' },

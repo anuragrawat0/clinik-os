@@ -30,7 +30,13 @@ export const auditListQuery = z.strictObject({
 });
 
 const nullableUuid = { type: String, format: 'uuid', nullable: true };
-const auditActorLabels = ['platform_admin', 'member', 'system', 'former_member'] as const;
+const auditActorLabels = [
+  'platform_admin',
+  'member',
+  'system',
+  'former_member',
+  'Patient (self)',
+] as const;
 type AuditActorLabel = (typeof auditActorLabels)[number];
 
 class AuditLogDto {
@@ -96,6 +102,9 @@ export async function listAuditLogs(
     if (!found) notFound();
   }
 
+  const selfRead = sql`${auditLogs.action} = 'portal.record.read' or
+    (${auditLogs.action} in ('clinical.read','clinical.read.denied') and 'patient' = any(${auditLogs.actorRoles}))`;
+  const allowedReads = ['clinical.read', 'portal.record.read'];
   const rows = await tx
     .select({
       id: auditLogs.id,
@@ -103,6 +112,7 @@ export async function listAuditLogs(
       actorUserId: auditLogs.actorUserId,
       actorType: auditLogs.actorType,
       actorLabel: sql<AuditActorLabel | null>`CASE
+        WHEN ${selfRead} THEN 'Patient (self)'
         WHEN ${auditLogs.actorType} = 'system' THEN 'system'
         WHEN ${auditLogs.actorType} = 'user' THEN CASE
           WHEN ${users.isPlatformAdmin} THEN 'platform_admin'
@@ -111,6 +121,7 @@ export async function listAuditLogs(
         END
       END`,
       actorName: sql<string | null>`CASE
+        WHEN ${selfRead} THEN NULL
         WHEN ${organizationMembers.userId} IS NOT NULL AND NOT ${users.isPlatformAdmin}
           THEN ${users.fullName}
       END`,
@@ -135,9 +146,13 @@ export async function listAuditLogs(
         inOrg,
         actor,
         patient,
-        action ? eq(auditLogs.action, action) : undefined,
+        patientId && action === 'clinical.read'
+          ? inArray(auditLogs.action, allowedReads)
+          : action
+            ? eq(auditLogs.action, action)
+            : undefined,
         clinicalReads
-          ? inArray(auditLogs.action, ['clinical.read', 'clinical.read.denied'])
+          ? inArray(auditLogs.action, [...allowedReads, 'clinical.read.denied'])
           : undefined,
         from ? sql`${auditLogs.occurredAt} >= ${from}::timestamptz` : undefined,
         to ? sql`${auditLogs.occurredAt} <= ${to}::timestamptz` : undefined,

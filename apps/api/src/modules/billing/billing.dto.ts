@@ -401,13 +401,20 @@ export class PortalClaimDto {
   @ApiProperty({ enum: claimStatuses }) status!: (typeof claimStatuses)[number];
 }
 
+class PortalPaymentDto {
+  @ApiProperty({ type: String }) method!: string;
+  @ApiProperty({ type: String }) status!: string;
+  @ApiProperty({ type: Number }) amountMinor!: number;
+  @ApiProperty({ type: Date }) date!: Date;
+}
 export class PortalInvoiceDto {
+  @ApiProperty({ type: [PortalPaymentDto] }) payments!: PortalPaymentDto[];
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'uuid' }) organizationId!: string;
   @ApiProperty({ type: String }) clinic!: string;
   @ApiProperty({ type: String }) invoiceNumber!: string;
-  @ApiProperty({ enum: ['issued', 'partially_paid', 'paid'] })
-  status!: 'issued' | 'partially_paid' | 'paid';
+  @ApiProperty({ enum: ['issued', 'partially_paid', 'paid', 'void'] })
+  status!: 'issued' | 'partially_paid' | 'paid' | 'void';
   @ApiProperty({ type: Date }) issuedAt!: Date;
   @ApiProperty({ type: String, format: 'date', nullable: true }) dueDate!: string | null;
   @ApiProperty({ type: Number }) totalMinor!: number;

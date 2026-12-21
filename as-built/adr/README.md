@@ -40,3 +40,6 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D60](D60-portal-checkout-and-webhooks.md)   | Portal Stripe Checkout and webhooks (stripe 23.3.0) | Accepted, implemented | ARCHITECTURE §3.7 and §7, DATABASE_DESIGN §8, D23        |
 | [D61](D61-money-in-paise.md)                 | Money in integer paise, INR only                    | Accepted, implemented | DATABASE_DESIGN §8 and D11r                              |
 | [D62](D62-defer-auto-draft-invoices.md)      | Defer D9 automatic draft invoices                   | Accepted              | D9                                                       |
+| [D63](D63-patient-registration.md)           | Patient registration and email verification         | Accepted, implemented | RBAC_MATRIX §3.3, D6                                     |
+| [D64](D64-duplicate-handling.md)             | Staff-only duplicate handling                       | Accepted, implemented | D6, D19                                                  |
+| [D65](D65-cancellation-window.md)            | Patient cancellations more than 24 hours ahead      | Accepted, implemented | A14, D41, D55                                            |

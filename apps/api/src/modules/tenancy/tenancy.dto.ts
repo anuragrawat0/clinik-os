@@ -1,4 +1,4 @@
-import { displayName, normalizeTimeZone, staffRoles } from '@clinik/shared';
+import { displayName, normalizeTimeZone, optionalPhoneInput, staffRoles } from '@clinik/shared';
 import { HttpException } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -73,7 +73,7 @@ export const createBranchInput = z.strictObject({
   name,
   code: z.string().regex(new RegExp(branchCodePattern)),
   timezone,
-  phone: optionalText(50),
+  phone: optionalPhoneInput.nullable().optional(),
   email: email.nullable().optional(),
   addressLine1: optionalText(200),
   addressLine2: optionalText(200),

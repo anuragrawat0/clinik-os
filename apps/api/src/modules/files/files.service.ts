@@ -150,6 +150,10 @@ export class FilesService {
     if (file.status !== 'available') throw unavailableFile();
   }
 
+  signReleasedReport(file: File) {
+    return this.storageCall('download', (storage) => storage.download(file));
+  }
+
   async download(actor: TenantOperation, id: string) {
     const [file] = await actor.tx
       .select()

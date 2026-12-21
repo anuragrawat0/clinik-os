@@ -19,6 +19,7 @@ import { PatientProfile } from '@/features/patients/profile';
 import { RegisterPatient } from '@/features/patients/registration';
 import { Patients } from '@/features/patients/search';
 import { VerificationQueue } from '@/features/patients/verification-queue';
+import { Register } from '@/features/portal/register';
 import { getQueryClient } from '@/lib/query-client';
 
 const options = [
@@ -112,6 +113,14 @@ queryClient.getQueryCache().subscribe(() => {
 const path = window.location.pathname;
 createRoot(root).render(
   <QueryClientProvider client={queryClient}>
-    {path === '/' ? <Fixture /> : path === '/app' ? <Account /> : <RegistryFixture />}
+    {path === '/' ? (
+      <Fixture />
+    ) : path === '/app' ? (
+      <Account />
+    ) : path === '/portal/test-clinic/register' ? (
+      <Register slug="test-clinic" />
+    ) : (
+      <RegistryFixture />
+    )}
   </QueryClientProvider>,
 );
