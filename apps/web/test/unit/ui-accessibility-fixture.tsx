@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Account } from '@/components/auth/account';
+import { AuthForm } from '@/components/auth/auth-form';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -20,7 +21,7 @@ import { RegisterPatient } from '@/features/patients/registration';
 import { Patients } from '@/features/patients/search';
 import { VerificationQueue } from '@/features/patients/verification-queue';
 import { ClinicHome } from '@/features/portal/clinic-home';
-import { RegistrationLink } from '@/features/m1/organization';
+import { OrganizationSettings, RegistrationLink } from '@/features/m1/organization';
 import { Register } from '@/features/portal/register';
 import { getQueryClient } from '@/lib/query-client';
 
@@ -94,6 +95,7 @@ function RegistryFixture() {
   else if (section === 'patients' && detail && view === 'chart')
     screen = <PatientChart patientId={detail} />;
   else if (section === 'settings' && detail === 'branches') screen = <Branches />;
+  else if (section === 'settings' && !detail) screen = <OrganizationSettings />;
   else if (detail === 'new') screen = <RegisterPatient />;
   else if (detail === 'verification-queue') screen = <VerificationQueue />;
   else screen = detail ? <PatientProfile patientId={detail} /> : <Patients />;
@@ -119,6 +121,8 @@ createRoot(root).render(
       <Fixture />
     ) : path === '/app' ? (
       <Account />
+    ) : path === '/login' ? (
+      <AuthForm mode="login" />
     ) : path === '/portal/test-clinic' ? (
       <ClinicHome slug="test-clinic" />
     ) : path === '/registration-card' ? (

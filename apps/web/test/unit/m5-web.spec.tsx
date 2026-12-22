@@ -520,6 +520,74 @@ describe.skipIf(skipChromiumFixture)('M5 Chromium billing and portal payment', (
     ).toBeVisible();
     await page.close();
   }, 60_000);
+
+  it('M7 shows the self-action message when a manual payment on the own chart is refused', async () => {
+    const calls: Captured[] = [];
+    const base = staffBase([{ role: 'branch_manager', branchId }]);
+    const page = await open(
+      `/o/fixture/billing/invoices/${invoiceId}`,
+      async (request, reply) => {
+        if (await base(request, reply)) return;
+        const path = `/api/v1/orgs/${org}/invoices/${invoiceId}`;
+        if (request.path === path) return reply(invoice());
+        if (request.path === `${path}/payments`)
+          return reply(
+            {
+              type: 'about:blank',
+              title: 'FORBIDDEN',
+              status: 403,
+              detail: 'The request could not be completed.',
+              instance: `${path}/payments`,
+              code: 'SELF_ACTION_FORBIDDEN',
+              requestId: 'request-1',
+            },
+            403,
+          );
+        return reply({ code: 'NOT_FOUND' }, 404);
+      },
+      calls,
+    );
+    await page.getByRole('button', { name: 'Record payment' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Record payment' });
+    await dialog.getByLabel('Amount').fill('1000');
+    await dialog.getByRole('button', { name: 'Record payment' }).click();
+    await check(
+      dialog.getByText(problemMessage({ code: 'SELF_ACTION_FORBIDDEN' }), { exact: true }),
+    ).toBeVisible();
+    await check(dialog.getByText("You don't have permission for this action.")).toHaveCount(0);
+    vitestExpect(calls.filter(({ path }) => path.endsWith('/payments'))).toHaveLength(1);
+    await page.close();
+  }, 60_000);
+
+  it('M7 dates portal payment history in the clinic zone, not the browser zone', async () => {
+    // 23:30 UTC on 1 July is 16:30 on 1 July in Los Angeles and 05:00 on 2 July in Kolkata.
+    const page = await open('/portal/invoices', async (request, reply) => {
+      if (request.path === '/api/v1/portal/invoices')
+        return reply([
+          portalInvoice({
+            status: 'partially_paid',
+            amountPaidMinor: 50_000,
+            balanceMinor: 73_450,
+            payments: [
+              {
+                method: 'cash',
+                status: 'succeeded',
+                amountMinor: 50_000,
+                date: '2031-07-01T23:30:00.000Z',
+              },
+            ],
+          }),
+        ] satisfies Schema['PortalInvoiceDto'][]);
+      return reply({ code: 'NOT_FOUND' }, 404);
+    });
+    const history = page
+      .getByRole('region', { name: 'Invoice INV-000007' })
+      .getByRole('list', { name: 'Payment history' });
+    await check(history.getByRole('listitem')).toHaveCount(1);
+    await check(history).toContainText('Jul 2, 2031, 5:00 AM · cash · succeeded');
+    await check(history).not.toContainText('Jul 1, 2031');
+    await page.close();
+  }, 60_000);
 });
 
 describe('M5 web contracts', () => {

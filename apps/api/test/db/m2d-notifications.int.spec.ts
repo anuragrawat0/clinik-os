@@ -92,6 +92,60 @@ async function drain(index = 0) {
   return jobs.length;
 }
 
+async function notificationIds() {
+  const { rows } = await http.harness.adminPool.query<{ id: string }>(
+    'SELECT id FROM notifications',
+  );
+  return rows.map(({ id }) => id);
+}
+
+async function relatedAppointment(notificationId: string) {
+  const {
+    rows: [row],
+  } = await http.harness.adminPool.query<{ related_id: string }>(
+    'SELECT related_id FROM notifications WHERE id = $1',
+    [notificationId],
+  );
+  return row.related_id;
+}
+
+// D67 cancels the inactive chart's future visit, which queues exactly one D41 notice.
+async function drainCancellationNotice(knownIds: string[], appointmentId: string) {
+  const { adminPool } = http.harness;
+  const { rows: queued } = await adminPool.query<{ id: string }>(
+    `SELECT id, template, related_type, related_id, recipient_email, status, attempts
+     FROM notifications WHERE NOT (id = ANY($1::uuid[]))`,
+    [knownIds],
+  );
+  expect(queued).toEqual([
+    {
+      id: expect.any(String),
+      template: 'appointment.cancellation',
+      related_type: 'appointment',
+      related_id: appointmentId,
+      recipient_email: recipient,
+      status: 'pending',
+      attempts: 0,
+    },
+  ]);
+  const mailsBefore = sendMail.mock.calls.length;
+  expect(await workers[0].discover()).toBe(1);
+  expect(await drain()).toBe(1);
+  expect(
+    sendMail.mock.calls
+      .slice(mailsBefore)
+      .map(([mail]) => ({ to: mail.to, subject: mail.subject })),
+  ).toEqual([{ to: recipient, subject: 'Appointment cancelled' }]);
+  const { rows: delivered } = await adminPool.query(
+    'SELECT status, attempts, last_error FROM notifications WHERE id = $1',
+    [queued[0].id],
+  );
+  expect(delivered).toEqual([{ status: 'sent', attempts: 0, last_error: null }]);
+  expect(await workers[0].discover()).toBe(0);
+  expect(await drain()).toBe(0);
+  expect(sendMail).toHaveBeenCalledTimes(mailsBefore + 1);
+}
+
 async function statuses() {
   const { rows } = await http.harness.adminPool.query<{ status: string; count: number }>(
     'SELECT status, count(*)::int AS count FROM notifications GROUP BY status ORDER BY status',
@@ -319,20 +373,26 @@ describe('M2d worker and notification lifecycle', () => {
     );
     expect(await workers[0].discover()).toBe(1);
     const owner = await http.member([{ role: 'org_owner', branchId: null }]);
+    const knownIds = await notificationIds();
     await http
       .call('post', `${orgPath()}/patients/${patientFixture.patientId}/deactivate`, owner.cookie)
       .send({ reasonCode: 'other' })
       .expect(200);
     expect(await drain()).toBe(1);
     expect(sendMail).not.toHaveBeenCalled();
-    const { rows } = await adminPool.query(
-      'SELECT status, attempts, last_error, sent_at FROM notifications WHERE id = $1',
-      [reminderId],
-    );
-    expect(rows).toEqual([
+    const reminderState = async () =>
+      (
+        await adminPool.query(
+          'SELECT status, attempts, last_error, sent_at FROM notifications WHERE id = $1',
+          [reminderId],
+        )
+      ).rows;
+    const closed = [
       { status: 'cancelled', attempts: 0, last_error: 'PATIENT_INACTIVE', sent_at: null },
-    ]);
-    expect(await workers[0].discover()).toBe(0);
+    ];
+    expect(await reminderState()).toEqual(closed);
+    await drainCancellationNotice(knownIds, await relatedAppointment(reminderId));
+    expect(await reminderState()).toEqual(closed);
   });
 
   it.each(['deactivate', 'mark-duplicate'] as const)(
@@ -382,6 +442,7 @@ describe('M2d worker and notification lifecycle', () => {
         ]),
       );
       const owner = await http.member([{ role: 'org_owner', branchId: null }]);
+      const knownIds = await notificationIds();
       await http
         .call('post', `${orgPath()}/patients/${patient.patientId}/${action}`, owner.cookie)
         .send(
@@ -402,12 +463,32 @@ describe('M2d worker and notification lifecycle', () => {
       expect(await reminderState(unaffected)).toEqual(before);
       expect(await drain()).toBe(1);
       expect(sendMail).not.toHaveBeenCalled();
+      const closed = [pending, claimed].sort().map((id) => ({
+        id,
+        status: 'cancelled',
+        attempts: 0,
+        last_error: 'PATIENT_INACTIVE',
+        sent_at: null,
+      }));
+      await drainCancellationNotice(knownIds, await relatedAppointment(claimed));
+      expect(await reminderState([pending, claimed])).toEqual(closed);
       await adminPool.query('UPDATE notifications SET scheduled_for = now() WHERE id = $1', [
         otherReminder,
       ]);
       expect(await workers[0].discover()).toBe(1);
       expect(await drain()).toBe(1);
-      expect(sendMail.mock.calls.map(([mail]) => mail.subject)).toEqual(['Appointment reminder']);
+      expect(sendMail.mock.calls.map(([mail]) => mail.subject)).toEqual([
+        'Appointment cancelled',
+        'Appointment reminder',
+      ]);
+      const { rows: otherState } = await adminPool.query(
+        'SELECT status, attempts FROM notifications WHERE id = $1',
+        [otherReminder],
+      );
+      expect(otherState).toEqual([{ status: 'sent', attempts: 0 }]);
+      expect(await workers[0].discover()).toBe(0);
+      expect(await drain()).toBe(0);
+      expect(await reminderState([pending, claimed])).toEqual(closed);
     },
   );
 

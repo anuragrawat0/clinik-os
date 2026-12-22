@@ -259,7 +259,6 @@ export function responseData<T>({ data, response, error }: ApiResult<T>): T {
 }
 
 export function resourceData<T>(result: ApiResult<T>): T {
-  if (result.response.status === 403) throw new ApiProblem(messages.FORBIDDEN, 'FORBIDDEN', 403);
   if (result.response.status === 404) throw new ApiProblem(messages.NOT_FOUND, 'NOT_FOUND');
   return responseData(result);
 }

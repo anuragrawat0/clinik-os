@@ -2,6 +2,10 @@
 
 Branch `m7-demo`, starting at `3c7c5c75f97c1b2b9bf51976312262e5ad0e3163`. All work is local and uncommitted. The temporary copy includes non-ignored untracked files. The audit report and three A46 suites were already untracked at the start. Only the listed A46 test changes apply. The audit report itself is untouched.
 
+**Pre-commit gate passed before the problems.ts fix. Final gate rerun pending after the review.**
+
+Provenance: every section above [Finish session](#finish-session--2026-12-22) records Astra's results, which were not rerun in the finish session. The finish session records only checks run there.
+
 [Demo script](DEMO_SCRIPT.md) · [Read-only owner SQL for inactive charts](LOCAL_DEV_NOTES.md#inactive-chart-counts) · [Provider evidence and gate limits](adr/D70-demo-gate.md)
 
 ## Existing tests and probes
@@ -120,3 +124,91 @@ WF-6 no active profile and signed-in second clinic enrollment passed
 ```
 
 WF-2 verifies a Mailpit series confirmation. A separately timed reminder remains on the browser checklist. WF-5 smoke uses a partial payment and online settlement. The insurance claim sequence is covered by API tests and the seeded walkthrough. No hosted provider was contacted.
+
+## Finish session · 2026-12-22
+
+Every result in this section was run in this session on the working tree, uncommitted. Nothing here reruns Astra's spot-reverts, ten web-suite runs or Compose gate.
+
+**Pre-commit gate passed before the problems.ts fix. Final gate rerun pending after the review.** The only production change after the gate is [problems.ts](../apps/web/src/lib/api-client/problems.ts): `resourceData` no longer turns every 403 into `FORBIDDEN`. `checkResponse` keeps the API's code and falls back to `FORBIDDEN` when there is none. The 404 line is unchanged.
+
+### Production bug found by a new test
+
+A new Chromium test returned `403 SELF_ACTION_FORBIDDEN` from deactivation and the dialog showed "You don't have permission for this action." `resourceData` discarded the code for every 403. Patient verify, mark-duplicate and deactivate, invoice issue, void and manual payment, claim submit and record-payment, and prescription and SOAP signing all use it. The owner approved the fix.
+
+| File                                      | SHA-256                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `problems.ts` before the fix (WIP commit) | `447cd4915d849fc642fac7930a35d4f774e2fb280e652f19d3214246c627e45e` |
+| `problems.ts` after the fix               | `577b799c8a12d26ab3b6ef6a176268ebd8d0b7eb2c7efbf25157bd1cbf2677ab` |
+
+### Spot-revert
+
+The old 403 line was restored, the mutated file hashed to the pre-fix value above, the tests ran and the fix was restored from a copy in an exit trap. The restored file hashed to `577b799c…` both times.
+
+```text
+× shows the SELF_ACTION_FORBIDDEN message for a 403 that names it
+× shows the CSRF_REJECTED message for a 403 that names it
+× M7 shows the self-action message when a manual payment on the own chart is refused
+× M7 shows the self-action message when prescription signing is refused
+× M7 keeps the deactivate dialog open and shows the message for 403 FORBIDDEN SELF_ACTION_FORBIDDEN
+× M7 keeps the deactivate dialog open and shows the message for 403 FORBIDDEN CSRF_REJECTED
+✓ M7 keeps the deactivate dialog open and shows the message for 409 CONFLICT PATIENT_HAS_OPEN_ITEMS
+vitest exit: 1 (both runs)
+```
+
+The twelve "Page not found" cases pass with and without the fix.
+
+### Authorized test change · D67 notice
+
+`apps/api/test/db/m2d-notifications.int.spec.ts`. Setup, reminder-state checks, the unaffected-rows check and “no mail after draining the claimed reminder” are unchanged.
+
+| Line                  | Before                                                                  | After                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 95–149                | —                                                                       | Helpers. `drainCancellationNotice` finds the single row added after the POST by id difference, because the setup already holds a pending `appointment.cancellation` for the same appointment. It checks template, related appointment, recipient, pending, then discovers and drains one job: one mail “Appointment cancelled”, row `sent` with `attempts` 0, then no further discovery, job or mail. |
+| 366–395               | `discover()` 0 after the deactivation                                   | Drain one cancellation notice. The claimed reminder stays `cancelled`, `PATIENT_INACTIVE`, 0 attempts before and after.                                                                                                                                                                                                                                                                               |
+| 399–495 (old 408–410) | Other reminder discovered and sent, subjects `['Appointment reminder']` | Drain one cancellation notice. Pending and claimed reminders stay cancelled. The other patient's reminder is sent once (`sent`, 0 attempts), subjects `['Appointment cancelled', 'Appointment reminder']`, then nothing is discovered or queued.                                                                                                                                                      |
+
+A successful first send leaves `attempts` at 0: the worker counts only failures and reclaims. Astra's 0008 isolation was checked: only the harness changed to a container pinned at 0008, every assertion is byte-identical and the test still runs up, down and up. Targeted run: 14 of 14 passed. Before the change, three failed as D67 predicts.
+
+### Web coverage
+
+| Item                                                            | Test                                                                                                                                                             |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Portal home                                                     | Astra · ui-accessibility “links one clinic home…”                                                                                                                |
+| Registration card roles, QR content, link                       | New · owner and admin see card, link and a QR whose paths equal a server render of the expected URL. Branch manager, doctor and receptionist see Page not found. |
+| Copy                                                            | Astra · same clinic home test                                                                                                                                    |
+| Login hint                                                      | New · ui-accessibility                                                                                                                                           |
+| Deactivate and mark-duplicate dialogs listing visits            | Astra's deactivate preview, plus new two-visit deactivate and mark-duplicate tests in branch time with no request before confirmation                            |
+| PATIENT_HAS_OPEN_ITEMS, SELF_ACTION_FORBIDDEN, CSRF_REJECTED    | New · rendered in the deactivate dialog, plus m7-web unit tests                                                                                                  |
+| SELF_ACTION_FORBIDDEN on an invoice and on prescription signing | New · m5-web manual payment and ui-accessibility prescription signing                                                                                            |
+| PATIENT_INACTIVE                                                | Astra's R6-V10 exact message, plus a new Today check-in refusal                                                                                                  |
+| 403 FORBIDDEN and empty 403                                     | New · Page not found on patient search, verification queue, registration, patient profile, doctor list and doctor profile, plus m7-web unit tests                |
+| F07 claim timeline                                              | Astra · m5-web                                                                                                                                                   |
+| F07 payment history, prescription signed, lab date              | New · m5-web and m6-review in a Los Angeles browser at 23:30 UTC, expecting 2 July in Asia/Kolkata. The legacy visit heading is checked too.                     |
+
+Responses follow the generated schema and the problem-details filter. The fixture gained `/settings` and `/login` routes. The m6-review `open` helper gained an optional browser time zone. No existing web expectation changed.
+
+### Checks
+
+```text
+pnpm lint                     exit 0
+pnpm typecheck                exit 0
+pnpm boundary:check           no dependency violations found (389 modules, 1748 dependencies cruised)
+pnpm build                    exit 0
+pnpm api:openapi, api:client  exit 0, byte-identical to the values above
+51ef0a69f5b7da06a6e6911d64a5859be0ea88d4854774e790bd6baecca5d2e9  apps/api/openapi/openapi.json
+a28e4914119831682d9b29db64d180f8576e1fb0321819f50de74f9c33b4b7a6  apps/web/src/lib/api-client/schema.d.ts
+git diff --check              clean
+prettier --check              touched files pass
+```
+
+Repository-wide `format:check` also flags the ignored `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs` and, before this session's formatting, `as-built/STATUS.md`.
+
+### Full test run
+
+One run with `VITEST_MAX_WORKERS=5`, 00:09:29–00:25:53 UTC, exit 0. The two final runs happen after the review.
+
+```text
+API  Test Files  94 passed (94) | Tests  1106 passed (1106) | Duration  812.11s
+Web  Test Files  26 passed (26) | Tests  251 passed (251)   | Duration  166.54s
+pnpm phi:log-scan  Log 1: 9831 lines, 0 matching lines
+```
