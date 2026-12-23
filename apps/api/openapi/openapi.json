@@ -1293,6 +1293,9 @@
           },
           "409": {
             "description": "Organization slug already in use"
+          },
+          "422": {
+            "description": "Reserved organization slug or invalid time zone"
           }
         },
         "security": [

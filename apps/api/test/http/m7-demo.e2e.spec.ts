@@ -1,10 +1,13 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { copyFile, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { demoSetup } from '../../src/cli/demo-data';
 import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
 import { FakeClock } from '../helpers/fake-clock';
+import { forceOrder } from '../helpers/races';
 import { api, startM2aHttp, type M2aHttp } from '../helpers/m2a-http';
 
 const day = new Date('2031-04-02T18:25:00Z');
@@ -107,4 +110,58 @@ describe('D69 disposable demo', () => {
       })
       .expect(201);
   }, 180000);
+  it('R7-G3 a crash halfway leaves nothing, and two concurrent runs provision once in both orders', async () => {
+    const wipe = () => query('truncate users, organizations, audit_logs restart identity cascade');
+    const rows = () =>
+      query(`select (select count(*)::int from organizations) orgs,
+        (select count(*)::int from users) users, (select count(*)::int from patients) patients`);
+    await wipe();
+    const broken = await mkdtemp(join(tmpdir(), 'clinik-demo-'));
+    const small = await mkdtemp(join(tmpdir(), 'clinik-demo-'));
+    try {
+      const bundles: { name: string; size: number }[] = [];
+      for (const name of await readdir(directory)) {
+        if (!name.endsWith('.json')) continue;
+        await copyFile(join(directory, name), join(broken, name));
+        const { size } = await stat(join(directory, name));
+        const { entry } = JSON.parse(await readFile(join(directory, name), 'utf8'));
+        if (
+          entry.some(
+            (e: { resource: { resourceType: string } }) => e.resource.resourceType === 'Patient',
+          )
+        )
+          bundles.push({ name, size });
+      }
+      await writeFile(join(broken, 'zzz-broken.json'), '{"resourceType":"Bundle","entry":[{');
+      await expect(demoSetup(db, broken, password, day)).rejects.toThrow();
+      expect(await rows()).toEqual([{ orgs: 0, users: 0, patients: 0 }]);
+      // The waiting run must get the lock within the 10 s statement timeout, also on a loaded
+      // machine. The smallest patient bundle keeps the first run short.
+      bundles.sort((a, b) => a.size - b.size);
+      await copyFile(join(directory, bundles[0]!.name), join(small, bundles[0]!.name));
+      const run = () => demoSetup(db, small, password, day);
+      const seen: string[] = [];
+      const provisionedOnce = async (runs: number[]) => {
+        seen.push(runs.join('/'));
+        expect([...runs].sort((a, b) => a - b)).toEqual([0, 10]);
+        expect(await rows()).toEqual([{ orgs: 2, users: 8, patients: 4 }]);
+        await wipe();
+      };
+      for (let round = 0; round < 10; round += 1)
+        await provisionedOnce(await Promise.all([run(), run()]));
+      console.info('R7-G3 outcomes', seen.join(', '));
+      const lock = { text: 'select pg_advisory_xact_lock(7140069)' };
+      const { adminPool } = http.harness;
+      // Label the two runs, then let each one reach the setup lock first.
+      const [a, b] = await forceOrder(adminPool, lock, run, run);
+      expect([a, b]).toEqual([10, 0]);
+      await provisionedOnce([a, b]);
+      const [second, first] = await forceOrder(adminPool, lock, run, run);
+      expect([first, second]).toEqual([0, 10]);
+      await provisionedOnce([first, second]);
+      expect(new Set(seen)).toEqual(new Set(['10/0', '0/10']));
+    } finally {
+      for (const path of [broken, small]) await rm(path, { recursive: true, force: true });
+    }
+  }, 300_000);
 });

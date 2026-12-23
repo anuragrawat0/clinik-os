@@ -52,6 +52,7 @@ const messages: Readonly<Record<string, string>> = {
   ALREADY_HAS_ROLE: 'This person already has that role.',
   OWNER_EXISTS: 'This clinic already has an owner.',
   ORG_SLUG_TAKEN: 'That clinic URL is already in use.',
+  ORG_SLUG_RESERVED: 'That clinic URL is reserved. Choose a different one.',
   BRANCH_CODE_TAKEN: 'That branch code is already in use in this clinic.',
   INVALID_TIMEZONE: 'Choose a supported time zone.',
   INVALID_PASSWORD: 'The current password is incorrect.',

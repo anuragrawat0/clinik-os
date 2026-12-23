@@ -43,7 +43,7 @@ it('R7-I1 catches realistic leaks and service addresses cannot mask a real one',
   for (const line of caught) expect(all.out).not.toContain(line);
 });
 
-it('R7-I2 current behaviour: percent-encoded and JSON-escaped addresses are not caught', () => {
-  expect(scan(['GET /api/v1/x?email=jane.doe%40example.com 200']).status).toBe(0);
-  expect(scan(['{"to":"jane.doe\\u0040example.com"}']).status).toBe(0);
+it('R7-I2 percent-encoded and JSON-escaped addresses are caught', () => {
+  expect(scan(['GET /api/v1/x?email=jane.doe%40example.com 200']).status).toBe(1);
+  expect(scan(['{"to":"jane.doe\\u0040example.com"}']).status).toBe(1);
 });

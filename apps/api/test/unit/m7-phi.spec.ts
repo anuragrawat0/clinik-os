@@ -31,3 +31,33 @@ it('counts sensitive patterns without echoing matches or flagging service addres
     rmdirSync(directory);
   }
 });
+
+it('decodes percent-encoded and JSON-escaped at signs before matching addresses', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'clinik-scan-'));
+  const file = join(directory, 'fixture.log');
+  try {
+    const scan = (lines: string[]) => {
+      writeFileSync(file, lines.join('\n'));
+      return spawnSync(process.execPath, ['../../scripts/phi-log-scan.mjs', file], {
+        encoding: 'utf8',
+      });
+    };
+    const service = ['to=no-reply%40clinik.test', '{"from":"mail\\u0040example.test"}'];
+    const clean = scan(service);
+    expect(clean.stdout.trim()).toBe('Log 1: 2 lines, 0 matching lines');
+    expect(clean.status).toBe(0);
+    const leaked = [
+      'GET /x?email=synthetic.person%40example.com 200',
+      'GET /x?next=%2Fy%3Femail%3Dsynthetic.person%2540example.com 200',
+      '{"to":"synthetic.person\\u0040example.com"}',
+      '{"msg":"{\\"to\\":\\"synthetic.person\\\\u0040example.com\\"}"}',
+    ];
+    for (const line of leaked) expect(scan([line]).status, line).toBe(1);
+    const all = scan([...service, ...leaked]);
+    expect(all.stdout.trim()).toBe('Log 1: 6 lines, 4 matching lines');
+    expect(all.stdout + all.stderr).not.toContain('synthetic.person');
+  } finally {
+    unlinkSync(file);
+    rmdirSync(directory);
+  }
+});

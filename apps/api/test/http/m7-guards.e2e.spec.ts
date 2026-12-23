@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { organizationA } from '../db/harness';
-import { FakeClock, HOUR } from '../helpers/fake-clock';
+import { FakeClock, HOUR, MINUTE } from '../helpers/fake-clock';
+import { forceOrder } from '../helpers/races';
 import {
+  api,
   orgPath,
   primaryBranch,
   secondaryBranch,
@@ -10,7 +12,8 @@ import {
   pendingPatient,
   type M2aHttp,
 } from '../helpers/m2a-http';
-import { verifiedPatient, issuedInvoice, policy } from '../helpers/m5-billing';
+import { verifiedPatient, issuedInvoice, policy, portalUser } from '../helpers/m5-billing';
+import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
 import { DAILY, type FakeDailyClient } from '../../src/modules/telehealth/daily';
 
 let http: M2aHttp;
@@ -90,6 +93,171 @@ describe('M7 chart and billing guards', () => {
     if (visit.status === 422) expect(visit.body.code).toBe('PATIENT_INACTIVE');
     expect(await query("select id from appointments where status<>'cancelled'")).toEqual([]);
   });
+  type Racer = () => PromiseLike<{ status: number; body: { code?: string } }>;
+  const lockOn = (table: 'organizations' | 'patients' | 'invoices', id: string) => ({
+    text: `select id from ${table} where id=$1 for update`,
+    values: [id],
+  });
+  async function freshDoctor() {
+    const member = await http.member([{ role: 'doctor', branchId: primaryBranch }]);
+    const [{ id }] = await query(
+      "insert into doctors(organization_id,user_id,display_name) values($1,$2,'Synthetic Race') returning id",
+      [organizationA, member.id],
+    );
+    return { member, id: id as string };
+  }
+  // Each case prepares a new chart and returns the request that races its deactivation, the
+  // locks that force either order and the statuses when the request or the deactivation wins.
+  const orgLock = lockOn('organizations', organizationA);
+  const races: Record<
+    string,
+    {
+      request: string;
+      deactivation: string;
+      code?: string;
+      prepare: () => Promise<{
+        act: Racer;
+        locks?: Record<'request' | 'deactivation', ReturnType<typeof lockOn>>;
+      }>;
+    }
+  > = {
+    booking: {
+      request: '201/200',
+      deactivation: '422/200',
+      code: 'PATIENT_INACTIVE',
+      prepare: async () => ({ act: () => book() }),
+    },
+    'portal booking': {
+      request: '201/200',
+      deactivation: '404/200',
+      code: 'NOT_FOUND',
+      prepare: async () => {
+        const { id } = await freshDoctor();
+        await query(
+          `insert into availability_rules(organization_id,doctor_id,branch_id,iso_weekday,start_minute,end_minute,slot_minutes,visit_mode,effective_from)
+           select $1,$2,$3,n,540,1080,15,'both','2020-01-01' from generate_series(1,7) n`,
+          [organizationA, id, primaryBranch],
+        );
+        const { cookie } = await portalUser(http, patient);
+        const profiles = await http.call('get', api + '/portal/profiles', cookie).expect(200);
+        const path = api + '/portal/profiles/' + profiles.body[0].patientId + '/appointments';
+        return {
+          act: () =>
+            http
+              .call('post', path, cookie)
+              .set('Idempotency-Key', randomUUID())
+              .send({
+                doctorId: id,
+                branchId: primaryBranch,
+                visitMode: 'in_person',
+                startsAt: new Date(clock.now().getTime() + 48 * HOUR),
+              }),
+        };
+      },
+    },
+    issue: {
+      request: '200/409',
+      deactivation: '422/200',
+      code: 'PATIENT_INACTIVE',
+      prepare: async () => {
+        const bill = await draft().expect(201);
+        const lock = lockOn('patients', patient);
+        return {
+          act: () => post('/invoices/' + bill.body.id + '/issue'),
+          locks: { request: lock, deactivation: lock },
+        };
+      },
+    },
+    // Payment never waits for the chart. Hold back the loser: the deactivation on the chart, or
+    // the payment on its invoice while the deactivation still sees the bill open.
+    payment: {
+      request: '201/200',
+      deactivation: '201/409',
+      prepare: async () => {
+        const bill = await issuedInvoice(http, owner.cookie, patient);
+        return {
+          act: () =>
+            post('/invoices/' + bill.id + '/payments').send({
+              method: 'cash',
+              amountMinor: bill.totalMinor,
+            }),
+          locks: {
+            request: lockOn('patients', patient),
+            deactivation: lockOn('invoices', bill.id),
+          },
+        };
+      },
+    },
+    'encounter start': {
+      request: '201/409',
+      deactivation: '422/200',
+      code: 'PATIENT_INACTIVE',
+      prepare: async () => {
+        const fresh = await freshDoctor();
+        doctorId = fresh.id;
+        // Joinable now, so the doctor can start it while deactivation could still cancel it.
+        const visit = await book((5 * MINUTE) / HOUR, 'video').expect(201);
+        return {
+          act: () =>
+            post('/appointments/' + visit.body.id + '/encounter', fresh.member.cookie).send(),
+        };
+      },
+    },
+  };
+  it.each(Object.keys(races))(
+    'D67 R7-A2 races %s with deactivation in both orders',
+    async (name) => {
+      const race = races[name]!;
+      const pool = http.harness.adminPool;
+      const seen: string[] = [];
+      async function check(act: { status: number; body: { code?: string } }, off: typeof act) {
+        const outcome = act.status + '/' + off.status;
+        seen.push(outcome);
+        expect([race.request, race.deactivation]).toContain(outcome);
+        if (act.status >= 400) expect(act.body.code).toBe(race.code);
+        if (off.status === 409) expect(off.body.code).toBe('PATIENT_HAS_OPEN_ITEMS');
+        expect(await query('select status from patients where id=$1', [patient])).toEqual([
+          { status: off.status === 200 ? 'inactive' : 'active' },
+        ]);
+        expect(
+          await query(
+            `select p.id from patients p where p.status='inactive' and (
+               exists (select 1 from appointments a where a.patient_id=p.id and a.status in ('scheduled','confirmed','checked_in','in_progress'))
+               or exists (select 1 from encounters e where e.patient_id=p.id and e.status='open')
+               or exists (select 1 from invoices i where i.patient_id=p.id and i.status in ('issued','partially_paid')))`,
+          ),
+        ).toEqual([]);
+        return outcome;
+      }
+      for (let round = 0; round < 10; round += 1) {
+        patient = await verifiedPatient(http);
+        const { act } = await race.prepare();
+        // Alternate which request leaves first.
+        if (round % 2) {
+          const [off, result] = await Promise.all([deactivate(), act()]);
+          await check(result, off);
+        } else {
+          const [result, off] = await Promise.all([act(), deactivate()]);
+          await check(result, off);
+        }
+      }
+      console.info('D67 race', name, seen.join(', '));
+      for (const winner of ['request', 'deactivation'] as const) {
+        patient = await verifiedPatient(http);
+        const { act, locks } = await race.prepare();
+        const off: Racer = () => deactivate();
+        // For payment the loser starts first and waits, and the winner finishes meanwhile.
+        const actFirst = (winner === 'request') !== (name === 'payment');
+        const lock = locks?.[winner] ?? orgLock;
+        const results = actFirst
+          ? await forceOrder(pool, lock, act, off)
+          : (await forceOrder(pool, lock, off, act)).reverse();
+        expect(await check(results[0]!, results[1]!), winner).toBe(race[winner]);
+      }
+      expect(new Set(seen)).toEqual(new Set([race.request, race.deactivation]));
+    },
+    120_000,
+  );
   it('D67 previews, cancels confirmed video, closes the room and keeps drafts deletable', async () => {
     await query("update patients set email='m7@example.test' where id=$1", [patient]);
     const bill = await draft().expect(201);
@@ -197,6 +365,33 @@ describe('M7 chart and billing guards', () => {
       ),
     ).toHaveLength(3);
   });
+  it('D68 R7-B1 twelve parallel denials neither hang nor starve the pool, and all are audited, ten times', async () => {
+    const pool = http.app.get<DatabaseConnection>(DATABASE).pool;
+    for (let round = 0; round < 10; round += 1) {
+      patient = await pendingPatient(http.harness);
+      await link(owner.id);
+      const started = Date.now();
+      const results = await Promise.all(
+        Array.from({ length: 12 }, () => post('/patients/' + patient + '/verify')),
+      );
+      expect(results.map(({ status, body }) => [status, body.code])).toEqual(
+        Array(12).fill([403, 'SELF_ACTION_FORBIDDEN']),
+      );
+      expect(Date.now() - started).toBeLessThan(15_000);
+      await http.call('get', api + '/health').expect(200);
+      expect(
+        await query(
+          "select count(*)::int n from audit_logs where action='staff.self_action.denied' and patient_id=$1",
+          [patient],
+        ),
+      ).toEqual([{ n: 12 }]);
+      expect(pool.totalCount - pool.idleCount).toBe(0);
+      expect(
+        await query('select verification_status, status from patients where id=$1', [patient]),
+      ).toEqual([{ verification_status: 'pending', status: 'active' }]);
+      await query('delete from patient_accounts where patient_id=$1', [patient]);
+    }
+  }, 180_000);
   it('D68 denies self encounter opening and prescription signing', async () => {
     const visit = await book().expect(201);
     await query("update appointments set status='checked_in'");
@@ -256,6 +451,30 @@ describe('M7 chart and billing guards', () => {
       .send({})
       .expect(403)
       .expect(denied);
+  });
+  it('refuses clinic URLs that match static portal routes and leaves existing clinics alone', async () => {
+    const admin = await http.member([], organizationA, true);
+    const path = api + '/admin/organizations';
+    const create = (slug: string) =>
+      http
+        .call('post', path, admin.cookie)
+        .send({ name: 'Synthetic Clinic', slug, defaultTimezone: 'UTC' });
+    for (const slug of ['invoices', 'video-visits']) {
+      expect((await create(slug).expect(422)).body.code).toBe('ORG_SLUG_RESERVED');
+      expect(await query('select id from organizations where slug=$1', [slug])).toEqual([]);
+    }
+    expect(
+      await query("select id from audit_logs where action='organization.created'"),
+    ).toHaveLength(0);
+    expect((await create('invoices-clinic').expect(201)).body.slug).toBe('invoices-clinic');
+    const [{ id }] = await query(
+      "insert into organizations(name,slug) values('Synthetic Earlier','invoices') returning id",
+    );
+    const renamed = await http
+      .call('patch', path + '/' + id, admin.cookie)
+      .send({ name: 'Synthetic Renamed' })
+      .expect(200);
+    expect(renamed.body).toMatchObject({ name: 'Synthetic Renamed', slug: 'invoices' });
   });
   it.each([
     ['in_person', 10, 409],

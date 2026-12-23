@@ -4,6 +4,7 @@
 
 - **R6-14 · Pending signup at another clinic.** Repeating an unverified signup at B rotates the password but retains clinic A's chart, details and link. Consider offering B after verification or naming A in the email. Keep R6-V9 as recorded.
 - **Merged migration CI guard.** Compare existing migrations with the trusted PR base SHA. Reject edits, deletions and type changes while allowing new pairs. See [local notes](LOCAL_DEV_NOTES.md).
+- **D67 · Branch name in the cancellation preview.** Show the branch name for each visit before deactivation or duplicate marking. The preview covers every branch but shows only the time, zone and visit mode. [D67](adr/D67-inactive-charts.md)
 - **A46-F04 · Appointment picker and cancelled-visit badge.** Add both when the invoice builder supports appointment links under D62.
 
 - **D9 automatic draft invoices.** Create a draft from the appointment's service code when an appointment completes, and offer the appointment link in the invoice builder. Deferred in M5. [D62](adr/D62-defer-auto-draft-invoices.md)

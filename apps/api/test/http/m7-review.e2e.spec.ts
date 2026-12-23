@@ -1,9 +1,8 @@
 // M7 independent review probes (as-built/audits/2026-12-22-m7-review.md). Synthetic data only.
 // Ids `R7-…` match the report. Tests named "current behaviour" record what the code does today.
+// R7-A2 and R7-B1 moved to m7-guards.e2e, R7-G3 to m7-demo.e2e.
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoSetup } from '../../src/cli/demo-data';
 import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
@@ -51,13 +50,6 @@ const book = (patient: string, hours: number, visitMode = 'in_person', branchId 
       startsAt: new Date(clock.now().getTime() + hours * HOUR),
       override: { durationMinutes: 15 },
     });
-const draft = (patient: string) =>
-  post('/invoices').send({
-    branchId: primaryBranch,
-    patientId: patient,
-    discountMinor: 0,
-    items: [{ description: 'Synthetic', quantity: 1, unitPriceMinor: 10000 }],
-  });
 async function newDoctor() {
   const member = await http.member([
     { role: 'doctor', branchId: primaryBranch },
@@ -125,93 +117,6 @@ describe('M7 review probes', () => {
         ),
       ).toEqual([{ actor_user_id: desk.id }]);
     });
-
-    it('R7-A2 races deactivation against booking, issue, payment and encounter start four times each', async () => {
-      const seen: string[] = [];
-      for (let round = 0; round < 4; round += 1) {
-        // Booking.
-        let patient = await verifiedPatient(http);
-        const [visit, off] = await Promise.all([book(patient, 48 + round), deactivate(patient)]);
-        seen.push(`book ${visit.status}/${off.status}`);
-        expect([201, 422]).toContain(visit.status);
-        expect(off.status).toBe(200);
-        expect(
-          await query("select id from appointments where patient_id=$1 and status<>'cancelled'", [
-            patient,
-          ]),
-        ).toEqual([]);
-
-        // Invoice issue.
-        patient = await verifiedPatient(http);
-        const bill = await draft(patient).expect(201);
-        const [issued, off2] = await Promise.all([
-          post('/invoices/' + bill.body.id + '/issue'),
-          deactivate(patient),
-        ]);
-        seen.push(`issue ${issued.status}/${off2.status}`);
-        expect([
-          [200, 409],
-          [422, 200],
-        ]).toContainEqual([issued.status, off2.status]);
-
-        // Manual payment of the full balance.
-        patient = await verifiedPatient(http);
-        const open = await issuedInvoice(http, owner.cookie, patient);
-        const [paid, off3] = await Promise.all([
-          post('/invoices/' + open.id + '/payments').send({
-            method: 'cash',
-            amountMinor: open.totalMinor,
-          }),
-          deactivate(patient),
-        ]);
-        seen.push(`pay ${paid.status}/${off3.status}`);
-        expect(paid.status).toBe(201);
-        expect([200, 409]).toContain(off3.status);
-        if (off3.status === 200)
-          expect(await query('select status from invoices where id=$1', [open.id])).toEqual([
-            { status: 'paid' },
-          ]);
-
-        // Encounter start on a joinable video visit, with a fresh doctor each round.
-        const fresh = await newDoctor();
-        doctorId = fresh.id;
-        patient = await verifiedPatient(http);
-        const video = await book(patient, 1, 'video').expect(201);
-        const now = clock.now().getTime();
-        await query('update appointments set starts_at=$2, ends_at=$3 where id=$1', [
-          video.body.id,
-          new Date(now + 5 * MINUTE),
-          new Date(now + 20 * MINUTE),
-        ]);
-        await query(
-          "update video_sessions set opens_at=$2::timestamptz-interval '15 minutes', closes_at=$2::timestamptz+interval '50 minutes' where appointment_id=$1",
-          [video.body.id, new Date(now)],
-        );
-        const [started, off4] = await Promise.all([
-          http.call(
-            'post',
-            org + '/appointments/' + video.body.id + '/encounter',
-            fresh.member.cookie,
-          ),
-          deactivate(patient),
-        ]);
-        seen.push(`encounter ${started.status}/${off4.status}`);
-        expect([
-          [201, 409],
-          [422, 200],
-          [409, 200],
-        ]).toContainEqual([started.status, off4.status]);
-        expect(
-          await query(
-            `select p.status, a.status as visit, e.status as encounter from patients p
-               join appointments a on a.patient_id=p.id left join encounters e on e.appointment_id=a.id
-              where p.id=$1 and p.status='inactive' and (a.status='in_progress' or e.status='open')`,
-            [patient],
-          ),
-        ).toEqual([]);
-      }
-      console.info('R7-A2 outcomes', seen.join(', '));
-    }, 120_000);
 
     it('R7-A3 cancels series, video and other-branch visits with one notice and one audit row each', async () => {
       const patient = await verifiedPatient(http);
@@ -302,39 +207,6 @@ describe('M7 review probes', () => {
   });
 
   describe('D68', () => {
-    it('R7-B1 twelve parallel self-action denials neither hang nor starve the pool, and all are audited', async () => {
-      const patient = await pendingPatient(http.harness);
-      await query(
-        'insert into patient_accounts(organization_id,user_id,patient_id) values($1,$2,$3)',
-        [organizationA, owner.id, patient],
-      );
-      const started = Date.now();
-      const results = await Promise.all(
-        Array.from({ length: 12 }, () => post('/patients/' + patient + '/verify')),
-      );
-      expect(results.map(({ status, body }) => [status, body.code])).toEqual(
-        Array(12).fill([403, 'SELF_ACTION_FORBIDDEN']),
-      );
-      expect(Date.now() - started).toBeLessThan(15_000);
-      await http.call('get', api + '/health').expect(200);
-      await vi.waitFor(async () =>
-        expect(
-          await query(
-            "select count(*)::int n from audit_logs where action='staff.self_action.denied' and patient_id=$1",
-            [patient],
-          ),
-        ).toEqual([{ n: 12 }]),
-      );
-      const pool = http.app.get<DatabaseConnection>(DATABASE).pool;
-      expect(pool.totalCount - pool.idleCount).toBe(0);
-      expect(
-        await query(
-          "select verification_status, status from patients where id=$1 and verification_status='pending'",
-          [patient],
-        ),
-      ).toHaveLength(1);
-    }, 60_000);
-
     it('R7-B2 the denial row carries the operation only, no patient details', async () => {
       const patient = await pendingPatient(http.harness, organizationA, 'Leaky', 'Surname');
       await query(
@@ -563,25 +435,5 @@ describe('M7 review probes', () => {
       ).toEqual([{ password_hash: 'keep-hash', is_platform_admin: true, full_name: 'Real Admin' }]);
       expect(await query("select id from organizations where slug like 'demo-%'")).toEqual([]);
     });
-
-    it('R7-G3 a crash halfway leaves nothing, a rerun succeeds, and two concurrent runs provision once', async () => {
-      const broken = await mkdtemp(join(tmpdir(), 'clinik-r7-'));
-      try {
-        for (const name of await readdir(synthea))
-          if (name.endsWith('.json')) await copyFile(join(synthea, name), join(broken, name));
-        await writeFile(join(broken, 'zzz-broken.json'), '{"resourceType":"Bundle","entry":[{');
-        await expect(demoSetup(db(), broken, randomUUID(), start)).rejects.toThrow();
-        expect(await demoRows()).toEqual([{ orgs: 0, users: 0, patients: 0 }]);
-      } finally {
-        await rm(broken, { recursive: true, force: true });
-      }
-      const pass = randomUUID();
-      const runs = await Promise.all([
-        demoSetup(db(), synthea, pass, start),
-        demoSetup(db(), synthea, pass, start),
-      ]);
-      expect([...runs].sort((a, b) => a - b)).toEqual([0, 10]);
-      expect(await demoRows()).toEqual([{ orgs: 2, users: 8, patients: 14 }]);
-    }, 300_000);
   });
 });

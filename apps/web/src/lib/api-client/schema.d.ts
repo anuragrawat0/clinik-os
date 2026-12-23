@@ -4626,6 +4626,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Reserved organization slug or invalid time zone */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     PlatformAdminController_get: {

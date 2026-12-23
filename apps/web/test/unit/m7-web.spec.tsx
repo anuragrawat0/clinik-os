@@ -50,6 +50,12 @@ describe('M7 resourceData keeps the API problem code', () => {
     expect(displayError(problem)).toBe('Record not found.');
   });
 
+  it('explains a reserved clinic URL', () => {
+    expect(displayError(refused(422, { code: 'ORG_SLUG_RESERVED', status: 422 }))).toBe(
+      'That clinic URL is reserved. Choose a different one.',
+    );
+  });
+
   it('maps the three M7 patient problem codes to their exact messages', () => {
     expect(problemMessage({ code: 'PATIENT_HAS_OPEN_ITEMS' })).toBe(
       'Finish open visits and settle or void outstanding invoices before deactivating this record.',
