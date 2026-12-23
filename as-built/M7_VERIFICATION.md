@@ -2,7 +2,7 @@
 
 Branch `m7-demo`, starting at `3c7c5c75f97c1b2b9bf51976312262e5ad0e3163`. All work is local and uncommitted. The temporary copy includes non-ignored untracked files. The audit report and three A46 suites were already untracked at the start. Only the listed A46 test changes apply. The audit report itself is untouched.
 
-**Review fixes are complete: see [final fixes](#final-fixes--2026-12-23). The fresh-clone gate is pending the owner's commit.**
+**Review fixes are complete: see [final fixes](#final-fixes--2026-12-23). The [fresh-clone gate](#fresh-clone-gate--2026-12-24) passed on `cd1c307965cbc53d7ef4698e2c2691d82b936599`.**
 
 Provenance: every section above [Finish session](#finish-session--2026-12-22) records Astra's results, which were not rerun in the finish session. The finish session records only checks run there.
 
@@ -42,7 +42,7 @@ Final line numbers below. The new standalone M7 suites cover D67 races, legacy b
 - In a non-IST browser near midnight UTC, compare claim timeline, payment history and both record dates with the clinic date. Try removing a doctor during an otherwise unblocked video join window. Expect 409.
 - Preview deactivation and duplicate marking on a spare synthetic chart. Check a blocked open item, later cancellation, rebooking guidance and one notice. Confirm staff self-actions are forbidden and audited. Pending invitation visibility after reload remains in BACKLOG.
 - Owner manual Stripe test mode still requires a card payment, webhook settlement and resend without duplicate credit. Real Daily requires a card for joining. Check two participants, expiry, End, hosted deletion, ejection, participant renaming, recording and screen sharing. See D70 for exactly what the owner observed.
-- After commit, run the true fresh-clone gate. M0–M6 await the owner’s actual PR #24 run URL and coverage. M7 CI is pending: owner adds the URL after the PR's CI run.
+- M0–M6 await the owner’s actual PR #24 run URL and coverage. M7 CI is pending: owner adds the URL after the PR's CI run.
 
 ## Spot-reverts
 
@@ -281,3 +281,73 @@ Log 2: 10280 lines, 0 matching lines
 An earlier pair both exited 1, with 1,141 of 1,142 API tests passing and the web suite not reached. R7-G3 then imported the full Synthea set in every round. With five workers, the first run held the setup lock for longer than the 10 s statement timeout, so the waiting run was cancelled. Only the test fixture changed.
 
 **Remaining limit.** The same can happen to two real `demo:setup` runs started together on a slow machine. The waiting run fails before it writes anything and can be repeated.
+
+## Fresh-clone gate · 2026-12-24
+
+**Passed on the second attempt, on commit `cd1c307965cbc53d7ef4698e2c2691d82b936599`.** Times are UTC on 2026-12-23.
+
+| Attempt | Result                                                                        |
+| ------- | ----------------------------------------------------------------------------- |
+| 1       | Stopped at startup: Windows reserved port 5432, no workflow ran.              |
+| 2       | Every step below passed on its first run, from a new clone and fresh volumes. |
+
+Before attempt 2 the owner fixed the Windows port reservation. Ports 1025, 3000, 3001, 5432, 8025, 9000 and 9001 were checked and free, and `clinik-os` was stopped.
+
+### Setup
+
+- The clone came from the local repository. HEAD matched the owner's commit, and the clone was clean before and after.
+- All 28 migration SQL files are LF, with 0 CR bytes.
+- No `.env.host`. `.env` came from `.env.example` with fake Stripe and Daily and the synthetic webhook secret from `ci.yml`.
+- The default subnet was held by the stopped `clinik-os` network, so the run used `COMPOSE_SUBNET=172.29.0.0/24` and `WEB_IP=172.29.0.10`.
+- `GITHUB_ACTIONS=true` was set for the Playwright commands because WF-2 and WF-3 skip themselves without it. No GitHub run is implied. Skipped or flaky tests would have stopped the gate. There were none.
+- The host install and build ran beside the image build. The image build could reuse Docker layers cached by attempt 1.
+
+### Compose workflows
+
+```text
+pnpm install --frozen-lockfile && pnpm build   exit 0
+docker compose up --build -d                   exit 0
+Web, API via web, MinIO, worker                healthy; API port 3001 not published
+Migration down, up and API recovery            exit 0
+WF-1                                           passed
+Browser auth-form and security-header specs    31 passed (22.2s)
+WF-2                                           1 passed (30.0s)
+WF-3                                           1 passed (33.7s)
+WF-4                                           1 passed (26.0s)
+WF-5                                           1 passed (19.6s)
+WF-6                                           1 passed (30.1s)
+```
+
+The OpenAPI and client files were unchanged after the build.
+
+### Security suites (roadmap §0.2)
+
+Run in the clone with `VITEST_MAX_WORKERS=5` after the first stack was removed: 21:11:27–21:24:30, exit 0, **810 API tests in 59 files passed**, none failed or skipped. The selection is every file in `test/db` plus these files:
+
+| Suite                               | Main files                                                                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tenant isolation                    | `tenancy-slice2-review`, `auth`, `m2-audit`, `m2a-*`, `m2b-availability`, `m2c-appointments`, `m3b`, `m4-m6-audit`, `m6-portal`, `m6-review` |
+| RBAC                                | `rbac`, `rbac-matrix-review`, `access-review`, `route-coverage`, `m2a-route-coverage`, `guards`, `m5-review`                                 |
+| RLS                                 | `foundations`, `roles`, `m1a`, `schema-invariants`, `m3-audit.int`, `m4-m6-audit.int`                                                        |
+| R1–R6, exclusion and composite keys | `m1a`, `m2c.int`, `m3a-emr.int`, `m3b.int`, `m5-billing.int`, `m5-review.int`                                                                |
+| Worker W1–W4                        | `foundations`, `worker`, `m2d-notifications`, `m2d-review`, `job-handler-imports`                                                            |
+| Clinical-read audit                 | `m3a-emr`, `m3a-review`, `m3b`, `m3b-review`, `m3-audit`, `m4-telehealth`, `m4-review`, `clinical-read-access`, `tenant-work`, `m7-guards`   |
+| Webhook                             | `m5-stripe`, `m5-billing`, `m5-review`                                                                                                       |
+
+### Demo setup
+
+On recreated volumes, `demo:setup` exited 0 twice. The first run added 10 appointments and the second added 0. Row counts in all 37 public tables were identical after both runs.
+
+The script's own check for running containers stopped it once before this step. Testcontainers' cleanup container was still up for about ten seconds after the suites. No stack or `demo:setup` had started, so nothing was repeated. The step ran once the container had exited.
+
+### PHI scan and cleanup
+
+```text
+Stack 1  API, web, worker, PostgreSQL  1175 lines  0 matching lines
+Stack 2  API, web, worker, PostgreSQL   276 lines  0 matching lines
+Stack 1  every service                 1206 lines  0 matching lines
+Stack 2  every service                  303 lines  0 matching lines
+Security suites                       10314 lines  0 matching lines
+```
+
+The build, workflow and demo setup output also had 0 matches. `docker compose -p clinik-smoke down -v --rmi local` exited 0. No `clinik-smoke` containers, volumes, networks or images remain. `clinik-os` was not touched.
