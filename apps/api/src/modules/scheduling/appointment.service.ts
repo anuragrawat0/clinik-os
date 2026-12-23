@@ -1,3 +1,4 @@
+import { preventSelfAction } from '../../core/access/self-action';
 import { createHash } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, lte, ne, or, sql } from 'drizzle-orm';
@@ -94,6 +95,7 @@ export class AppointmentService {
         doctorUserId: doctors.userId,
         doctorName: doctors.displayName,
         firstName: patients.firstName,
+        patientStatus: patients.status,
         lastName: patients.lastName,
         branchName: branches.name,
         timezone: branches.timezone,
@@ -453,6 +455,43 @@ export class AppointmentService {
     return result(row);
   }
 
+  private futureVisits(actor: TenantOperation, patientId: string, now: Date) {
+    return and(
+      eq(appointments.organizationId, actor.orgId),
+      eq(appointments.patientId, patientId),
+      inArray(appointments.status, movableStatuses),
+      gt(appointments.startsAt, now),
+    );
+  }
+
+  async cancellationPreview(actor: TenantOperation, patientId: string) {
+    return actor.tx
+      .select({
+        startsAt: appointments.startsAt,
+        timezone: branches.timezone,
+        visitMode: appointments.visitMode,
+      })
+      .from(appointments)
+      .innerJoin(
+        branches,
+        and(eq(branches.organizationId, actor.orgId), eq(branches.id, appointments.branchId)),
+      )
+      .where(this.futureVisits(actor, patientId, this.clock.now()))
+      .orderBy(asc(appointments.startsAt));
+  }
+
+  async cancelForInactiveChart(actor: TenantOperation, patientId: string, meta: RequestMeta) {
+    const now = this.clock.now();
+    const visits = await actor.tx
+      .select()
+      .from(appointments)
+      .where(this.futureVisits(actor, patientId, now))
+      .orderBy(asc(appointments.id))
+      .for('update');
+    for (const visit of visits)
+      await this.changeStatus(actor, visit, 'cancelled', meta, now, 'clinic_request');
+  }
+
   async cancelForPatient(
     actor: TenantOperation & { patientId: string },
     id: string,
@@ -480,6 +519,9 @@ export class AppointmentService {
     const locked = await this.organization.lockForMember(actor, 'clinical.write');
     const entry = await this.load(locked, id);
     requireAppointmentScope(locked, 'clinical.write', this.selectionTarget(entry));
+    await preventSelfAction(locked, entry.appointment.patientId, this.audit, 'encounter.open');
+    if (entry.patientStatus !== 'active')
+      throw new HttpException({ code: 'PATIENT_INACTIVE' }, 422);
     if (entry.appointment.status === 'in_progress')
       throw new HttpException({ code: 'ENCOUNTER_ALREADY_EXISTS' }, 409);
     const now = this.clock.now();
@@ -504,6 +546,8 @@ export class AppointmentService {
     const locked = await this.organization.lockForMember(actor, permission);
     const entry = await this.load(locked, id);
     requireAppointmentScope(locked, permission, this.selectionTarget(entry));
+    if (to === 'checked_in' && entry.patientStatus !== 'active')
+      throw new HttpException({ code: 'PATIENT_INACTIVE' }, 422);
     if (to === 'checked_in' && entry.appointment.visitMode === 'video')
       throw new HttpException({ code: 'INVALID_TRANSITION' }, 409);
     assertStatus(entry.appointment.status, from);

@@ -43,3 +43,8 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D63](D63-patient-registration.md)           | Patient registration and email verification         | Accepted, implemented | RBAC_MATRIX §3.3, D6                                     |
 | [D64](D64-duplicate-handling.md)             | Staff-only duplicate handling                       | Accepted, implemented | D6, D19                                                  |
 | [D65](D65-cancellation-window.md)            | Patient cancellations more than 24 hours ahead      | Accepted, implemented | A14, D41, D55                                            |
+| [D66](D66-foreign-key-validation.md)         | Foreign keys on populated FORCE RLS tables          | Accepted, implemented | D21, DATABASE_DESIGN §11                                 |
+| [D67](D67-inactive-charts.md)                | Inactive charts and open items                      | Accepted, implemented | D19, D41, D43, D55, D64                                  |
+| [D68](D68-staff-self-actions.md)             | Staff actions on a linked personal chart            | Accepted, implemented | D57, RBAC_MATRIX §3                                      |
+| [D69](D69-demo-seed.md)                      | CLI-only synthetic demo fixtures                    | Accepted, implemented | D18, D24, D40                                            |
+| [D70](D70-demo-gate.md)                      | Pre-commit gate and provider evidence               | Accepted              | DEVELOPMENT_ROADMAP §0, D24, D25                         |

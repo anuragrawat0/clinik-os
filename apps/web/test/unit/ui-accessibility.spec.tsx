@@ -1,5 +1,8 @@
 import { expect, type Browser, type Page } from '@playwright/test';
+import { QRCodeSVG } from 'qrcode.react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
+import type { components } from '@/lib/api-client/schema';
 import { launchChromiumFixture, skipChromiumFixture } from './chromium-fixture';
 
 const origin = 'http://clinik.test';
@@ -18,6 +21,7 @@ const patient = {
   verificationStatus: 'pending',
 };
 const emptyPage = { items: [], nextCursor: null };
+type Schema = components['schemas'];
 const existingPatient = {
   ...patient,
   id: '00000000-0000-4000-8000-000000000002',
@@ -934,6 +938,39 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
     },
   );
 
+  it('links one clinic home to registration and login and copies that same URL from its QR card', async () => {
+    await page.route('**/api/v1/portal/orgs/test-clinic', (route) =>
+      route.fulfill({
+        json: {
+          name: 'Test Clinic',
+          branches: [{ id: 'one', name: 'East clinic', timezone: 'Asia/Kolkata', doctors: [] }],
+        },
+      }),
+    );
+    await mount('/portal/test-clinic');
+    await expect(page.getByText('East clinic')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Register' })).toHaveAttribute(
+      'href',
+      '/portal/test-clinic/register',
+    );
+    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: (text: string) => {
+            document.body.dataset.copied = text;
+          },
+        },
+      }),
+    );
+    await mount('/registration-card');
+    await expect(page.locator('svg[role=img]')).toBeVisible();
+    await page.getByRole('button', { name: 'Copy' }).click();
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-copied',
+      origin + '/portal/test-clinic',
+    );
+  });
   it('shows a phone example before submission and sends compact international numbers from the portal', async () => {
     const requests: unknown[] = [];
     await account('org_owner', 401);
@@ -1183,6 +1220,24 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
+  });
+
+  it('previews the future cancellations in branch time before a desk decision', async () => {
+    await page.route('**/patients/*?previewCancellation=true', (route) =>
+      route.fulfill({
+        json: {
+          ...patient,
+          cancellationVisits: [
+            { startsAt: '2031-07-01T23:30:00Z', timezone: 'Asia/Kolkata', visitMode: 'video' },
+          ],
+        },
+      }),
+    );
+    await mount(`${clinic}/patients/${patient.id}`);
+    await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Deactivate patient' });
+    await expect(dialog).toContainText('Jul 2, 2031, 5:00 AM');
+    await expect(dialog).toContainText('Rebook any needed visits on the surviving chart');
   });
 
   it('keeps deactivation open while busy and sends exactly one request on a double click', async () => {
@@ -1631,5 +1686,304 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
         existingPatientId: existingPatient.id,
       },
     ]);
+  }, 10_000);
+
+  // M7 web coverage. Responses follow the generated API schema and problem-details filter.
+  const stamp = '2031-06-01T09:00:00.000Z';
+  const patientDto = {
+    ...patient,
+    status: 'active',
+    verificationStatus: 'pending',
+    organizationId: '00000000-0000-4000-8000-0000000000aa',
+    verifiedAt: null,
+    verifiedBy: null,
+    sourceSystem: 'portal',
+    deceasedAt: null,
+    createdAt: stamp,
+    updatedAt: stamp,
+  } satisfies Schema['PatientDto'];
+  const problem = (status: number, title: string, code: string, instance: string) => ({
+    type: 'about:blank',
+    title,
+    status,
+    detail: 'The request could not be completed.',
+    instance,
+    code,
+    requestId: 'request-1',
+  });
+  const futureVisits = [
+    { startsAt: '2031-07-01T23:30:00.000Z', timezone: 'Asia/Kolkata', visitMode: 'video' },
+    { startsAt: '2031-07-03T04:30:00.000Z', timezone: 'Asia/Kolkata', visitMode: 'in_person' },
+  ] satisfies Schema['CancellationVisitDto'][];
+  const qrPaths = (value: string) =>
+    [
+      ...renderToStaticMarkup(<QRCodeSVG value={value} size={144} marginSize={4} />).matchAll(
+        / d="([^"]+)"/g,
+      ),
+    ].map((match) => match[1]);
+
+  it('M7 shows the registration card, its QR and its link to owners and administrators only', async () => {
+    const organization = {
+      id: 'test-org',
+      name: 'Test Clinic',
+      status: 'active',
+      slug: 'test-clinic',
+      defaultTimezone: 'Asia/Kolkata',
+      currency: 'INR',
+      createdAt: stamp,
+      updatedAt: stamp,
+    } satisfies Schema['OrganizationDto'];
+    await page.route(`**${api}`, (route) => route.fulfill({ json: organization }));
+    await page.route(`**${api}/members`, (route) => route.fulfill({ json: [] }));
+    const url = `${origin}/portal/test-clinic`;
+    const expected = qrPaths(url);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(qrPaths(`${origin}/portal/other-clinic`)).not.toEqual(expected);
+    for (const role of ['org_owner', 'org_admin', 'branch_manager', 'doctor', 'receptionist']) {
+      const orgWide = role === 'org_owner' || role === 'org_admin';
+      await page.route('**/api/v1/auth/me', (route) =>
+        route.fulfill({
+          json: {
+            user: { id: 'user-1', fullName: 'Synthetic Staff', isPlatformAdmin: false },
+            memberships: [
+              {
+                organizationId: 'test-org',
+                organizationSlug: 'test-clinic',
+                organizationName: 'Test Clinic',
+                roles: [{ role, branchId: orgWide ? null : 'branch-1' }],
+              },
+            ],
+            patientProfiles: [],
+          },
+        }),
+      );
+      await mount(`${clinic}/settings`);
+      const card = page.getByText('Patient registration link', { exact: true });
+      if (!orgWide) {
+        await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+        await expect(card).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Copy' })).toHaveCount(0);
+        continue;
+      }
+      await expect(card).toBeVisible();
+      await expect(page.getByRole('link', { name: url, exact: true })).toHaveAttribute('href', url);
+      await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+      const qr = page.getByRole('img', { name: 'Scan to register at this clinic' });
+      await expect(qr).toBeVisible();
+      expect(
+        await qr
+          .locator('path')
+          .evaluateAll((paths) => paths.map((path) => path.getAttribute('d'))),
+        role,
+      ).toEqual(expected);
+    }
+  }, 20_000);
+
+  it('M7 tells patients on the sign-in page to use their clinic registration link', async () => {
+    await mount('/login');
+    await expect(page.getByRole('link', { name: 'Forgot your password?' })).toBeVisible();
+    await expect(
+      page.getByText("New patient? Use your clinic's registration link.", { exact: true }),
+    ).toBeVisible();
+  });
+
+  it('M7 lists the future visits in branch time and confirms before marking a duplicate', async () => {
+    const marks: unknown[] = [];
+    const match = {
+      id: existingPatient.id,
+      mrn: existingPatient.mrn,
+      firstName: existingPatient.firstName,
+      lastName: existingPatient.lastName,
+      dateOfBirth: existingPatient.dateOfBirth,
+      status: 'active',
+      reasons: ['name'],
+    } satisfies Schema['DuplicateMatchDto'];
+    await page.route(`**${api}/patients/search`, (route) =>
+      route.fulfill({
+        json: { items: [patientDto], nextCursor: null } satisfies Schema['PatientPageDto'],
+      }),
+    );
+    await page.route(`**${api}/patients/${patient.id}/possible-duplicates*`, (route) =>
+      route.fulfill({
+        json: {
+          items: [match],
+          nextCursor: null,
+          truncated: false,
+        } satisfies Schema['DuplicatePageDto'],
+      }),
+    );
+    await page.route('**/patients/*?previewCancellation=true', (route) =>
+      route.fulfill({
+        json: { ...patientDto, cancellationVisits: futureVisits } satisfies Schema['PatientDto'],
+      }),
+    );
+    await page.route('**/mark-duplicate', async (route) => {
+      marks.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ...patientDto, status: 'inactive' } });
+    });
+    await mount(`${clinic}/patients/verification-queue`);
+    await page.getByRole('combobox', { name: 'Existing patient' }).selectOption(existingPatient.id);
+    const submit = page.getByRole('button', { name: 'Mark duplicate', exact: true });
+    await expect(submit).toBeEnabled();
+    await submit.click();
+    const dialog = page.getByRole('dialog', { name: 'Mark duplicate' });
+    const visits = dialog.getByRole('listitem');
+    await expect(visits).toHaveCount(2);
+    await expect(visits.nth(0)).toContainText('Jul 2, 2031, 5:00 AM · Asia/Kolkata · Video');
+    await expect(visits.nth(1)).toContainText('Jul 3, 2031, 10:00 AM · Asia/Kolkata · In person');
+    await expect(dialog).toContainText('Rebook any needed visits on the surviving chart');
+    expect(marks).toEqual([]);
+    await dialog.getByRole('button', { name: 'Confirm cancellation and mark duplicate' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => marks).toEqual([{ existingPatientId: existingPatient.id }]);
+  }, 10_000);
+
+  it('M7 lists every future visit in the deactivate dialog before the request', async () => {
+    const deactivations: unknown[] = [];
+    await page.route('**/patients/*?previewCancellation=true', (route) =>
+      route.fulfill({
+        json: { ...patientDto, cancellationVisits: futureVisits } satisfies Schema['PatientDto'],
+      }),
+    );
+    await page.route('**/deactivate', async (route) => {
+      deactivations.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ...patientDto, status: 'inactive' } });
+    });
+    await mount(`${clinic}/patients/${patient.id}`);
+    await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Deactivate patient' });
+    const visits = dialog.getByRole('listitem');
+    await expect(visits).toHaveCount(2);
+    await expect(visits.nth(0)).toContainText('Jul 2, 2031, 5:00 AM · Asia/Kolkata · Video');
+    await expect(visits.nth(1)).toContainText('Jul 3, 2031, 10:00 AM · Asia/Kolkata · In person');
+    expect(deactivations).toEqual([]);
+    await dialog.getByRole('combobox', { name: 'Reason' }).selectOption('patient_request');
+    await dialog.getByRole('button', { name: 'Deactivate', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(deactivations).toEqual([{ reasonCode: 'patient_request' }]);
+  });
+
+  it.each([
+    [
+      409,
+      'CONFLICT',
+      'PATIENT_HAS_OPEN_ITEMS',
+      'Finish open visits and settle or void outstanding invoices before deactivating this record.',
+    ],
+    [
+      403,
+      'FORBIDDEN',
+      'SELF_ACTION_FORBIDDEN',
+      'Ask another authorized staff member to perform this action on your record.',
+    ],
+    [403, 'FORBIDDEN', 'CSRF_REJECTED', 'Reload the page before trying again.'],
+  ])(
+    'M7 keeps the deactivate dialog open and shows the message for %i %s %s',
+    async (status, title, code, message) => {
+      const instance = `/api/v1/orgs/test-org/patients/${patient.id}/deactivate`;
+      await page.route('**/deactivate', (route) =>
+        route.fulfill({ status, json: problem(status, title, code, instance) }),
+      );
+      await mount(`${clinic}/patients/${patient.id}`);
+      await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Deactivate patient' });
+      await expect(dialog).toContainText('No future visits to cancel.');
+      await dialog.getByRole('combobox', { name: 'Reason' }).selectOption('patient_request');
+      await dialog.getByRole('button', { name: 'Deactivate', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toHaveText(message);
+      await expect(dialog).toBeVisible();
+    },
+  );
+
+  it('M7 shows the inactive record message when Today check-in is refused', async () => {
+    const detail = await mockSchedule('receptionist');
+    await page.route(`**${api}/appointments?*`, (route) => route.fulfill({ json: [detail] }));
+    await page.route(`**${api}/appointments/${detail.id}/check-in`, (route) =>
+      route.fulfill({
+        status: 422,
+        json: problem(
+          422,
+          'UNPROCESSABLE_ENTITY',
+          'PATIENT_INACTIVE',
+          `/api/v1/orgs/test-org/appointments/${detail.id}/check-in`,
+        ),
+      }),
+    );
+    await mount(`${clinic}/today`);
+    await page.getByRole('button', { name: 'Check in' }).click();
+    await expect(page.getByRole('alert')).toHaveText('This patient record is inactive.');
+    await expect(page.getByText('Contact the clinic')).toHaveCount(0);
+  });
+
+  const forbiddenReads = [
+    ['patient search', `${clinic}/patients`, `**${api}/patients/search`],
+    ['verification queue', `${clinic}/patients/verification-queue`, `**${api}/patients/search`],
+    ['registration', `${clinic}/patients/new`, `**${api}`],
+    ['patient profile', `${clinic}/patients/${patient.id}`, `**${api}/patients/${patient.id}`],
+    ['doctor list', `${clinic}/doctors`, new RegExp(`${api}/doctors(?:\\?.*)?$`)],
+    ['doctor profile', `${clinic}/doctors/doctor-1`, `**${api}/doctors/doctor-1`],
+  ] as const;
+  it.each(
+    forbiddenReads.flatMap(([name, path, read]) => [
+      [name, 'a FORBIDDEN problem', path, read, true],
+      [name, 'no body', path, read, false],
+    ]),
+  )('M7 shows Page not found on the %s for a 403 with %s', async (_, __, path, read, withBody) => {
+    await page.route(read, (route) =>
+      withBody
+        ? route.fulfill({
+            status: 403,
+            json: problem(403, 'FORBIDDEN', 'FORBIDDEN', '/api/v1/orgs/:orgId/patients'),
+          })
+        : route.fulfill({ status: 403, body: '' }),
+    );
+    await mount(path);
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page.getByText("You don't have permission for this action.")).toHaveCount(0);
+  });
+
+  it('M7 shows the self-action message when prescription signing is refused', async () => {
+    await account('doctor');
+    await mockVisit('appointment-1');
+    const draft = {
+      id: '00000000-0000-4000-8000-000000000010',
+      status: 'draft',
+      signedAt: null,
+      notes: null,
+      items: [
+        {
+          id: '00000000-0000-4000-8000-000000000011',
+          medicationDisplay: 'Synthetic medicine one',
+          medicationCodeSystem: null,
+          medicationCode: null,
+          dose: null,
+          route: null,
+          frequency: null,
+          durationDays: null,
+          quantity: null,
+          refills: 0,
+          instructions: null,
+        },
+      ],
+    } satisfies Schema['PrescriptionDto'];
+    const signs: string[] = [];
+    const encounter = `${api}/encounters/encounter-1`;
+    await page.route(`**${encounter}/prescriptions`, (route) => route.fulfill({ json: [draft] }));
+    await page.route(`**${encounter}/prescriptions/${draft.id}/sign`, (route) => {
+      signs.push(route.request().method());
+      return route.fulfill({
+        status: 403,
+        json: problem(403, 'FORBIDDEN', 'SELF_ACTION_FORBIDDEN', '/api/v1/orgs/:orgId/encounters'),
+      });
+    });
+    await mount(`${clinic}/appointments/appointment-1/encounter`);
+    await page.getByRole('button', { name: 'Sign prescription' }).click();
+    await expect(
+      page.getByRole('alert').filter({
+        hasText: 'Ask another authorized staff member to perform this action on your record.',
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("You don't have permission for this action.")).toHaveCount(0);
+    expect(signs).toEqual(['POST']);
   }, 10_000);
 });

@@ -69,6 +69,7 @@ export class PlatformAdminController {
   @ApiBody({ type: CreateOrganizationDto })
   @ApiCreatedResponse({ type: ProvisionedOrganizationDto })
   @ApiResponse({ status: 409, description: 'Organization slug already in use' })
+  @ApiResponse({ status: 422, description: 'Reserved organization slug or invalid time zone' })
   async create(
     @CurrentAuth() auth: SessionContext,
     @Body() body: unknown,

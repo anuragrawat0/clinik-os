@@ -3,6 +3,8 @@
 import { isStaffRole } from '@clinik/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
+import { useHydrated } from '@/components/auth/use-hydrated';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -151,6 +153,7 @@ function Settings() {
           </form>
         </Card>
       )}
+      {org.data && <RegistrationLink slug={membership.organizationSlug} />}
       {transferred && <Notice>Ownership transferred.</Notice>}
       {canTransfer && (
         <Card className="mb-4 grid gap-4">
@@ -220,5 +223,49 @@ function Settings() {
         </FormDialog>
       )}
     </>
+  );
+}
+
+export function RegistrationLink({ slug }: { slug: string }) {
+  const hydrated = useHydrated();
+  const [notice, setNotice] = useState('');
+  const url = hydrated
+    ? new URL('/portal/' + encodeURIComponent(slug), window.location.origin).href
+    : '';
+  return (
+    <Card className="mb-4 grid gap-4">
+      <CardTitle>Patient registration link</CardTitle>
+      {url && (
+        <div className="flex flex-wrap items-center gap-5">
+          <QRCodeSVG
+            value={url}
+            size={144}
+            marginSize={4}
+            title="Scan to register at this clinic"
+            role="img"
+          />
+          <div className="grid min-w-0 flex-1 gap-3">
+            <a className="wrap-anywhere text-primary underline" href={url}>
+              {url}
+            </a>
+            <Button
+              className="w-fit"
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setNotice('Link copied.');
+                } catch {
+                  setNotice('Select the link above and copy it manually.');
+                }
+              }}
+            >
+              Copy
+            </Button>
+            <span aria-live="polite">{notice}</span>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

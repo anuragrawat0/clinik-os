@@ -568,6 +568,7 @@ export class InvitationService {
     meta: RequestMeta,
   ) {
     if (!(await lockPendingRegistration(tx, userId))) unauthenticated();
+    await this.sessions.revokeAllForUser(userId, { meta, reason: 'registration_claimed' }, tx);
     const now = this.clock.now();
     await tx
       .update(authTokens)

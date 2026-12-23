@@ -18,6 +18,7 @@ export type Profile = TenantOperation & {
   verified: boolean;
   slug: string;
   clinic: string;
+  timezone: string;
   reference: string;
 };
 type Selector = { reference: string } | { slug: string } | { appointmentId: string };
@@ -77,6 +78,7 @@ export class PortalAccess {
             orgId: patientAccounts.organizationId,
             slug: organizations.slug,
             clinic: organizations.name,
+            timezone: organizations.defaultTimezone,
           })
           .from(patientAccounts)
           .innerJoin(organizations, eq(organizations.id, patientAccounts.organizationId))
@@ -127,6 +129,7 @@ export class PortalAccess {
           const profile = {
             ...operation(tx, orgId, userId, (cb) => hooks.push(cb)),
             clinic,
+            timezone: link.timezone,
             slug,
             reference,
             patientId: patient.patientId,
@@ -149,6 +152,7 @@ export class PortalAccess {
       return {
         patientId: profile.reference,
         clinic: profile.clinic,
+        timezone: profile.timezone,
         slug: profile.slug,
         verified: profile.verified,
       };

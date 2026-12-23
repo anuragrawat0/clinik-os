@@ -20,6 +20,9 @@ import {
   type updateOrganizationInput,
 } from './tenancy.dto';
 
+// These slugs match static web routes under /portal and would hide the clinic's own pages.
+const reservedSlugs: ReadonlySet<string> = new Set(['invoices', 'video-visits']);
+
 export type OrganizationActor = { orgId: string; userId: string; tx: TenantTransaction };
 
 export async function lockOrganization(tx: TenantTransaction, orgId: string) {
@@ -81,6 +84,7 @@ export class OrganizationService {
     input: { name: string; slug: string; defaultTimezone: string },
     meta: RequestMeta,
   ) {
+    if (reservedSlugs.has(input.slug)) throw new HttpException({ code: 'ORG_SLUG_RESERVED' }, 422);
     const [org] = await tx
       .insert(organizations)
       .values({ ...input, defaultTimezone: validateTimezone(input.defaultTimezone) })

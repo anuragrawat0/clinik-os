@@ -21,6 +21,7 @@ import { CLOCK, type Clock } from '../../core/clock/clock';
 import { branches } from '../../core/db/schema/m1a';
 import { doctors } from '../../core/db/schema/m2a';
 import { availabilityExceptions, availabilityRules } from '../../core/db/schema/m2b';
+import { videoSessions } from '../../core/db/schema/m4';
 import { appointments } from '../../core/db/schema/m2c';
 import { DomainEventBus, type DomainEvents, type EventContext } from '../../core/events';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
@@ -140,8 +141,26 @@ export class AvailabilityService implements OnModuleInit {
                     or(
                       inArray(appointments.status, ['checked_in', 'in_progress']),
                       and(
-                        sql`${appointments.startsAt} > ${now}::timestamptz`,
-                        blockedAppointmentTimes(),
+                        inArray(appointments.status, ['scheduled', 'confirmed']),
+                        or(
+                          sql`${appointments.endsAt} > ${now}::timestamptz`,
+                          and(
+                            eq(appointments.visitMode, 'video'),
+                            exists(
+                              tx
+                                .select({ id: videoSessions.id })
+                                .from(videoSessions)
+                                .where(
+                                  and(
+                                    eq(videoSessions.organizationId, orgId),
+                                    eq(videoSessions.appointmentId, appointments.id),
+                                    ne(videoSessions.status, 'ended'),
+                                    sql`${videoSessions.closesAt} > ${now}::timestamptz`,
+                                  ),
+                                ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),

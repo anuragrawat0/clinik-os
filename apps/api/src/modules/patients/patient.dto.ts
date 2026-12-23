@@ -111,7 +111,14 @@ export class PatientCreateDto extends DemographicsDto {
   @ApiPropertyOptional({ type: Boolean, default: false }) declare acknowledgeDuplicates?: boolean;
 }
 export class PatientPatchDto extends PartialType(DemographicsDto) {}
+class CancellationVisitDto {
+  @ApiProperty({ type: Date }) startsAt!: Date;
+  @ApiProperty({ type: String }) timezone!: string;
+  @ApiProperty({ enum: ['video', 'in_person'] }) visitMode!: 'video' | 'in_person';
+}
 export class PatientDto extends DemographicsDto {
+  @ApiPropertyOptional({ type: [CancellationVisitDto] })
+  cancellationVisits?: CancellationVisitDto[];
   @ApiPropertyOptional({
     type: String,
     example: '+12025550101',

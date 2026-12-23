@@ -40,7 +40,12 @@ type CheckoutRequest = {
   amountMinor: number;
   requestId: string | undefined;
 };
-type Located = { orgId: string; clinic: string; invoice: typeof invoices.$inferSelect };
+type Located = {
+  orgId: string;
+  clinic: string;
+  timezone: string;
+  invoice: typeof invoices.$inferSelect;
+};
 
 export function invoiceRevision(view: PortalInvoiceDto) {
   return createHash('sha256').update(JSON.stringify(view)).digest('hex');
@@ -88,7 +93,11 @@ export class PortalBillingService {
   /** Invoices of the patient linked to this user in `orgId`, active verified profiles only. */
   private ownInvoices(tx: TenantTransaction, orgId: string, userId: string) {
     return tx
-      .select({ invoice: invoices, clinic: organizations.name })
+      .select({
+        invoice: invoices,
+        clinic: organizations.name,
+        timezone: organizations.defaultTimezone,
+      })
       .from(invoices)
       .innerJoin(
         patientAccounts,
@@ -113,7 +122,7 @@ export class PortalBillingService {
       );
   }
 
-  private async view(tx: TenantTransaction, { orgId, clinic, invoice }: Located) {
+  private async view(tx: TenantTransaction, { orgId, clinic, timezone, invoice }: Located) {
     // One transaction is one connection: queries run one after another.
     const items = await tx
       .select()
@@ -143,6 +152,7 @@ export class PortalBillingService {
       id: invoice.id,
       organizationId: orgId,
       clinic,
+      timezone,
       invoiceNumber: invoice.invoiceNumber ?? '',
       status,
       issuedAt: invoice.issuedAt ?? invoice.createdAt,
@@ -332,9 +342,8 @@ export class PortalBillingService {
       if (previous && previous.expiresAt > now) {
         if (previous.route !== checkoutRoute || !previous.requestHash.equals(hash))
           throw new HttpException({ code: 'IDEMPOTENCY_KEY_REUSED' }, 422);
-        return {
-          replay: { status: previous.responseStatus, body: previous.responseBody as CheckoutDto },
-        };
+        // D60: even a matching key must recheck ownership, balance and live session state.
+        // settleEarlierSessions runs outside the transaction and reuses an open URL.
       }
       const [row] = await this.ownInvoices(tx, orgId, userId).where(
         and(eq(invoices.organizationId, orgId), eq(invoices.id, invoiceId)),
@@ -346,7 +355,6 @@ export class PortalBillingService {
         conflict('INVOICE_NOT_PAYABLE_ONLINE');
       return { invoice: row.invoice, earlier: await this.stripePayments(tx, orgId, invoiceId) };
     });
-    if ('replay' in prepared) return prepared.replay;
     const { invoice, earlier } = prepared;
 
     const open = await this.settleEarlierSessions(request, invoice, earlier);
@@ -547,7 +555,8 @@ export class PortalBillingService {
         );
       if (!winner || winner.route !== checkoutRoute || !winner.requestHash.equals(hash))
         throw new HttpException({ code: 'IDEMPOTENCY_KEY_REUSED' }, 422);
-      return { status: winner.responseStatus, body: winner.responseBody as CheckoutDto };
+      // A matching key may still hold the URL of an expired session. Return only the live offer.
+      return { status: winner.responseStatus, body };
     }
     return { status: stored.responseStatus, body };
   }

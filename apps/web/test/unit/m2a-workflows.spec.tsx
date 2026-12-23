@@ -354,6 +354,7 @@ describe('M2a patient workflows', () => {
   });
 
   it('marks a patient duplicate with only existingPatientId', async () => {
+    ui.records.set('patients', { ...patient, cancellationVisits: [] });
     ui.pages.set('search', [{ items: [patient], nextCursor: null } as Page]);
     ui.pages.set('duplicates', [{ items: [match, inactiveMatch], nextCursor: null } as Page]);
     ui.fetch.mockResolvedValueOnce(Response.json({ ...patient, status: 'inactive' }));
@@ -385,6 +386,7 @@ describe('M2a patient workflows', () => {
   });
 
   it('blocks duplicate deactivation without an existing patient and excludes the target from search', async () => {
+    ui.records.set('patients', { ...patient, cancellationVisits: [] });
     const screen = (
       <DeactivatePatientDialog
         orgId={orgId}

@@ -25,7 +25,7 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
   beforeAll(async () => {
     ({ browser, bundle } = await launchChromiumFixture('./m4-browser-fixture.tsx'));
   }, 60_000);
-  afterAll(async () => browser?.close());
+  afterAll(async () => browser?.close(), 60_000);
 
   it('waits, checks devices, joins fake video, keeps failed chat text, and signs SOAP and a prescription', async () => {
     let state: Schema['VideoVisitDto']['state'] = 'waiting';

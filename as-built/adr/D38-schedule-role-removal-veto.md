@@ -13,3 +13,7 @@ M2c also checks the doctor's appointments at the affected branch. Future appoint
 - [Availability handler](../../apps/api/src/modules/scheduling/availability.service.ts)
 - [Availability HTTP rollback and transaction tests](../../apps/api/test/http/m2b-availability.e2e.spec.ts)
 - [Appointment role-removal tests](../../apps/api/test/http/m2c-appointments.e2e.spec.ts)
+
+## Amendment · 2026-12-22
+
+Keep the veto for checked-in and in-progress visits. A scheduled or confirmed visit in any mode blocks removal while its end is in the future. A video visit also blocks removal for the remaining join window of its live session. Completed and cancelled visits do not veto removal.

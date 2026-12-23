@@ -29,3 +29,7 @@ DATABASE_DESIGN §10 reads the parent invoice's status in `invoice_items_guard` 
 Invoice and claim numbers are padded to six digits and keep every digit above 999,999 (`INV-1000000`). Sequences stay plain, with gaps allowed (D20).
 
 [Money rules](../../packages/shared/src/money.ts) · [Migration 0013](../../apps/api/migrations/0013_m5_billing.up.sql)
+
+## Amendment · 2026-12-19
+
+The review revision documented insurer overpayment, the composite claim-to-invoice payment key and the R4 parent lock that serializes editing with issue. Numbers keep every digit beyond six.

@@ -211,8 +211,8 @@ describe.skipIf(skipChromiumFixture)('Opus M6 review: portal in Chromium at 360 
     rmSync(directoryPath, { recursive: true, force: true });
   });
 
-  async function open(path: string, handler: Handler, calls: Call[] = []) {
-    const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
+  async function open(path: string, handler: Handler, calls: Call[] = [], timezoneId?: string) {
+    const page = await browser.newPage({ viewport: { width: 360, height: 740 }, timezoneId });
     await page.addInitScript({ path: axePath });
     await page.route('**/*', async (route) => {
       const request = route.request();
@@ -495,6 +495,41 @@ describe.skipIf(skipChromiumFixture)('Opus M6 review: portal in Chromium at 360 
     await page.close();
   }, 60_000);
 
+  it('M7 dates portal prescriptions, labs and legacy visits in the clinic zone, not the browser zone', async () => {
+    // 23:30 UTC on 1 July is 16:30 on 1 July in Los Angeles and 05:00 on 2 July in Kolkata.
+    const late = '2031-07-01T23:30:00.000Z';
+    const linked = { ...profile(1), timezone: 'Asia/Kolkata' } satisfies Schema['LinkedProfileDto'];
+    const page = await open(
+      '/portal',
+      (call, reply) => {
+        if (call.path === '/portal/profiles') return reply([linked]);
+        if (call.path.endsWith('/visits'))
+          return reply([
+            { startedAt: late, facility: 'Synthetic Facility', diagnoses: [] },
+          ] satisfies Schema['PortalVisitDto'][]);
+        if (call.path.endsWith('/prescriptions'))
+          return reply([
+            { ...prescription, signedAt: late },
+          ] satisfies Schema['PortalPrescriptionDto'][]);
+        if (call.path.endsWith('/lab-results'))
+          return reply([{ ...lab, effectiveAt: late }] satisfies Schema['PortalLabDto'][]);
+        return undefined;
+      },
+      [],
+      'America/Los_Angeles',
+    );
+    await page.getByRole('button', { name: 'Records', exact: true }).click();
+    await eventually(page.getByText('Signed Wed, Jul 2, 2031, 5:00 AM · active')).toBeVisible();
+    await eventually(
+      page.getByText('SYNTHETICLAB').locator('xpath=..').getByText('Wed, Jul 2, 2031, 5:00 AM'),
+    ).toBeVisible();
+    await eventually(
+      page.getByRole('heading', { level: 3, name: 'Wed, Jul 2, 2031, 5:00 AM' }),
+    ).toBeVisible();
+    await eventually(page.getByText(/Jul 1, 2031/)).toHaveCount(0);
+    await page.close();
+  }, 60_000);
+
   it('R6-04 "Record access" labels a patient’s own read "Patient (self)"', async () => {
     const page = await open(`/o/fixture/patients/${patientId}/record`, ({ path }, reply) => {
       if (path === '/auth/me')
@@ -562,10 +597,10 @@ describe.skipIf(skipChromiumFixture)('Opus M6 review: portal in Chromium at 360 
 
 // Fix verification, 2026-12-21. Appended after the builder's review fixes.
 describe('Opus M6 fix verification: problem codes', () => {
-  it('R6-V10 current behaviour: a staff-only refusal tells staff to contact the clinic', () => {
-    // PATIENT_INACTIVE comes only from staff booking and invoicing: a portal link requires an
-    // active chart, so a patient never sees it. R6-15: the message is now written for patients.
-    check(problemMessage({ code: 'PATIENT_INACTIVE' })).toMatch(/Contact the clinic/);
+  it('R6-V10 staff receive a direct inactive record message', () => {
+    const message = problemMessage({ code: 'PATIENT_INACTIVE' });
+    check(message).toBe('This patient record is inactive.');
+    check(message).not.toMatch(/Contact the clinic/);
     check(problemMessage({ code: 'PENDING_BOOKING_LIMIT' })).toMatch(/three upcoming/);
   });
 });

@@ -16,6 +16,7 @@
     "db:migrate": "pnpm --filter @clinik/api db:migrate",
     "db:rollback": "pnpm --filter @clinik/api db:rollback",
     "admin:create": "node apps/api/dist/cli/create-admin.js",
+    "demo:setup": "node apps/api/dist/cli/demo-setup.js",
     "seed:synthea": "node apps/api/dist/cli/seed-synthea.js",
     "api:openapi": "pnpm --filter @clinik/api openapi:generate",
     "api:client": "pnpm --filter @clinik/web api:client",

@@ -1293,6 +1293,9 @@
           },
           "409": {
             "description": "Organization slug already in use"
+          },
+          "422": {
+            "description": "Reserved organization slug or invalid time zone"
           }
         },
         "security": [
@@ -4821,6 +4824,17 @@
       "get": {
         "operationId": "PatientController_get",
         "parameters": [
+          {
+            "name": "previewCancellation",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
           {
             "name": "patientId",
             "required": true,
@@ -11162,6 +11176,30 @@
           }
         }
       },
+      "CancellationVisitDto": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "visitMode": {
+            "type": "string",
+            "enum": [
+              "video",
+              "in_person"
+            ]
+          }
+        },
+        "required": [
+          "startsAt",
+          "timezone",
+          "visitMode"
+        ]
+      },
       "PatientDto": {
         "type": "object",
         "properties": {
@@ -11232,6 +11270,12 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "cancellationVisits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CancellationVisitDto"
+            }
           },
           "id": {
             "type": "string",
@@ -12873,6 +12917,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "timezone": {
+            "type": "string"
+          },
           "timeline": {
             "type": "array",
             "items": {
@@ -12899,6 +12946,7 @@
           "rejectionReason",
           "notes",
           "createdAt",
+          "timezone",
           "timeline"
         ]
       },
@@ -13034,6 +13082,9 @@
       "PortalInvoiceDto": {
         "type": "object",
         "properties": {
+          "timezone": {
+            "type": "string"
+          },
           "payments": {
             "type": "array",
             "items": {
@@ -13098,6 +13149,7 @@
           }
         },
         "required": [
+          "timezone",
           "payments",
           "id",
           "organizationId",
@@ -13269,6 +13321,9 @@
           "clinic": {
             "type": "string"
           },
+          "timezone": {
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -13279,6 +13334,7 @@
         "required": [
           "patientId",
           "clinic",
+          "timezone",
           "slug",
           "verified"
         ]

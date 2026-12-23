@@ -40,7 +40,11 @@ const messages: Readonly<Record<string, string>> = {
   IDEMPOTENCY_KEY_REUSED:
     'This booking was already submitted. Reopen the booking dialog to start a new one.',
   IDEMPOTENCY_KEY_REQUIRED: 'Reopen the booking dialog and submit the booking again.',
-  PATIENT_INACTIVE: 'This record is inactive. Contact the clinic for help.',
+  PATIENT_INACTIVE: 'This patient record is inactive.',
+  PATIENT_HAS_OPEN_ITEMS:
+    'Finish open visits and settle or void outstanding invoices before deactivating this record.',
+  SELF_ACTION_FORBIDDEN:
+    'Ask another authorized staff member to perform this action on your record.',
   INVALID_AVAILABILITY_HOURS: 'Enter an end time after the start time for each block.',
   INVALID_EXCEPTION_LOCAL_TIME:
     'Both times must exist in the selected time zone and the end must be after the start.',
@@ -48,6 +52,7 @@ const messages: Readonly<Record<string, string>> = {
   ALREADY_HAS_ROLE: 'This person already has that role.',
   OWNER_EXISTS: 'This clinic already has an owner.',
   ORG_SLUG_TAKEN: 'That clinic URL is already in use.',
+  ORG_SLUG_RESERVED: 'That clinic URL is reserved. Choose a different one.',
   BRANCH_CODE_TAKEN: 'That branch code is already in use in this clinic.',
   INVALID_TIMEZONE: 'Choose a supported time zone.',
   INVALID_PASSWORD: 'The current password is incorrect.',
@@ -255,7 +260,6 @@ export function responseData<T>({ data, response, error }: ApiResult<T>): T {
 }
 
 export function resourceData<T>(result: ApiResult<T>): T {
-  if (result.response.status === 403) throw new ApiProblem(messages.FORBIDDEN, 'FORBIDDEN', 403);
   if (result.response.status === 404) throw new ApiProblem(messages.NOT_FOUND, 'NOT_FOUND');
   return responseData(result);
 }

@@ -786,3 +786,71 @@ export const matrixStaffRanks: Readonly<Record<StaffRole, number>> = {
   doctor: 1,
   receptionist: 1,
 };
+
+function routes(permission: Permission, ...paths: string[]): MatrixRow[] {
+  return paths.map((row) => ({ row, permission, scopes: matrixScopesFor(permission) }));
+}
+export const m4RouteRows = [
+  ...routes('patient.verify', 'POST /portal-invitations', 'DELETE /portal-invitations/:id'),
+  ...routes(
+    'telehealth.participate',
+    'GET /appointments/:id/video-session',
+    'POST /video-sessions/:id/token',
+    'GET /video-sessions/:id/messages',
+    'POST /video-sessions/:id/messages',
+  ),
+  ...routes('telehealth.consult', 'POST /video-sessions/:id/end', 'GET /video-sessions/:id/chart'),
+  ...routes(
+    'portal.video.read',
+    'GET /portal/video-visits',
+    'GET /portal/clinics/:clinicId/video-sessions/:id',
+    'POST /portal/clinics/:clinicId/video-sessions/:id/token',
+    'GET /portal/clinics/:clinicId/video-sessions/:id/messages',
+    'POST /portal/clinics/:clinicId/video-sessions/:id/messages',
+  ),
+];
+export const m5RouteRows = [
+  ...routes('service_code.read', 'GET /service-codes'),
+  ...routes('service_code.manage', 'POST /service-codes', 'PATCH /service-codes/:id'),
+  ...routes('invoice.read', 'GET /invoices', 'GET /invoices/:id'),
+  ...routes(
+    'billing.front_desk',
+    'POST /invoices',
+    'PATCH /invoices/:id',
+    'DELETE /invoices/:id',
+    'POST /invoices/:id/issue',
+    'POST /invoices/:id/payments',
+  ),
+  ...routes('billing.financial.manage', 'POST /invoices/:id/void'),
+  ...routes(
+    'claims.access',
+    'GET /insurance-claims',
+    'POST /insurance-claims',
+    'GET /insurance-claims/:id',
+    'PATCH /insurance-claims/:id',
+    'POST /insurance-claims/:id/submit',
+    'POST /insurance-claims/:id/record-decision',
+    'POST /insurance-claims/:id/record-payment',
+  ),
+  ...routes('portal.billing.read', 'GET /portal/invoices', 'GET /portal/invoices/:id'),
+  ...routes('billing.pay_online', 'POST /portal/invoices/:id/checkout'),
+];
+export const m6RouteRows = [
+  ...routes('portal.profile.read', 'GET /portal/profiles'),
+  ...routes(
+    'portal.appointment.read',
+    'GET /portal/orgs/:slug/branches/:branchId/slots',
+    'GET /portal/profiles/:patientId/appointments',
+  ),
+  ...routes('portal.appointment.book', 'POST /portal/profiles/:patientId/appointments'),
+  ...routes('portal.appointment.cancel', 'POST /portal/appointments/:id/cancel'),
+  ...routes(
+    'portal.record.read',
+    'GET /portal/profiles/:patientId/visits',
+    'GET /portal/profiles/:patientId/diagnoses',
+    'GET /portal/profiles/:patientId/prescriptions',
+    'GET /portal/profiles/:patientId/lab-results',
+    'GET /portal/profiles/:patientId/lab-results/:id/download',
+  ),
+  ...routes('portal.billing.read', 'GET /portal/profiles/:patientId/invoices'),
+];

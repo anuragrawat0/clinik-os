@@ -125,8 +125,10 @@ function Workspace({ profile, change }: { profile: Profile; change?: () => void 
         <Appointments key={page} patientId={patientId} upcoming={home} />
       )}
       {(home || page === 'Bills') && <Bills patientId={patientId} unpaid={home} />}
-      {page === 'Records' && <Records patientId={patientId} />}
-      {(home || page === 'Records') && <Labs patientId={patientId} latest={home} />}
+      {page === 'Records' && <Records patientId={patientId} timezone={profile.timezone} />}
+      {(home || page === 'Records') && (
+        <Labs patientId={patientId} timezone={profile.timezone} latest={home} />
+      )}
       <a href="/portal/video-visits" className={linkStyle}>
         My video visits
       </a>

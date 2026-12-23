@@ -603,7 +603,7 @@ describe('M2 audit probes', () => {
     expect(leaks).toEqual([]);
   });
 
-  it('M2-R8 mark-duplicate cancels reminders and preserves appointments and the existing record (D19)', async () => {
+  it('M2-R8 mark-duplicate cancels reminders and future visits and preserves the existing record (D19)', async () => {
     const { adminPool } = http.harness;
     const org = orgPath();
     const existing = await pendingPatient(http.harness, organizationA, 'Existing', 'Record');
@@ -638,6 +638,9 @@ describe('M2 audit probes', () => {
         ? { ...notice, status: 'cancelled' }
         : notice,
     );
+    expect(expected.appointments).toHaveLength(1);
+    expected.appointments[0].status = 'cancelled';
+    expected.outbox.unshift({ template: 'appointment.cancellation', status: 'pending' });
     expect(await state()).toBe(JSON.stringify(expected));
     const { rows } = await adminPool.query<{ status: string; verification_status: string }>(
       'SELECT status, verification_status FROM patients WHERE id = $1',

@@ -19,6 +19,7 @@ import {
   ApiExtraModels,
   ApiOkResponse,
   ApiParam,
+  ApiQuery,
   ApiResponse,
   ApiTags,
   getSchemaPath,
@@ -100,8 +101,17 @@ export class PatientController {
   @Require('patient.demographics')
   @patientParam()
   @ApiOkResponse({ type: PatientDto })
-  get(@CurrentTenant() actor: TenantOperation, @Param('patientId') id: string) {
-    return this.patients.get(actor, tenantResourceId(id));
+  @ApiQuery({ name: 'previewCancellation', required: false, enum: ['true'] })
+  get(
+    @CurrentTenant() actor: TenantOperation,
+    @Param('patientId') id: string,
+    @Query('previewCancellation') preview: unknown,
+  ) {
+    return this.patients.get(
+      actor,
+      tenantResourceId(id),
+      parseInput(z.literal('true').optional(), preview) === 'true',
+    );
   }
 
   @Patch('patients/:patientId')

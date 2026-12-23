@@ -123,7 +123,12 @@ export function AuthForm({
         </form>
       )}
       {mode === 'login' ? (
-        <Link href="/forgot-password">Forgot your password?</Link>
+        <>
+          <Link href="/forgot-password">Forgot your password?</Link>
+          <p className="m-0 text-sm text-muted-foreground">
+            New patient? Use your clinic&apos;s registration link.
+          </p>
+        </>
       ) : (
         <Link href="/login">Back to sign in</Link>
       )}

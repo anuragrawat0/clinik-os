@@ -15,11 +15,17 @@ function Diagnosis({ row }: { row: Schema['PortalDiagnosisDto'] }) {
     </p>
   );
 }
-function Prescription({ row }: { row: Schema['PortalPrescriptionDto'] }) {
+function Prescription({
+  row,
+  timezone,
+}: {
+  timezone: string;
+  row: Schema['PortalPrescriptionDto'];
+}) {
   return (
     <div>
       <p className="font-semibold">
-        Signed {new Date(row.signedAt).toLocaleDateString('en-IN')} · {row.status}
+        Signed {when(row.signedAt, timezone)} · {row.status}
       </p>
       {row.items.map((item, index) => (
         <div key={index} className="my-2">
@@ -43,7 +49,7 @@ function Prescription({ row }: { row: Schema['PortalPrescriptionDto'] }) {
     </div>
   );
 }
-export function Records({ patientId }: { patientId: string }) {
+export function Records({ patientId, timezone }: { timezone: string; patientId: string }) {
   const params = { path: { patientId } };
   const key = ['portal', patientId];
   const visits = useQuery({
@@ -80,7 +86,7 @@ export function Records({ patientId }: { patientId: string }) {
         {(rows) =>
           rows.map((v, index) => (
             <Card key={index}>
-              <h3 className="m-0">{when(v.startedAt, v.timezone ?? 'UTC')}</h3>
+              <h3 className="m-0">{when(v.startedAt, v.timezone ?? timezone)}</h3>
               <p>
                 {v.visitType
                   ? [v.branch, v.doctor, v.visitType === 'video' ? 'Video' : 'In person'].join(
@@ -97,7 +103,7 @@ export function Records({ patientId }: { patientId: string }) {
                 <Diagnosis key={i} row={d} />
               ))}
               {v.prescriptions?.map((r, i) => (
-                <Prescription key={i} row={r} />
+                <Prescription key={i} row={r} timezone={v.timezone ?? timezone} />
               ))}
             </Card>
           ))
@@ -118,7 +124,7 @@ export function Records({ patientId }: { patientId: string }) {
         {(rows) =>
           rows.map((r, i) => (
             <Card key={i}>
-              <Prescription row={r} />
+              <Prescription row={r} timezone={timezone} />
             </Card>
           ))
         }
@@ -156,7 +162,15 @@ function Download({ patientId, id }: { patientId: string; id: string }) {
     </div>
   );
 }
-export function Labs({ patientId, latest = false }: { patientId: string; latest?: boolean }) {
+export function Labs({
+  patientId,
+  timezone,
+  latest = false,
+}: {
+  timezone: string;
+  patientId: string;
+  latest?: boolean;
+}) {
   const labs = useQuery({
     ...options,
     queryKey: ['portal', patientId, 'labs'],
@@ -176,7 +190,7 @@ export function Labs({ patientId, latest = false }: { patientId: string; latest?
           rows.slice(0, latest ? 2 : undefined).map((lab, i) => (
             <Card key={i} className="grid gap-2">
               <strong>{lab.display}</strong>
-              <small>{new Date(lab.effectiveAt).toLocaleDateString('en-IN')}</small>
+              <small>{when(lab.effectiveAt, timezone)}</small>
               <p className="m-0">
                 {[lab.valueNumeric, lab.valueText, lab.unit, lab.interpretation]
                   .filter(Boolean)

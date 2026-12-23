@@ -41,14 +41,27 @@ const sentinels = [
   ',v1=',
 ].flatMap((value) => [value, encodeURIComponent(value).toLowerCase(), value.replaceAll(' ', '+')]);
 
+const services = new Set(['no-reply@clinik.test', 'mail@example.test', 'noreply@clinik.test']);
+const email = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+// Logged URLs and JSON strings can carry an encoded or repeatedly escaped at sign.
+const encodedAt = /%(?:25)*40|\\+u0040/gi;
+const sensitive = /[?&]t=|daily\.co\/|eyJ[\w-]*\.[\w-]+\.[\w-]+/i;
+
+function matchesLine(line) {
+  const candidate = line.toLowerCase();
+  return (
+    sentinels.some((value) => candidate.includes(value)) ||
+    sensitive.test(line) ||
+    (candidate.replace(encodedAt, '@').match(email) ?? []).some((address) => !services.has(address))
+  );
+}
 async function scan(file) {
   const log = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity });
   let lines = 0;
   let matches = 0;
   for await (const line of log) {
     lines++;
-    const candidate = line.toLowerCase();
-    if (sentinels.some((value) => candidate.includes(value))) matches++;
+    if (matchesLine(line)) matches++;
   }
   return { lines, matches };
 }

@@ -10,6 +10,9 @@ import {
   m2cRouteRows,
   m3aRouteRows,
   m3bRouteRows,
+  m4RouteRows,
+  m5RouteRows,
+  m6RouteRows,
 } from '../fixtures/rbac-matrix';
 import {
   collectControllerRoutes,
@@ -178,3 +181,26 @@ it('exposes exactly the appointment routes with oracle permissions in Express an
     },
   });
 });
+
+it.each([...m4RouteRows, ...m5RouteRows, ...m6RouteRows])(
+  'requires the matrix permission on $row',
+  ({ row, permission }) => {
+    const [method, segment] = row.split(' ');
+    const path = (segment.startsWith('/portal/') ? '/api/v1' : '/api/v1/orgs/:orgId') + segment;
+    const declared = collectControllerRoutes(app).filter(
+      (r) => r.method === method && r.path === path,
+    );
+    expect(declared.map((r) => [r.permission, r.hidden, r.isPublic])).toEqual([
+      [permission, true, false],
+    ]);
+    const { router } = app.getHttpAdapter().getInstance() as { router: { stack: ExpressLayer[] } };
+    expect(collectMountedRoutes(router.stack).map((route) => route.key)).toContain(
+      method + ' ' + path,
+    );
+    expect(
+      openapi.paths[path.replace(/:(\w+)/g, '{$1}')]?.[
+        method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'
+      ],
+    ).toBeDefined();
+  },
+);

@@ -25,7 +25,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { Require } from '../../core/access/access';
+import { HideFromPlatformAdmin, Require } from '../../core/access/access';
 import { AuditLogPageDto, auditListQuery, listAuditLogs } from '../../core/audit/audit-reader';
 import { CurrentAuth } from '../../core/auth';
 import { parseInput } from '../../core/errors/http-validation';
@@ -240,6 +240,7 @@ export class OrganizationController {
     return this.invitations.revoke(tenant, resourceId(id), requestMetaFrom(req, this.ipResolver));
   }
 
+  @HideFromPlatformAdmin()
   @Post('portal-invitations')
   @Require('patient.verify')
   @ApiBody({ type: PatientInvitationDto })
@@ -271,6 +272,7 @@ export class OrganizationController {
     return response;
   }
 
+  @HideFromPlatformAdmin()
   @Delete('portal-invitations/:id')
   @Require('patient.verify')
   @HttpCode(204)

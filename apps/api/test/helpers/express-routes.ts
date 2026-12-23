@@ -1,7 +1,11 @@
 import { RequestMethod, type INestApplication } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { ModulesContainer } from '@nestjs/core';
-import { PLATFORM_ADMIN, REQUIRED_PERMISSION } from '../../src/core/access/access';
+import {
+  HIDE_FROM_PLATFORM_ADMIN,
+  PLATFORM_ADMIN,
+  REQUIRED_PERMISSION,
+} from '../../src/core/access/access';
 import { IS_PUBLIC_KEY } from '../../src/core/auth/public.decorator';
 
 /** Minimal view of Express 5 router internals (Layer objects). */
@@ -73,6 +77,7 @@ export function collectControllerRoutes(app: INestApplication) {
           path,
           isPublic: getMetadata(IS_PUBLIC_KEY) === true,
           permission: getMetadata(REQUIRED_PERMISSION),
+          hidden: getMetadata(HIDE_FROM_PLATFORM_ADMIN) === true,
           platformAdmin: getMetadata(PLATFORM_ADMIN) === true,
         });
       }

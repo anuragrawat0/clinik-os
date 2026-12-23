@@ -141,6 +141,25 @@ describe('M4 telehealth and portal acceptance', () => {
     patientId = await patient();
   });
 
+  it('never recreates a deleted room for a claimed session', async () => {
+    const { appointment } = await book();
+    const session = await room(appointment);
+    const linked = await accept((await invite()).path);
+    clock.set(session.opens);
+    await http.call('post', appointment + '/encounter', doctor.cookie).expect(201);
+    await http.call('post', session.staff + '/token', doctor.cookie).expect(200);
+    await provider.deleteRoom(issuedRoom().name);
+    const tokens = provider.calls.filter((c) => c.step === 'token').length;
+    for (const [path, cookie] of [
+      [session.portal, linked],
+      [session.staff, doctor.cookie],
+    ] as const) {
+      const refused = await http.call('post', path + '/token', cookie).expect(409);
+      expect(refused.body.code).toBe('VIDEO_SESSION_UNAVAILABLE');
+    }
+    expect(provider.calls.filter((c) => c.step === 'token')).toHaveLength(tokens);
+  });
+
   it('issues room-bound tokens only to participants at opens_at, and keeps HTTP outside a transaction', async () => {
     const { appointment } = await book();
     expect(provider.calls).toEqual([]);

@@ -36,6 +36,7 @@ export class LinkedProfileDto {
   @Field({ type: String, description: 'Opaque profile reference valid only in this session' })
   patientId!: string;
   @Field({ type: String }) clinic!: string;
+  @Field({ type: String }) timezone!: string;
   @Field({ type: String }) slug!: string;
   @Field({ type: Boolean }) verified!: boolean;
 }

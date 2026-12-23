@@ -1,4 +1,5 @@
 'use client';
+import { when } from '@/features/portal/common';
 
 import { minorToInput } from '@clinik/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -472,7 +473,7 @@ export function ClaimDetail({ claimId }: { claimId: string }) {
           {data.timeline.map((entry, index) => (
             <li key={`${entry.status}-${index}`}>
               {claimStatusLabel[entry.status]} ·{' '}
-              <time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time>
+              <time dateTime={entry.at}>{when(entry.at, data.timezone)}</time>
             </li>
           ))}
         </ol>

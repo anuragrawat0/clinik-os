@@ -349,6 +349,51 @@ describe('M5 Stripe Checkout and webhooks', () => {
       expect(await invoiceState(invoice.id)).toEqual({ status: 'paid', paid: 100_000 });
     });
 
+    it('checks same-key replay outside the transaction, replaces expiry once and blocks completion', async () => {
+      const invoice = await issuedInvoice(http, owner.cookie, patientId);
+      const pool = http.app.get<DatabaseConnection>(DATABASE).pool;
+      const key = randomUUID();
+      const pay = () => checkout(invoice.id, 100_000, key);
+      const first = await pay().expect(201);
+      const [old] = await pendingPayment(invoice.id);
+      const reads: number[] = [];
+      provider.onSession = () => reads.push(pool.totalCount - pool.idleCount);
+      expect((await pay().expect(201)).body).toEqual(first.body);
+      expect(reads).toEqual([0]);
+      provider.setStatus(old!.session, 'expired');
+      await pay().expect(201);
+      const [expired, fresh] = await pendingPayment(invoice.id);
+      expect(expired!.status).toBe('cancelled');
+      expect(fresh!.session).not.toBe(old!.session);
+      expect(fresh!.status).toBe('pending');
+      await pay().expect(201);
+      provider.setStatus(fresh!.session, 'complete');
+      expect((await pay().expect(409)).body.code).toBe('PAYMENT_CONFIRMING');
+      expect(provider.calls).toHaveLength(2);
+      expect(reads.every((n) => n === 0)).toBe(true);
+    });
+
+    it('replaces an expired session once when same-key retries race, ten times', async () => {
+      const invoice = await issuedInvoice(http, owner.cookie, patientId);
+      const key = randomUUID();
+      const pay = () => checkout(invoice.id, 100_000, key);
+      await pay().expect(201);
+      for (let round = 1; round <= 10; round += 1) {
+        const [live] = (await pendingPayment(invoice.id)).filter((row) => row.status === 'pending');
+        provider.setStatus(live!.session, 'expired');
+        const responses = await Promise.all(Array.from({ length: 4 }, pay));
+        expect(responses.map(({ status }) => status)).toEqual(Array(4).fill(201));
+        expect(new Set(responses.map(({ body }) => body.checkoutUrl)).size).toBe(1);
+        const rows = await pendingPayment(invoice.id);
+        expect(rows).toHaveLength(round + 1);
+        const open = rows.filter(({ status }) => status === 'pending');
+        expect(open).toHaveLength(1);
+        expect(open[0]!.session).not.toBe(live!.session);
+        expect((await provider.checkoutSession(open[0]!.session)).status).toBe('open');
+        expect(rows.find(({ id }) => id === live!.id)!.status).toBe('cancelled');
+      }
+    });
+
     it('replaces an expired session, and a key reused after 24 hours settles through its webhook', async () => {
       const invoice = await issuedInvoice(http, owner.cookie, patientId);
       const key = randomUUID();

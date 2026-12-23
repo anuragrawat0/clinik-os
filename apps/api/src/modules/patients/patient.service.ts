@@ -1,3 +1,4 @@
+import { preventSelfAction } from '../../core/access/self-action';
 import {
   optionalPhoneInput,
   patientMrn,
@@ -7,12 +8,17 @@ import {
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { notFound } from '../../core/access/access';
+import { coversBranch, forbidden, notFound } from '../../core/access/access';
 import { AuditWriter } from '../../core/audit';
 import { CLOCK, type Clock } from '../../core/clock/clock';
 import { branches, organizations } from '../../core/db/schema/m1a';
 import { patients } from '../../core/db/schema/m2a';
 import { parseInput } from '../../core/errors/http-validation';
+import { AppointmentService } from '../scheduling';
+import { lockOrganization } from '../tenancy';
+import { encounters } from '../../core/db/schema/m3a';
+import { invoices } from '../../core/db/schema/m5';
+import { appointments } from '../../core/db/schema/m2c';
 import { DomainEventBus } from '../../core/events';
 import {
   cursorPage,
@@ -90,6 +96,7 @@ export class PatientService {
     @Inject(AuditWriter) private readonly audit: AuditWriter,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(DomainEventBus) private readonly events: DomainEventBus,
+    @Inject(AppointmentService) private readonly scheduling: AppointmentService,
   ) {}
 
   private async today({ tx, orgId }: Pick<TenantOperation, 'tx' | 'orgId'>): Promise<string> {
@@ -299,8 +306,15 @@ export class PatientService {
     return patient ?? notFound();
   }
 
-  async get(actor: TenantOperation, id: string) {
-    return patientDto(await this.find(actor, id));
+  async get(actor: TenantOperation, id: string, preview = false) {
+    const chart = patientDto(await this.find(actor, id));
+    if (!preview) return chart;
+    if (
+      !coversBranch(actor, 'patient.verify', null) &&
+      !coversBranch(actor, 'patient.deactivate', null)
+    )
+      forbidden();
+    return { ...chart, cancellationVisits: await this.scheduling.cancellationPreview(actor, id) };
   }
 
   async patch(actor: TenantOperation, id: string, input: unknown, meta: RequestMeta) {
@@ -334,6 +348,7 @@ export class PatientService {
 
   async verify(actor: TenantOperation, id: string, meta: RequestMeta) {
     const patient = await this.find(actor, id, true);
+    await preventSelfAction(actor, id, this.audit, 'patient.verify');
     if (patient.status !== 'active' || patient.verificationStatus !== 'pending') stateChanged();
     const updated = await this.update(actor, id, {
       verificationStatus: 'verified',
@@ -377,6 +392,7 @@ export class PatientService {
     { existingPatientId }: MarkDuplicateInput,
     meta: RequestMeta,
   ) {
+    await lockOrganization(actor.tx, actor.orgId);
     await this.lockDuplicateTarget(actor, id, existingPatientId, true);
     return this.inactivate(actor, id, meta, 'patient.marked_duplicate', {
       existingPatientId,
@@ -390,6 +406,7 @@ export class PatientService {
     input: DeactivatePatientInput,
     meta: RequestMeta,
   ) {
+    await lockOrganization(actor.tx, actor.orgId);
     if (input.reasonCode === 'duplicate_of_existing') {
       await this.lockDuplicateTarget(actor, id, input.existingPatientId, false);
     } else {
@@ -406,6 +423,25 @@ export class PatientService {
     action: 'patient.marked_duplicate' | 'patient.deactivated',
     metadata: Record<string, unknown>,
   ) {
+    await preventSelfAction(actor, id, this.audit, action);
+    // Scheduling takes the organization lock first. Booking and issue also take a
+    // share lock on this chart, so the following checks see any winning commit.
+    const { tx, orgId } = actor;
+    const [open] = await tx
+      .select({ id: patients.id })
+      .from(patients)
+      .where(
+        and(
+          eq(patients.organizationId, orgId),
+          eq(patients.id, id),
+          or(
+            sql`exists (select 1 from ${appointments} where ${appointments.organizationId}=${orgId} and ${appointments.patientId}=${id} and ${appointments.status} in ('checked_in','in_progress'))`,
+            sql`exists (select 1 from ${encounters} where ${encounters.organizationId}=${orgId} and ${encounters.patientId}=${id} and ${encounters.status}='open')`,
+            sql`exists (select 1 from ${invoices} where ${invoices.organizationId}=${orgId} and ${invoices.patientId}=${id} and ${invoices.status} in ('issued','partially_paid'))`,
+          ),
+        ),
+      );
+    if (open) throw new HttpException({ code: 'PATIENT_HAS_OPEN_ITEMS' }, 409);
     const updated = await this.update(actor, id, { status: 'inactive' });
     await this.record(actor, meta, id, action, ['status'], metadata);
     await this.events.emit(
@@ -413,6 +449,7 @@ export class PatientService {
       { orgId: actor.orgId, patientId: id },
       { ...meta, tx: actor.tx, actorUserId: actor.userId },
     );
+    await this.scheduling.cancelForInactiveChart(actor, id, meta);
     return patientDto(updated);
   }
 
