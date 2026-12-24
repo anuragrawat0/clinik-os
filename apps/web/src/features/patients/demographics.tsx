@@ -423,7 +423,7 @@ export function DemographicsDetails({ patient, orgId }: { patient: Demographics;
   return (
     <>
       {branches.isError && <ReadError error={branches.error} />}
-      <dl className="grid grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 text-sm [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
+      <dl className="grid grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 [&_dd]:wrap-anywhere [&_dt]:text-subtle-foreground">
         <dt>Date of birth</dt>
         <dd>{patient.dateOfBirth}</dd>
         <dt>Sex at birth</dt>

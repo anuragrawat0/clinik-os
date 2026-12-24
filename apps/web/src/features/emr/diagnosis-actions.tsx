@@ -58,12 +58,12 @@ export function DiagnosisActions({
   if (diagnosis.verificationStatus === 'entered_in_error') return null;
   const disabled = !hydrated || update.isPending;
   return (
-    <div className="mt-1 grid gap-2">
+    <div className="grid gap-2">
       {editing ? (
         <form
           method="post"
           autoComplete="off"
-          className="flex flex-wrap items-end gap-2"
+          className="grid gap-3 rounded-lg bg-panel p-4"
           onSubmit={(event) => {
             event.preventDefault();
             const reasonCode = diagnosisCorrectionReasons.find((candidate) => candidate === reason);
@@ -92,21 +92,23 @@ export function DiagnosisActions({
               </Select>
             )}
           </FormField>
-          <Button type="submit" disabled={disabled || !reason}>
-            Confirm correction
-          </Button>
-          <Button
-            type="button"
-            tone="quiet"
-            disabled={update.isPending}
-            onClick={() => {
-              setEditing(false);
-              setReason('');
-              update.reset();
-            }}
-          >
-            Cancel
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={disabled || !reason}>
+              Confirm correction
+            </Button>
+            <Button
+              type="button"
+              tone="quiet"
+              disabled={update.isPending}
+              onClick={() => {
+                setEditing(false);
+                setReason('');
+                update.reset();
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">

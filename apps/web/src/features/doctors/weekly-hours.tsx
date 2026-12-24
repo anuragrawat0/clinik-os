@@ -106,7 +106,7 @@ function RuleForm({
       {weekdays.map((day, index) => (
         <fieldset
           key={day}
-          className="grid min-w-0 gap-2 rounded-md border border-border px-3 pb-3"
+          className="grid min-w-0 gap-2 rounded-lg border border-border px-3.5 pt-1.5 pb-3.5"
           disabled={save.isPending}
         >
           <legend className="px-1 text-sm font-semibold">{day}</legend>
@@ -117,7 +117,7 @@ function RuleForm({
               return (
                 <div
                   key={rule.id}
-                  className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.25fr_auto] xl:items-end"
+                  className="grid grid-cols-2 gap-x-2 gap-y-3 max-sm:[&>:nth-child(n+3)]:col-span-2 xl:grid-cols-[1fr_1fr_1fr_1.25fr_auto] xl:items-end"
                 >
                   <FormField label="Start time">
                     {(props) => (
@@ -261,7 +261,7 @@ export function WeeklyHours({
             defaultSlotMinutes={defaultSlotMinutes}
           />
         ) : rules.data.length ? (
-          <ul className="m-0 grid gap-1 pl-5 text-sm">
+          <ul className="divide-y divide-border [&>li]:py-2.5">
             {rules.data.map((rule) => (
               <li key={rule.id}>
                 {weekdays[rule.isoWeekday - 1]} {clockTime(rule.startMinute)} –{' '}

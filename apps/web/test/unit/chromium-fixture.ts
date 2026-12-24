@@ -38,7 +38,16 @@ export async function launchChromiumFixture(fixture = './ui-accessibility-fixtur
     build: { write: false, lib: { entry, name: 'Fixture', formats: ['iife'] } },
   });
   if (!Array.isArray(output)) throw new Error('Expected a browser bundle.');
-  const script = output.flatMap(({ output: files }) => files).find(({ type }) => type === 'chunk');
+  const files = output.flatMap(({ output: built }) => built);
+  const script = files.find(({ type }) => type === 'chunk');
   if (script?.type !== 'chunk') throw new Error('Expected a JavaScript chunk.');
-  return { bundle: script.code, browser: await chromium.launch({ executablePath }) };
+  // Only fixtures that import a stylesheet produce one.
+  const css = files.flatMap((file) =>
+    file.type === 'asset' && file.fileName.endsWith('.css') ? [String(file.source)] : [],
+  );
+  return {
+    bundle: script.code,
+    css: css.join('\n'),
+    browser: await chromium.launch({ executablePath }),
+  };
 }

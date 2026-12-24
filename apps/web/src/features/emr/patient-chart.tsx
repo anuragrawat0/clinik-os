@@ -13,12 +13,21 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useOrganization } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, LoadMore, ReadError, Unavailable, textField } from '@/features/m1/ui';
+import {
+  BackLink,
+  Heading,
+  LoadError,
+  LoadMore,
+  ReadError,
+  Unavailable,
+  textField,
+} from '@/features/m1/ui';
 import { usePatient } from '@/features/patients/patient-data';
 import { apiClient } from '@/lib/api-client/client';
 import { isProblem, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
+import { cn } from '@/lib/utils';
 import {
   clinicalParams,
   clinicalTime,
@@ -158,7 +167,7 @@ function AllergyForm({
           value={initial?.status ?? 'active'}
         />
       </fieldset>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!hydrated || busy}>
           Save allergy
         </Button>
@@ -209,13 +218,13 @@ function Allergies({
         aria-label="Allergy banner"
         className={
           active.length
-            ? 'rounded-md border border-amber-600 bg-amber-50 p-3 text-amber-950'
-            : 'rounded-md border border-border p-3'
+            ? 'grid gap-2 rounded-xl bg-warning p-4 text-warning-foreground sm:px-[22px]'
+            : 'rounded-xl bg-card p-4 sm:px-[22px]'
         }
       >
         <strong>{active.length ? 'Active allergies' : 'No active allergies recorded'}</strong>
         {!!active.length && (
-          <ul className="list-disc pl-5">
+          <ul className="grid gap-1">
             {active.map((item) => (
               <li key={item.id} className="break-words">
                 {item.substanceDisplay}
@@ -229,7 +238,7 @@ function Allergies({
       <Card className="grid gap-3">
         <CardTitle>Allergy history</CardTitle>
         {!!allergies.length && (
-          <ul className="divide-y divide-border">
+          <ul className="grid divide-y divide-border">
             {allergies.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="break-words">
@@ -249,7 +258,7 @@ function Allergies({
             ))}
           </ul>
         )}
-        {!allergies.length && <p>No allergies recorded.</p>}
+        {!allergies.length && <p className="text-muted-foreground">No allergies recorded.</p>}
         {canEdit &&
           (editing ? (
             <AllergyForm
@@ -378,19 +387,19 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
           </Select>
         )}
       </FormField>
-      <p className="text-sm text-muted-foreground">Clinic time zone · {timezone}</p>
+      <p className="text-muted-foreground">Clinic time zone · {timezone}</p>
       {audit.isPending && <LoadingSkeleton label="Loading clinical access history" />}
       {audit.isError && !empty && <ReadError error={audit.error} />}
       {empty && (
-        <p>
+        <p className="text-muted-foreground">
           {filter === 'clinical.read.denied'
             ? 'No denied clinical reads recorded.'
             : 'No clinical reads recorded.'}
         </p>
       )}
-      <ul className="divide-y divide-border">
+      <ul className="grid divide-y divide-border">
         {groupAccess(items).map(({ first, last, resources, count, denied }) => (
-          <li key={first.id} className="grid gap-1 py-2 sm:grid-cols-3">
+          <li key={first.id} className="grid gap-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-3">
             <strong>
               {first.actorLabel === 'Patient (self)'
                 ? first.actorLabel
@@ -451,141 +460,156 @@ export function ChartContent({
     (vital) => !bloodPressure || (vital !== systolic && vital !== diastolic),
   );
   return (
-    <div className="grid gap-4">
-      {patientId && (
+    <>
+      {patientId ? (
         <>
-          <Link
-            className="text-sm font-semibold text-primary underline underline-offset-4"
-            href={`${base}/patients/${patientId}`}
-          >
-            Patient profile
-          </Link>
-          <Heading title="Patient chart" />
+          <BackLink href={`${base}/patients/${patientId}`}>Patient profile</BackLink>
+          <Heading
+            title="Patient chart"
+            detail={<p className="text-muted-foreground">{chart.mrn}</p>}
+          />
         </>
+      ) : (
+        <p className="mb-3 text-muted-foreground">{chart.mrn}</p>
       )}
-      <p>{chart.mrn}</p>
-      <Allergies
-        orgId={orgId}
-        id={patientId ?? ''}
-        allergies={chart.allergies}
-        reload={reload}
-        canEdit={!!patientId && hasPermission(roles, 'clinical.allergy.write')}
-      />
-      <Card className="grid gap-3">
-        <CardTitle>Problems</CardTitle>
-        {chart.problems.length ? (
-          <ul className="list-disc pl-5">
-            {chart.problems.map((problem) => (
-              <li key={problem.id}>
-                {problem.display} ({problem.code}) ·{' '}
-                {problem.clinicalStatus === 'resolved' ? 'Resolved' : problem.clinicalStatus}
-                {patientId && problem.canCorrect && problem.encounterId && (
-                  <DiagnosisActions
+      <div
+        className={cn(
+          'grid grid-cols-[minmax(0,1fr)] items-start gap-4',
+          patientId && 'xl:grid-cols-2 xl:[&>:first-child]:col-span-2',
+        )}
+      >
+        <Allergies
+          orgId={orgId}
+          id={patientId ?? ''}
+          allergies={chart.allergies}
+          reload={reload}
+          canEdit={!!patientId && hasPermission(roles, 'clinical.allergy.write')}
+        />
+        <Card className="grid gap-3">
+          <CardTitle>Problems</CardTitle>
+          {chart.problems.length ? (
+            <ul className="grid divide-y divide-border">
+              {chart.problems.map((problem) => (
+                <li key={problem.id} className="grid gap-2.5 py-3 first:pt-0 last:pb-0">
+                  <span className="font-medium wrap-anywhere">
+                    {problem.display} ({problem.code}) ·{' '}
+                    {problem.clinicalStatus === 'resolved' ? 'Resolved' : problem.clinicalStatus}
+                  </span>
+                  {patientId && problem.canCorrect && problem.encounterId && (
+                    <DiagnosisActions
+                      orgId={orgId}
+                      encounterId={problem.encounterId}
+                      diagnosis={problem}
+                      reload={reload}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No problems recorded.</p>
+          )}
+        </Card>
+        <Card className="grid gap-3">
+          <CardTitle>Active medications</CardTitle>
+          {chart.medications.length ? (
+            chart.medications.map((medication) => (
+              <MedicationList key={medication.id} items={medication.items} />
+            ))
+          ) : (
+            <p className="text-muted-foreground">No active medications recorded.</p>
+          )}
+        </Card>
+        <Card className="grid gap-3">
+          <CardTitle>Labs</CardTitle>
+          {chart.labs?.length ? (
+            <ul className="grid divide-y divide-border">
+              {chart.labs.map((result) => (
+                <li key={result.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
+                  <strong>{result.display}</strong>
+                  <ResultDetails
+                    result={result}
                     orgId={orgId}
-                    encounterId={problem.encounterId}
-                    diagnosis={problem}
-                    reload={reload}
+                    timezone={result.timezone ?? chart.timezone}
                   />
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No problems recorded.</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No lab results.</p>
+          )}
+        </Card>
+        <Card className="grid gap-3">
+          <CardTitle>Vitals</CardTitle>
+          {vitals.length || bloodPressure ? (
+            <ul className="grid divide-y divide-border">
+              {bloodPressure && (
+                <li className="py-2.5 first:pt-0 last:pb-0">
+                  <strong>Blood pressure</strong> · {bloodPressure.systolic.valueNumeric}/
+                  {bloodPressure.diastolic.valueNumeric} {bloodPressure.systolic.unit}
+                  {' · '}
+                  {clinicalTime(
+                    bloodPressure.systolic.effectiveAt,
+                    bloodPressure.systolic.timezone ?? chart.timezone,
+                  )}
+                </li>
+              )}
+              {vitals.map((vital) => (
+                <li key={vital.id} className="py-2.5 first:pt-0 last:pb-0">
+                  <strong>{vital.display}</strong> · {vital.valueNumeric ?? vital.valueText}{' '}
+                  {vital.unit}
+                  {' · '}
+                  {clinicalTime(vital.effectiveAt, vital.timezone ?? chart.timezone)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No vitals recorded.</p>
+          )}
+        </Card>
+        <Card className="grid gap-3">
+          <CardTitle>Encounter timeline</CardTitle>
+          {chart.timeline.length ? (
+            <ul className="grid divide-y divide-border">
+              {chart.timeline.map((visit) => (
+                <li
+                  key={visit.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  {patientId ? (
+                    <Link
+                      className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+                      href={`${base}/encounters/${visit.id}`}
+                    >
+                      {clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}
+                    </Link>
+                  ) : (
+                    <span>{clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}</span>
+                  )}
+                  <span>
+                    {visit.encounterType === 'in_person'
+                      ? 'In person'
+                      : visit.encounterType === 'video'
+                        ? 'Video'
+                        : 'Imported'}{' '}
+                    · {visit.status}
+                    {visit.externalFacilityName && <> · {visit.externalFacilityName}</>}
+                    {visit.externalProviderName && <> · {visit.externalProviderName}</>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No encounters recorded.</p>
+          )}
+        </Card>
+        {audit && patientId && (
+          <div className="min-w-0 xl:col-span-2">
+            <AccessPanel orgId={orgId} patientId={patientId} />
+          </div>
         )}
-      </Card>
-      <Card className="grid gap-3">
-        <CardTitle>Active medications</CardTitle>
-        {chart.medications.length ? (
-          chart.medications.map((medication) => (
-            <MedicationList key={medication.id} items={medication.items} />
-          ))
-        ) : (
-          <p>No active medications recorded.</p>
-        )}
-      </Card>
-      <Card className="grid gap-3">
-        <CardTitle>Labs</CardTitle>
-        {chart.labs?.length ? (
-          <ul className="divide-y divide-border">
-            {chart.labs.map((result) => (
-              <li key={result.id} className="grid gap-1 py-2">
-                <strong>{result.display}</strong>
-                <ResultDetails
-                  result={result}
-                  orgId={orgId}
-                  timezone={result.timezone ?? chart.timezone}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No lab results.</p>
-        )}
-      </Card>
-      <Card className="grid gap-3">
-        <CardTitle>Vitals</CardTitle>
-        {vitals.length || bloodPressure ? (
-          <ul className="divide-y divide-border">
-            {bloodPressure && (
-              <li className="py-2">
-                <strong>Blood pressure</strong> · {bloodPressure.systolic.valueNumeric}/
-                {bloodPressure.diastolic.valueNumeric} {bloodPressure.systolic.unit}
-                {' · '}
-                {clinicalTime(
-                  bloodPressure.systolic.effectiveAt,
-                  bloodPressure.systolic.timezone ?? chart.timezone,
-                )}
-              </li>
-            )}
-            {vitals.map((vital) => (
-              <li key={vital.id} className="py-2">
-                <strong>{vital.display}</strong> · {vital.valueNumeric ?? vital.valueText}{' '}
-                {vital.unit}
-                {' · '}
-                {clinicalTime(vital.effectiveAt, vital.timezone ?? chart.timezone)}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No vitals recorded.</p>
-        )}
-      </Card>
-      <Card className="grid gap-3">
-        <CardTitle>Encounter timeline</CardTitle>
-        {chart.timeline.length ? (
-          <ul className="divide-y divide-border">
-            {chart.timeline.map((visit) => (
-              <li key={visit.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                {patientId ? (
-                  <Link
-                    className="font-semibold text-primary underline underline-offset-4"
-                    href={`${base}/encounters/${visit.id}`}
-                  >
-                    {clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}
-                  </Link>
-                ) : (
-                  <span>{clinicalTime(visit.startedAt, visit.timezone ?? chart.timezone)}</span>
-                )}
-                <span>
-                  {visit.encounterType === 'in_person'
-                    ? 'In person'
-                    : visit.encounterType === 'video'
-                      ? 'Video'
-                      : 'Imported'}{' '}
-                  · {visit.status}
-                  {visit.externalFacilityName && <> · {visit.externalFacilityName}</>}
-                  {visit.externalProviderName && <> · {visit.externalProviderName}</>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No encounters recorded.</p>
-        )}
-      </Card>
-      {audit && patientId && <AccessPanel orgId={orgId} patientId={patientId} />}
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -625,17 +649,11 @@ function AccessContent({
 }) {
   const base = clinicPath(useClinic().membership.organizationSlug);
   return (
-    <div className="grid gap-4">
-      <Link
-        className="text-sm font-semibold text-primary underline underline-offset-4"
-        href={`${base}/patients/${patientId}`}
-      >
-        Patient profile
-      </Link>
-      <Heading title="Record access" />
-      <p>{mrn}</p>
+    <>
+      <BackLink href={`${base}/patients/${patientId}`}>Patient profile</BackLink>
+      <Heading title="Record access" detail={<p className="text-muted-foreground">{mrn}</p>} />
       <AccessPanel orgId={orgId} patientId={patientId} />
-    </div>
+    </>
   );
 }
 

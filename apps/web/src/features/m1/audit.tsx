@@ -15,7 +15,7 @@ import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useMembers } from './clinic-data';
 import { hasPermission } from './permissions';
 import { useClinic } from './shell';
-import { Heading, LoadMore, ReadError, Unavailable, textField } from './ui';
+import { Empty, Heading, LoadMore, ReadError, Unavailable, textField } from './ui';
 
 type Filters = { actorId?: string; action?: string; from?: string; to?: string };
 const asInstant = (value: string) => (value ? new Date(value).toISOString() : undefined);
@@ -77,7 +77,7 @@ function Events() {
     <>
       <Heading title="Audit log" />
       <form
-        className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3"
+        className="mb-4 flex flex-wrap items-end gap-3 max-sm:[&>label]:w-full rounded-xl bg-card p-4 sm:p-[22px]"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -122,13 +122,9 @@ function Events() {
       </form>
       {audit.isPending && <LoadingSkeleton label="Loading audit events…" />}
       {audit.isError && !audit.data && <ReadError error={audit.error} />}
-      {audit.isSuccess && !items.length && (
-        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
-          No audit events match these filters.
-        </p>
-      )}
+      {audit.isSuccess && !items.length && <Empty>No audit events match these filters.</Empty>}
       {items.length > 0 && (
-        <Table aria-label="Audit events">
+        <Table stack aria-label="Audit events">
           <thead>
             <TableRow>
               {['Time', 'Action', 'Actor', 'Resource', 'Outcome', 'Changed fields'].map((name) => (
@@ -141,7 +137,7 @@ function Events() {
           <tbody>
             {items.map((item) => (
               <TableRow key={item.id}>
-                <TableCell>
+                <TableCell place="detail">
                   <time dateTime={item.occurredAt}>
                     {eventTime
                       .formatToParts(new Date(item.occurredAt))
@@ -149,18 +145,22 @@ function Events() {
                       .join('')}
                   </time>
                 </TableCell>
-                <TableCell>{item.action}</TableCell>
-                <TableCell>{actorDisplay(item)}</TableCell>
-                <TableCell>
+                <TableCell place="title" className="font-semibold wrap-anywhere">
+                  {item.action}
+                </TableCell>
+                <TableCell label="Actor">{actorDisplay(item)}</TableCell>
+                <TableCell label="Resource">
                   {item.resourceType}
                   {item.resourceId && (
                     <div className="text-muted-foreground wrap-anywhere">{item.resourceId}</div>
                   )}
                 </TableCell>
-                <TableCell>
-                  <Badge>{item.outcome}</Badge>
+                <TableCell place="value">
+                  <Badge className="capitalize">{item.outcome}</Badge>
                 </TableCell>
-                <TableCell>{item.changedFields?.join(', ') || '—'}</TableCell>
+                <TableCell label="Changed fields" className="wrap-anywhere">
+                  {item.changedFields?.join(', ') || '—'}
+                </TableCell>
               </TableRow>
             ))}
           </tbody>

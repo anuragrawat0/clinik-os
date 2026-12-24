@@ -72,7 +72,7 @@ export function InvitationForm({ token }: { token: string }) {
       )}
       {preview.data && (
         <>
-          <dl className="rounded-lg bg-muted p-3 sm:grid-cols-2">
+          <dl className="rounded-lg bg-panel p-4 sm:grid-cols-2">
             <div>
               <dt>Organization</dt>
               <dd>{preview.data.organizationName}</dd>

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { LoadError, textField } from '@/features/m1/ui';
+import { LoadError, Notice, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { problemFieldErrors, problemMessage, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -253,7 +253,7 @@ function ResultForm({
     <form
       method="post"
       autoComplete="off"
-      className="grid gap-3 rounded-md border border-border p-3"
+      className="grid gap-3 rounded-lg bg-card p-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (!hydrated) return;
@@ -355,11 +355,11 @@ function ResultForm({
       {save.isError &&
         !Object.keys(resultFieldErrors(save.error)).length &&
         (save.error instanceof UploadError ? (
-          <p role="alert">{save.error.message}</p>
+          <Notice alert>{save.error.message}</Notice>
         ) : (
           <LoadError error={save.error} />
         ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!hydrated || save.isPending}>
           {result ? 'Save corrected result' : 'Save result'}
         </Button>
@@ -382,17 +382,17 @@ export function ResultDetails({
 }) {
   return (
     <div className="grid gap-1">
-      <p>
+      <p className="font-medium wrap-anywhere">
         {[result.valueNumeric, result.valueText].filter((value) => value !== null).join(' · ')}{' '}
         {result.unit}
         {result.interpretation && <> · {result.interpretation}</>}
       </p>
       {(result.referenceLow !== null || result.referenceHigh !== null) && (
-        <p>
+        <p className="text-muted-foreground">
           Reference range {result.referenceLow ?? '—'} to {result.referenceHigh ?? '—'}
         </p>
       )}
-      <span>
+      <span className="text-muted-foreground">
         {result.status === 'entered_in_error'
           ? 'Entered in error'
           : result.releasedAt
@@ -432,12 +432,15 @@ export function TestResults({
     onSuccess: reload,
   });
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-3">
       {results.map((result) => (
-        <div key={result.id} className="grid gap-1">
+        <div
+          key={result.id}
+          className="grid gap-2 not-first:border-t not-first:border-border not-first:pt-3"
+        >
           <ResultDetails result={result} orgId={orgId} timezone={timezone} />
           {writable && result.status !== 'entered_in_error' && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {!result.releasedAt && (
                 <Button
                   type="button"
@@ -462,7 +465,12 @@ export function TestResults({
       ))}
       {release.isError && <LoadError error={release.error} />}
       {writable && pending && !editor && (
-        <Button type="button" tone="quiet" onClick={() => setEditor('new')}>
+        <Button
+          type="button"
+          tone="quiet"
+          className="justify-self-start"
+          onClick={() => setEditor('new')}
+        >
           Enter result
         </Button>
       )}

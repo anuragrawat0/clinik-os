@@ -16,7 +16,9 @@ import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, ReadError, Unavailable, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
+import { useFitsWindow } from '@/lib/use-fits-window';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
+import { cn } from '@/lib/utils';
 import {
   clinicalParams,
   clinicalTime,
@@ -29,6 +31,14 @@ import { Diagnoses, Prescriptions } from './encounter-orders';
 import { NoteText, SoapEditor } from './soap-editor';
 import { LabWorkspace } from './lab-workspace';
 import { VisitSummary } from './visit-summary';
+
+/** The time alone on the branch's current day, otherwise the date too. */
+function startedLabel(startedAt: string, timezone: string) {
+  const started = clinicalTime(startedAt, timezone);
+  const split = started.lastIndexOf(', ');
+  const today = clinicalTime(new Date().toISOString(), timezone);
+  return today.startsWith(started.slice(0, split + 2)) ? started.slice(split + 2) : started;
+}
 
 function NoteHistory({ orgId, id, timezone }: { orgId: string; id: string; timezone: string }) {
   const history = useQuery({
@@ -47,15 +57,17 @@ function NoteHistory({ orgId, id, timezone }: { orgId: string; id: string; timez
       {history.isPending && <LoadingSkeleton label="Loading SOAP history" />}
       {history.isError && <ReadError error={history.error} />}
       {history.data?.map((note) => (
-        <details key={note.id} className="rounded-md border border-border p-3">
-          <summary className="cursor-pointer font-semibold">
+        <details key={note.id} className="rounded-lg bg-panel px-4">
+          <summary className="cursor-pointer py-3 font-semibold">
             Version {note.version}
             {note.signedAt && <> · {clinicalTime(note.signedAt, timezone)}</>}
           </summary>
           {note.amendmentReason && (
-            <p className="my-2 break-words">Amendment reason: {note.amendmentReason}</p>
+            <p className="mb-3 break-words">Amendment reason: {note.amendmentReason}</p>
           )}
-          <NoteText note={note} />
+          <div className="pb-4">
+            <NoteText note={note} />
+          </div>
         </details>
       ))}
     </div>
@@ -84,6 +96,7 @@ function Workspace({
   const run = useSingleFlightSubmit();
   const hydrated = useHydrated();
   const completeHint = useId();
+  const [noteRef, noteFits] = useFitsWindow(16);
   const { membership } = useClinic();
   const base = clinicPath(membership.organizationSlug);
   const params = clinicalParams(orgId, visit.id);
@@ -119,114 +132,142 @@ function Workspace({
     },
   });
 
+  const signedNote = visit.currentNote && (
+    <section className="grid gap-4 rounded-lg bg-panel p-4" aria-label="Signed SOAP note">
+      <h3>Signed note · Version {visit.currentNote.version}</h3>
+      <NoteText note={visit.currentNote} />
+    </section>
+  );
+  const editing = canAuthor && !!visit.draft;
+  // One order for every width: phones stack it, wide screens move the second group to the right.
+  const layout = cn(
+    'grid grid-cols-[minmax(0,1fr)] gap-4',
+    !compact && 'items-start xl:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]',
+  );
+  const column = 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4';
+
   return (
-    <div className="grid gap-4">
+    <>
       {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <Heading title="Encounter workspace" />
-            <p>
-              {visit.mrn} · {clinicalTime(visit.startedAt, timezone)}
+        <Heading
+          title="Encounter workspace"
+          detail={
+            <p className="text-muted-foreground">
+              {visit.mrn}, started {startedLabel(visit.startedAt, timezone)}
             </p>
-          </div>
-          <Link
-            className="text-sm font-semibold text-primary underline underline-offset-4"
-            href={`${base}/patients/${visit.patientId}/chart`}
-          >
-            Patient chart
-          </Link>
-        </div>
-      )}
-      <Card className="grid gap-3" aria-label="SOAP note">
-        <CardTitle>SOAP note</CardTitle>
-        {visit.currentNote && (
-          <section className="grid gap-3" aria-label="Signed SOAP note">
-            <h3 className="font-semibold">Signed note · Version {visit.currentNote.version}</h3>
-            <NoteText note={visit.currentNote} />
-          </section>
-        )}
-        {visit.draft &&
-          (canAuthor ? (
-            <SoapEditor
-              key={`${visit.draft.id}-${editorKey}`}
-              draft={visit.draft}
-              orgId={orgId}
-              id={visit.id}
-              onReload={async () => {
-                await reload();
-                setEditorKey((key) => key + 1);
-              }}
-              onSigned={(currentNote) => {
-                update({ ...visit, draft: null, currentNote });
-                void cache.invalidateQueries({
-                  queryKey: [...emrKey(orgId), visit.id, 'soap-history'],
-                });
-              }}
-            />
-          ) : (
-            <section aria-label="SOAP draft">
-              <h3 className="font-semibold">Draft</h3>
-              <NoteText note={visit.draft} />
-            </section>
-          ))}
-        {!visit.draft && !visit.currentNote && <p>No SOAP notes.</p>}
-        <div className="flex flex-wrap gap-2">
-          {canAuthor && visit.currentNote && !visit.draft && (
-            <Button type="button" tone="quiet" onClick={() => setAmending(true)}>
-              Amend note
+          }
+          actions={
+            <Button asChild tone="quiet">
+              <Link href={`${base}/patients/${visit.patientId}/chart`}>Patient chart</Link>
             </Button>
+          }
+        />
+      )}
+      <div className={layout}>
+        <Card
+          ref={noteRef}
+          className={cn('grid gap-[18px]', !compact && noteFits && 'xl:sticky xl:top-4')}
+          aria-label="SOAP note"
+        >
+          {!editing && <CardTitle>SOAP note</CardTitle>}
+          {!editing && signedNote}
+          {visit.draft &&
+            (canAuthor ? (
+              <SoapEditor
+                title={<CardTitle>SOAP note</CardTitle>}
+                signedNote={signedNote}
+                key={`${visit.draft.id}-${editorKey}`}
+                draft={visit.draft}
+                orgId={orgId}
+                id={visit.id}
+                onReload={async () => {
+                  await reload();
+                  setEditorKey((key) => key + 1);
+                }}
+                onSigned={(currentNote) => {
+                  update({ ...visit, draft: null, currentNote });
+                  void cache.invalidateQueries({
+                    queryKey: [...emrKey(orgId), visit.id, 'soap-history'],
+                  });
+                }}
+              />
+            ) : (
+              <section aria-label="SOAP draft" className="grid gap-4 rounded-lg bg-panel p-4">
+                <h3>Draft</h3>
+                <NoteText note={visit.draft} />
+              </section>
+            ))}
+          {!visit.draft && !visit.currentNote && (
+            <p className="text-muted-foreground">No SOAP notes.</p>
           )}
           {visit.currentNote && (
-            <Button
-              type="button"
-              tone="quiet"
-              aria-expanded={history}
-              onClick={() => setHistory(!history)}
-            >
-              Version history
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {canAuthor && !visit.draft && (
+                <Button type="button" tone="quiet" onClick={() => setAmending(true)}>
+                  Amend note
+                </Button>
+              )}
+              <Button
+                type="button"
+                tone="quiet"
+                aria-expanded={history}
+                onClick={() => setHistory(!history)}
+              >
+                Version history
+              </Button>
+            </div>
           )}
-        </div>
-        {history && <NoteHistory orgId={orgId} id={visit.id} timezone={timezone} />}
-      </Card>
-      {!compact && <Diagnoses orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />}
-      <Prescriptions orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />
-      {!compact && (
-        <LabWorkspace
-          orgId={orgId}
-          id={visit.id}
-          open={open}
-          writable={canAuthor}
-          timezone={timezone}
-        />
-      )}
-      {!compact && (
-        <VisitSummary
-          orgId={orgId}
-          id={visit.id}
-          closed={visit.status === 'closed'}
-          timezone={timezone}
-        />
-      )}
-      {visit.status === 'closed' && <p role="status">Visit completed</p>}
-      {canAuthor && open && (
-        <section className="grid justify-items-start gap-2" aria-label="Visit completion">
-          <Button
-            type="button"
-            aria-describedby={!canComplete ? completeHint : undefined}
-            disabled={!hydrated || !canComplete || complete.isPending}
-            onClick={() => void run(() => complete.mutateAsync())}
-          >
-            Complete visit
-          </Button>
-          {!canComplete && (
-            <p id={completeHint} className="text-sm text-muted-foreground">
-              Sign the SOAP note before completing the visit.
+          {history && <NoteHistory orgId={orgId} id={visit.id} timezone={timezone} />}
+        </Card>
+        <div className={column}>
+          {!compact && <Diagnoses orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />}
+          <Prescriptions orgId={orgId} id={visit.id} canAuthor={canAuthor} open={open} />
+          {!compact && (
+            <LabWorkspace
+              orgId={orgId}
+              id={visit.id}
+              open={open}
+              writable={canAuthor}
+              timezone={timezone}
+            />
+          )}
+          {!compact && (
+            <VisitSummary
+              orgId={orgId}
+              id={visit.id}
+              closed={visit.status === 'closed'}
+              timezone={timezone}
+            />
+          )}
+          {visit.status === 'closed' && (
+            <p
+              role="status"
+              className="rounded-md bg-secondary px-3.5 py-3 text-secondary-foreground"
+            >
+              Visit completed
             </p>
           )}
-          {complete.isError && <LoadError error={complete.error} />}
-        </section>
-      )}
+          {canAuthor && open && (
+            <Card className="grid gap-3" aria-label="Visit completion">
+              <Button
+                type="button"
+                className="min-h-[50px] rounded-lg text-base"
+                aria-describedby={!canComplete ? completeHint : undefined}
+                disabled={!hydrated || !canComplete || complete.isPending}
+                onClick={() => void run(() => complete.mutateAsync())}
+              >
+                Complete visit
+              </Button>
+              {!canComplete && (
+                <p id={completeHint} className="text-muted-foreground">
+                  Sign the SOAP note before completing the visit.
+                </p>
+              )}
+              {complete.isError && <LoadError error={complete.error} />}
+            </Card>
+          )}
+        </div>
+      </div>
       <Dialog
         open={amending}
         onOpenChange={(next) => {
@@ -260,7 +301,7 @@ function Workspace({
               )}
             </FormField>
             {amend.isError && <LoadError error={amend.error} />}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={!hydrated || amend.isPending}>
                 Create amendment draft
               </Button>
@@ -276,7 +317,7 @@ function Workspace({
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 

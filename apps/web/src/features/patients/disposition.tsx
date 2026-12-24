@@ -196,7 +196,7 @@ export function DeactivatePatientDialog({
           )}
         </FormField>
         {duplicate && (
-          <div>
+          <div className="grid gap-4">
             {existing && (
               <Notice>
                 You selected {patientName(existing)} ({existing.mrn}).

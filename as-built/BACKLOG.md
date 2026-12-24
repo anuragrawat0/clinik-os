@@ -2,6 +2,9 @@
 
 ## Backlog
 
+- **D71 · Month calendar.** Let a click on a day open that day in the calendar. The redesign left this out of scope. [D71](adr/D71-ui-redesign.md)
+- **D71 · Counts on platform pages.** The design has no statistics there because the API provides none. Counts need a reviewed endpoint first.
+- **D71 · Real-phone check.** Open the portal and the video room on a phone with a home indicator. Automated tests use Chromium at phone sizes, where the safe-area insets are zero.
 - **R6-14 · Pending signup at another clinic.** Repeating an unverified signup at B rotates the password but retains clinic A's chart, details and link. Consider offering B after verification or naming A in the email. Keep R6-V9 as recorded.
 - **Merged migration CI guard.** Compare existing migrations with the trusted PR base SHA. Reject edits, deletions and type changes while allowing new pairs. See [local notes](LOCAL_DEV_NOTES.md).
 - **D67 · Branch name in the cancellation preview.** Show the branch name for each visit before deactivation or duplicate marking. The preview covers every branch but shows only the time, zone and visit mode. [D67](adr/D67-inactive-charts.md)

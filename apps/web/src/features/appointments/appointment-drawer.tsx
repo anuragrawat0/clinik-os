@@ -25,10 +25,10 @@ import {
   displayDay,
   performAction,
   seriesPath,
-  statusLabel,
   useAppointment,
   useRefreshAppointments,
 } from './appointment-data';
+import { AppointmentStatusBadge } from './appointment-ui';
 import { initialSlotSelection, SlotPicker, useSlotsForSelection } from './slot-picker';
 import { VisitAction } from './visit-action';
 
@@ -319,7 +319,7 @@ export function AppointmentDrawer({
     >
       <DialogContent
         aria-describedby={undefined}
-        className="inset-y-0 right-0 left-auto max-h-dvh w-full max-w-lg translate-x-0 translate-y-0 content-start rounded-none"
+        className="inset-y-0 right-0 left-auto max-h-dvh w-full max-w-md translate-x-0 translate-y-0 content-start gap-[18px] rounded-none sm:rounded-l-xl"
         onCloseAutoFocus={(event) => {
           if (returnFocus?.current?.isConnected) {
             event.preventDefault();
@@ -328,7 +328,9 @@ export function AppointmentDrawer({
         }}
       >
         <div className="flex items-center justify-between gap-3">
-          <DialogTitle>Appointment</DialogTitle>
+          <DialogTitle className="text-sm font-semibold text-muted-foreground">
+            Appointment
+          </DialogTitle>
           <Button type="button" tone="quiet" onClick={onClose}>
             Close
           </Button>
@@ -337,25 +339,33 @@ export function AppointmentDrawer({
         {query.isError && <ReadError error={query.error} />}
         {appointment && clock && (
           <>
-            <div className="grid gap-1">
-              <strong>{appointment.patientName}</strong>
-              <span>
-                {appointment.doctorName} · {appointment.branchName}
-              </span>
-              <span>
-                {displayDay(branchDate(new Date(appointment.startsAt), appointment.timezone))} ·{' '}
-                {clock(new Date(appointment.startsAt))} to {clock(new Date(appointment.endsAt))}
-              </span>
-              <span className="text-muted-foreground">{appointment.timezone}</span>
-              <span>
-                {statusLabel[appointment.status]}
-                {appointment.visitMode &&
-                  ` · ${appointment.visitMode === 'video' ? 'Video' : 'In person'}`}
-              </span>
-              {appointment.reason && (
-                <p className="whitespace-pre-wrap break-words">{appointment.reason}</p>
-              )}
+            <div className="flex items-start justify-between gap-3">
+              <strong className="min-w-0 text-[1.375rem] leading-tight font-semibold wrap-anywhere">
+                {appointment.patientName}
+              </strong>
+              <AppointmentStatusBadge status={appointment.status} mode={appointment.visitMode} />
             </div>
+            <div className="grid gap-0.5 rounded-lg bg-panel p-4">
+              <strong className="text-lg leading-7 font-semibold">
+                {clock(new Date(appointment.startsAt))} to {clock(new Date(appointment.endsAt))}
+              </strong>
+              <span className="text-muted-foreground">
+                {displayDay(branchDate(new Date(appointment.startsAt), appointment.timezone))},{' '}
+                {appointment.timezone}
+              </span>
+            </div>
+            <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-x-3.5 gap-y-2.5 wrap-anywhere [&_dd]:m-0 [&_dt]:text-subtle-foreground">
+              <dt>Doctor</dt>
+              <dd>{appointment.doctorName}</dd>
+              <dt>Branch</dt>
+              <dd>{appointment.branchName}</dd>
+              {appointment.reason && (
+                <>
+                  <dt>Reason</dt>
+                  <dd className="whitespace-pre-wrap">{appointment.reason}</dd>
+                </>
+              )}
+            </dl>
             {!readOnly && (
               <ActionPanel
                 appointment={appointment}

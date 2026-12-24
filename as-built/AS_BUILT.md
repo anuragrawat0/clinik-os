@@ -157,6 +157,13 @@ M5 shared changes:
 - Creating a clinic with the slug `invoices` or `video-visits` returns `422 ORG_SLUG_RESERVED`, because those static portal pages would hide the clinic's home and registration pages. Existing clinics are unchanged.
 - The log scanner decodes `%40` and `\u0040`, including repeated encoding, before it matches email addresses.
 
+## UI redesign
+
+- [D71](adr/D71-ui-redesign.md) restyles every web page with one token file and self-hosted Figtree. Only `apps/web` changed. The API, database, permissions, OpenAPI file and generated client are the same.
+- Clinic and platform pages have a sidebar, which becomes a drawer below 768 px. The patient portal has a bottom tab bar below 768 px. Calendar moved to the place after Today, or after Dashboard when there is no Today page.
+- The dashboard counts visits by branch day, leaves out cancelled and missed visits, and shows plain totals when a visit type is unknown. It requests nothing that the user cannot read. "Your roles" moved to the account menu and "Quick links" was removed.
+- Today groups visits by doctor. Invoice, claim, payment and patient tables become stacked rows where room is short.
+
 ## Discrepancies requiring a qualifier
 
 - **M7 and D19.** [D67](adr/D67-inactive-charts.md) changes the previous keep-booked behavior to explicit cancellation. The original chart retains the appointment history. No automatic relinking or merge occurs.

@@ -6,9 +6,10 @@ import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { rowLink } from '@/components/ui/table';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, LoadMore, Notice, Unavailable } from '@/features/m1/ui';
+import { Empty, Heading, LoadError, LoadMore, Notice, Unavailable } from '@/features/m1/ui';
 import { isProblem, problemMessage } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { MarkDuplicateForm } from './disposition';
@@ -43,14 +44,10 @@ function QueueItem({
 
   return (
     <Card className="mb-4 grid gap-5 lg:grid-cols-2">
-      <div>
+      <div className="grid content-start justify-items-start gap-2">
         <CardTitle>{patientName(patient)}</CardTitle>
         <p>
-          <Link
-            className="font-semibold text-primary underline underline-offset-4"
-            prefetch={false}
-            href={patientHref(clinic, patient.id)}
-          >
+          <Link className={rowLink} prefetch={false} href={patientHref(clinic, patient.id)}>
             {patient.mrn}
           </Link>
           {' · '}
@@ -70,8 +67,8 @@ function QueueItem({
           <LoadError error={action.error} />
         )}
       </div>
-      <div>
-        <h3 className="m-0 text-sm font-semibold">Possible duplicates</h3>
+      <div className="grid min-w-0 content-start gap-2 max-lg:border-t max-lg:border-border max-lg:pt-4">
+        <h3>Possible duplicates</h3>
         <DuplicatePanel clinic={clinic} query={duplicates} />
         {hasMatches && (
           <MarkDuplicateForm
@@ -103,9 +100,7 @@ function Queue({ orgId, clinic }: { orgId: string; clinic: string }) {
       {queue.data && (!queue.isError || queue.isFetchNextPageError) && (
         <>
           {queue.isSuccess && patients.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              No patients are waiting for verification.
-            </p>
+            <Empty>No patients are waiting for verification.</Empty>
           )}
           {patients.map((patient) => (
             <QueueItem

@@ -18,6 +18,7 @@ const navigation = [
 ] as const satisfies ReadonlyArray<{ path: string; label: string; any: readonly Permission[] }>;
 
 const registryNavigation = [
+  { path: '/calendar', label: 'Calendar', permission: 'appointment.read' },
   { path: '/patients', label: 'Patients', permission: 'patient.demographics' },
   {
     path: '/patients/verification-queue',
@@ -25,7 +26,6 @@ const registryNavigation = [
     permission: 'patient.verify',
   },
   { path: '/doctors', label: 'Doctors', permission: 'schedule.read' },
-  { path: '/calendar', label: 'Calendar', permission: 'appointment.read' },
   { path: '/billing/invoices', label: 'Invoices', permission: 'invoice.read' },
   { path: '/billing/claims', label: 'Claims', permission: 'claims.access' },
   { path: '/billing/services', label: 'Services', permission: 'service_code.read' },
@@ -66,6 +66,26 @@ export function clinicNavigation(roles: readonly RoleScope[], isPlatformAdmin = 
   );
   const today = hasTodayRole(roles) ? [{ path: '/today', label: 'Today' } as const] : [];
   return [...links.slice(0, 1), ...today, ...registryLinks, ...links.slice(1)];
+}
+
+type ClinicLink = ReturnType<typeof clinicNavigation>[number];
+const clinicPaths: readonly string[] = [
+  '/settings/branches',
+  '/settings/members',
+  '/audit',
+  '/settings',
+];
+
+/** Splits the links for the sidebar without changing their order. Empty groups are left out. */
+export function groupNavigation(links: readonly ClinicLink[]) {
+  const billing = links.filter(({ path }) => path.startsWith('/billing/'));
+  const clinic = links.filter(({ path }) => clinicPaths.includes(path));
+  const daily = links.filter((link) => !billing.includes(link) && !clinic.includes(link));
+  return [
+    { heading: null, links: daily },
+    { heading: 'Billing', links: billing },
+    { heading: 'Clinic', links: clinic },
+  ].filter((group) => group.links.length > 0);
 }
 
 export function canManageBranch(

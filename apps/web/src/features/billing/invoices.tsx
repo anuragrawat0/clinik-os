@@ -21,19 +21,20 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import {
   Dialog,
+  Empty,
   Heading,
   LoadError,
   LoadMore,
   Notice,
   ReadError,
-  textField,
   Unavailable,
+  textField,
 } from '@/features/m1/ui';
 import { PatientSearch, patientName } from '@/features/patients/search';
 import type { Patient } from '@/features/patients/patient-data';
@@ -92,7 +93,7 @@ export function Invoices() {
         }
       />
       <Card className="mb-4">
-        <FormField label="Status">
+        <FormField label="Status" className="sm:max-w-xs">
           {(props) => (
             <Select
               {...props}
@@ -113,44 +114,42 @@ export function Invoices() {
       </Card>
       {invoices.isPending && <LoadingSkeleton label="Loading invoices" rows={4} />}
       {invoices.isError && !invoices.isFetchNextPageError && <ReadError error={invoices.error} />}
-      {invoices.isSuccess && items.length === 0 && (
-        <p className="text-sm text-muted-foreground">No invoices.</p>
-      )}
+      {invoices.isSuccess && items.length === 0 && <Empty>No invoices.</Empty>}
       {items.length > 0 && (
-        <Table aria-label="Invoices">
+        <Table stack aria-label="Invoices">
           <thead>
             <TableRow>
               <TableHead scope="col">Invoice</TableHead>
               <TableHead scope="col">Patient</TableHead>
               <TableHead scope="col">Branch</TableHead>
               <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col">Total</TableHead>
-              <TableHead scope="col">Balance</TableHead>
+              <TableHead scope="col" className="text-right">
+                Total
+              </TableHead>
+              <TableHead scope="col" className="text-right">
+                Balance
+              </TableHead>
             </TableRow>
           </thead>
           <tbody>
             {items.map((invoice) => (
               <TableRow key={invoice.id}>
-                <th className="px-3 py-3 text-left font-semibold" scope="row">
-                  <Link
-                    className="text-primary underline underline-offset-4"
-                    prefetch={false}
-                    href={invoicePath(clinic, invoice.id)}
-                  >
+                <TableHead scope="row" place="title">
+                  <Link className={rowLink} prefetch={false} href={invoicePath(clinic, invoice.id)}>
                     {invoice.invoiceNumber ?? 'Draft'}
                   </Link>
-                </th>
-                <TableCell>
+                </TableHead>
+                <TableCell place="detail">
                   {invoice.patientName} · {invoice.mrn}
                 </TableCell>
                 <TableCell>{invoice.branch}</TableCell>
-                <TableCell>
+                <TableCell place="status">
                   <InvoiceStatusBadge status={invoice.status} />
                 </TableCell>
-                <TableCell>
+                <TableCell label="Total" className="text-right">
                   <Money minor={invoice.totalMinor} />
                 </TableCell>
-                <TableCell>
+                <TableCell place="value" label="Balance" className="text-right font-semibold">
                   <Money minor={invoice.balanceMinor} />
                 </TableCell>
               </TableRow>
@@ -169,8 +168,11 @@ export function Invoices() {
   );
 }
 
-/** Dashboard widget: open balances (issued or partially paid). */
-export function UnpaidInvoices() {
+/**
+ * Dashboard widget: open balances (issued or partially paid). `allBranches` explains, next to a
+ * branch picker, that this list does not follow the picker.
+ */
+export function UnpaidInvoices({ allBranches = false }: { allBranches?: boolean }) {
   const { membership, roles } = useClinic();
   const orgId = membership.organizationId;
   const clinic = clinicPath(membership.organizationSlug);
@@ -179,38 +181,56 @@ export function UnpaidInvoices() {
   if (!allowed) return null;
   const items = invoices.data?.pages[0]?.items ?? [];
   return (
-    <Card className="mb-4 grid gap-3" aria-label="Unpaid invoices">
-      <CardTitle>Unpaid invoices</CardTitle>
+    <Card className="grid content-start gap-2.5" aria-label="Unpaid invoices">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <div>
+          <CardTitle>Unpaid invoices</CardTitle>
+          {allBranches && (
+            <p className="m-0 text-xs text-subtle-foreground">From all branches you can see</p>
+          )}
+        </div>
+        <Link
+          className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+          href={`${clinic}/billing/invoices`}
+        >
+          All invoices
+        </Link>
+      </div>
       {invoices.isPending && <LoadingSkeleton label="Loading unpaid invoices" rows={2} />}
       {invoices.isError && <ReadError error={invoices.error} />}
       {invoices.isSuccess && items.length === 0 && (
-        <p className="text-sm text-muted-foreground">No unpaid invoices.</p>
+        <p className="m-0 text-muted-foreground">No unpaid invoices.</p>
       )}
       {items.length > 0 && (
-        <ul className="m-0 grid list-none gap-2 p-0 text-sm">
-          {items.map((invoice) => (
-            <li key={invoice.id} className="flex flex-wrap items-center gap-2">
-              <Link
-                className="font-semibold text-primary underline underline-offset-4"
-                prefetch={false}
-                href={invoicePath(clinic, invoice.id)}
-              >
-                {invoice.invoiceNumber}
-              </Link>
-              <span>{invoice.patientName}</span>
-              <span>
-                Balance <Money minor={invoice.balanceMinor} />
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Table flush stack aria-label="Unpaid invoices">
+          <thead>
+            <TableRow>
+              <TableHead scope="col">Invoice</TableHead>
+              <TableHead scope="col">Patient</TableHead>
+              <TableHead scope="col">Status</TableHead>
+              <TableHead scope="col" className="text-right">
+                Balance
+              </TableHead>
+            </TableRow>
+          </thead>
+          <tbody>
+            {items.map((invoice) => (
+              <TableRow key={invoice.id}>
+                <TableCell place="title" className="py-0">
+                  <Link className={rowLink} prefetch={false} href={invoicePath(clinic, invoice.id)}>
+                    {invoice.invoiceNumber}
+                  </Link>
+                </TableCell>
+                <TableCell place="detail">{invoice.patientName}</TableCell>
+                <TableCell place="status">{invoiceStatusLabel[invoice.status]}</TableCell>
+                <TableCell place="value" className="text-right font-semibold">
+                  <Money minor={invoice.balanceMinor} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       )}
-      <Link
-        className="text-sm text-primary underline underline-offset-4"
-        href={`${clinic}/billing/invoices`}
-      >
-        All invoices
-      </Link>
     </Card>
   );
 }
@@ -354,7 +374,7 @@ export function InvoiceBuilder({ draft }: { draft?: Invoice }) {
         <Card className="mb-4 grid gap-4">
           <CardTitle>Patient and branch</CardTitle>
           {patient ? (
-            <p>
+            <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-panel py-2 pr-2 pl-3.5">
               {patientName(patient)}{' '}
               <Button
                 type="button"
@@ -541,7 +561,7 @@ export function InvoiceBuilder({ draft }: { draft?: Invoice }) {
           id={totalsId}
           aria-label="Totals"
           aria-live="polite"
-          className="grid max-w-xs grid-cols-2 gap-1 text-sm"
+          className="grid w-full max-w-sm grid-cols-2 gap-1.5 rounded-xl bg-card p-4 sm:p-[22px]"
         >
           <dt>Subtotal</dt>
           <dd className="m-0 text-right">
@@ -870,7 +890,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         }
       />
       {remove.isError && <LoadError error={remove.error} />}
-      <Card className="mb-4 grid gap-2 text-sm">
+      <Card className="mb-4 grid gap-2">
         <p className="m-0">
           <InvoiceStatusBadge status={data.status} /> · {data.patientName} · {data.mrn} ·{' '}
           {data.branch}
@@ -882,90 +902,105 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           </Notice>
         )}
       </Card>
-      <Table aria-label="Invoice lines">
-        <thead>
-          <TableRow>
-            <TableHead scope="col">Description</TableHead>
-            <TableHead scope="col">Quantity</TableHead>
-            <TableHead scope="col">Unit price</TableHead>
-            <TableHead scope="col">Line total</TableHead>
-          </TableRow>
-        </thead>
-        <tbody>
-          {data.items.map((item) => (
-            <TableRow key={item.id}>
-              <TableCell>{item.description}</TableCell>
-              <TableCell>{item.quantity}</TableCell>
-              <TableCell>
-                <Money minor={item.unitPriceMinor} />
-              </TableCell>
-              <TableCell>
-                <Money minor={item.lineSubtotalMinor} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </tbody>
-      </Table>
-      <dl aria-label="Invoice totals" className="my-4 grid max-w-xs grid-cols-2 gap-1 text-sm">
-        <dt>Subtotal</dt>
-        <dd className="m-0 text-right">
-          <Money minor={data.subtotalMinor} />
-        </dd>
-        <dt>Discount</dt>
-        <dd className="m-0 text-right">
-          <Money minor={data.discountMinor} />
-        </dd>
-        <dt className="font-semibold">Total</dt>
-        <dd className="m-0 text-right font-semibold">
-          <Money minor={data.totalMinor} />
-        </dd>
-        <dt>Paid</dt>
-        <dd className="m-0 text-right">
-          <Money minor={data.amountPaidMinor} />
-        </dd>
-        <dt className="font-semibold">Balance</dt>
-        <dd className="m-0 text-right font-semibold">
-          <Money minor={data.balanceMinor} />
-        </dd>
-      </dl>
-      <Card className="mb-4" aria-label="Payments">
-        <CardTitle>Payments</CardTitle>
-        {data.payments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No payments.</p>
-        ) : (
-          <ul className="m-0 grid list-none gap-1 p-0 text-sm">
-            {data.payments.map((payment) => (
-              <li key={payment.id}>
-                <Money minor={payment.amountMinor} /> · {paymentMethodLabel[payment.method]} ·{' '}
-                {payment.status}
-                {payment.needsRefund && ' · refund due'}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-      <Card aria-label="Insurance claims">
-        <CardTitle>Insurance claims</CardTitle>
-        {data.claims.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No claims.</p>
-        ) : (
-          <ul className="m-0 grid list-none gap-1 p-0 text-sm">
-            {data.claims.map((claim) => (
-              <li key={claim.id}>
-                <Link
-                  className="text-primary underline underline-offset-4"
-                  prefetch={false}
-                  href={`${clinic}/billing/claims/${encodeURIComponent(claim.id)}`}
-                >
-                  {claim.claimNumber}
-                </Link>{' '}
-                <ClaimStatusBadge status={claim.status} /> · claimed{' '}
-                <Money minor={claim.amountClaimedMinor} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)] xl:grid-rows-[auto_1fr]">
+        <Card className="grid gap-4 xl:row-span-2">
+          <Table flush stack aria-label="Invoice lines">
+            <thead>
+              <TableRow>
+                <TableHead scope="col">Description</TableHead>
+                <TableHead scope="col">Quantity</TableHead>
+                <TableHead scope="col" className="text-right">
+                  Unit price
+                </TableHead>
+                <TableHead scope="col" className="text-right">
+                  Line total
+                </TableHead>
+              </TableRow>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell place="title" className="font-medium">
+                    {item.description}
+                  </TableCell>
+                  <TableCell place="detail" label="Quantity">
+                    {item.quantity}
+                  </TableCell>
+                  <TableCell place="status" label="Unit price" className="text-right">
+                    <Money minor={item.unitPriceMinor} />
+                  </TableCell>
+                  <TableCell place="value" className="text-right font-semibold">
+                    <Money minor={item.lineSubtotalMinor} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </tbody>
+          </Table>
+          <dl
+            aria-label="Invoice totals"
+            className="ml-auto grid w-full max-w-xs grid-cols-2 gap-1.5 border-t border-border pt-4"
+          >
+            <dt>Subtotal</dt>
+            <dd className="m-0 text-right">
+              <Money minor={data.subtotalMinor} />
+            </dd>
+            <dt>Discount</dt>
+            <dd className="m-0 text-right">
+              <Money minor={data.discountMinor} />
+            </dd>
+            <dt className="font-semibold">Total</dt>
+            <dd className="m-0 text-right font-semibold">
+              <Money minor={data.totalMinor} />
+            </dd>
+            <dt>Paid</dt>
+            <dd className="m-0 text-right">
+              <Money minor={data.amountPaidMinor} />
+            </dd>
+            <dt className="text-lg font-semibold">Balance</dt>
+            <dd className="text-right text-lg font-semibold">
+              <Money minor={data.balanceMinor} />
+            </dd>
+          </dl>
+        </Card>
+        <Card className="grid gap-2" aria-label="Payments">
+          <CardTitle>Payments</CardTitle>
+          {data.payments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No payments.</p>
+          ) : (
+            <ul className="divide-y divide-border [&>li]:py-2.5 [&>li:last-child]:pb-0">
+              {data.payments.map((payment) => (
+                <li key={payment.id}>
+                  <Money minor={payment.amountMinor} /> · {paymentMethodLabel[payment.method]} ·{' '}
+                  {payment.status}
+                  {payment.needsRefund && ' · refund due'}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card className="grid gap-2" aria-label="Insurance claims">
+          <CardTitle>Insurance claims</CardTitle>
+          {data.claims.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No claims.</p>
+          ) : (
+            <ul className="divide-y divide-border [&>li]:py-2.5 [&>li:last-child]:pb-0">
+              {data.claims.map((claim) => (
+                <li key={claim.id}>
+                  <Link
+                    className={rowLink}
+                    prefetch={false}
+                    href={`${clinic}/billing/claims/${encodeURIComponent(claim.id)}`}
+                  >
+                    {claim.claimNumber}
+                  </Link>{' '}
+                  <ClaimStatusBadge status={claim.status} /> · claimed{' '}
+                  <Money minor={claim.amountClaimedMinor} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
       {dialog === 'pay' && (
         <RecordPaymentDialog invoice={data} onClose={() => setDialog(undefined)} />
       )}

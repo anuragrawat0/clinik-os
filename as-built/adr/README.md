@@ -48,3 +48,4 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D68](D68-staff-self-actions.md)             | Staff actions on a linked personal chart            | Accepted, implemented | D57, RBAC_MATRIX §3                                      |
 | [D69](D69-demo-seed.md)                      | CLI-only synthetic demo fixtures                    | Accepted, implemented | D18, D24, D40                                            |
 | [D70](D70-demo-gate.md)                      | Pre-commit gate and provider evidence               | Accepted              | DEVELOPMENT_ROADMAP §0, D24, D25                         |
+| [D71](D71-ui-redesign.md)                    | Web redesign                                        | Accepted, implemented | D36                                                      |

@@ -11,11 +11,19 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useOrganization } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadMore, Notice, ReadError, Unavailable, textField } from '@/features/m1/ui';
+import {
+  Empty,
+  Heading,
+  LoadMore,
+  Notice,
+  ReadError,
+  Unavailable,
+  textField,
+} from '@/features/m1/ui';
 import { isProblem, problemMessage } from '@/lib/api-client/problems';
 import { clinicToday } from './demographics';
 import { usePatientSearch, type Patient, type SearchFilters } from './patient-data';
@@ -39,7 +47,7 @@ export function RegistryBadge({ value }: { value: string }) {
         ? 'negative'
         : 'neutral';
   return (
-    <Badge tone={tone} data-state={value}>
+    <Badge tone={tone} data-state={value} className="capitalize">
       {value}
     </Badge>
   );
@@ -110,7 +118,7 @@ export function PatientSearch({
           }
         />
       )}
-      <Card className="mb-4">
+      <Card className={picker ? 'rounded-none p-0 sm:p-0' : 'mb-4'}>
         <form
           className="flex flex-wrap items-end gap-3 [&>div]:min-w-36 [&>div]:flex-1"
           method="post"
@@ -187,7 +195,7 @@ export function PatientSearch({
       {search.data && (!search.isError || search.isFetchNextPageError) && (
         <>
           {patients.length > 0 ? (
-            <Table aria-label="Patient search results">
+            <Table stack flush={Boolean(picker)} aria-label="Patient search results">
               <thead>
                 <TableRow>
                   <TableHead scope="col">MRN</TableHead>
@@ -201,29 +209,29 @@ export function PatientSearch({
               <tbody>
                 {patients.map((patient) => (
                   <TableRow key={patient.id}>
-                    <th className="px-3 py-3 text-left align-top font-semibold" scope="row">
+                    <TableHead scope="row" place="title">
                       {picker ? (
                         patient.mrn
                       ) : (
                         <Link
-                          className="text-primary underline underline-offset-4"
+                          className={rowLink}
                           prefetch={false}
                           href={patientHref(clinic, patient.id)}
                         >
                           {patient.mrn}
                         </Link>
                       )}
-                    </th>
-                    <TableCell>{patientName(patient)}</TableCell>
-                    <TableCell>{patient.dateOfBirth}</TableCell>
-                    <TableCell>
+                    </TableHead>
+                    <TableCell place="detail">{patientName(patient)}</TableCell>
+                    <TableCell label="Date of birth">{patient.dateOfBirth}</TableCell>
+                    <TableCell place={picker ? undefined : 'value'}>
                       <RegistryBadge value={patient.status} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell place="status">
                       <RegistryBadge value={patient.verificationStatus} />
                     </TableCell>
                     {picker && (
-                      <TableCell>
+                      <TableCell place="value">
                         <Button
                           type="button"
                           tone="quiet"
@@ -241,7 +249,7 @@ export function PatientSearch({
               </tbody>
             </Table>
           ) : search.isSuccess ? (
-            <p className="text-sm text-muted-foreground">No matching patients.</p>
+            <Empty>No matching patients.</Empty>
           ) : null}
           {search.hasNextPage && (
             <LoadMore

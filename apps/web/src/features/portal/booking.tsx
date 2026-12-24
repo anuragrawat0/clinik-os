@@ -44,10 +44,11 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
   const available = slots.data?.filter((slot) => !lost.includes(slotKey(slot.startsAt)));
   if (directory.isPending) return <LoadingSkeleton label="Loading doctors" rows={3} />;
   if (directory.error) return <ReadError error={directory.error} />;
-  if (!directory.data?.branches.length) return <p>No branches available.</p>;
+  if (!directory.data?.branches.length)
+    return <p className="text-muted-foreground">No branches available.</p>;
   return (
-    <Card className="grid gap-5">
-      <label className="grid gap-1 font-semibold">
+    <Card className="grid gap-5 p-[18px]">
+      <label className="grid gap-1.5 font-semibold">
         Branch
         <Select
           value={branchId}
@@ -67,7 +68,7 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
       </label>
       {location &&
         (location.doctors.length ? (
-          <label className="grid gap-1 font-semibold">
+          <label className="grid gap-1.5 font-semibold">
             Doctor
             <Select
               value={doctorId}
@@ -86,10 +87,10 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
             </Select>
           </label>
         ) : (
-          <p>No doctors available at this branch.</p>
+          <p className="text-muted-foreground">No doctors available at this branch.</p>
         ))}
       {provider && (
-        <label className="grid gap-1 font-semibold">
+        <label className="grid gap-1.5 font-semibold">
           Visit mode
           <Select value={visitMode} onChange={(e) => mode(e.target.value as Mode)}>
             <option value="">Choose a visit mode</option>
@@ -100,7 +101,7 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
       )}
       {visitMode && location && provider && (
         <>
-          <h3 className="m-0 text-base">Available times · {location.timezone}</h3>
+          <h3 className="border-t border-border pt-5">Available times · {location.timezone}</h3>
           <div className="flex flex-wrap justify-between gap-2">
             <Button
               tone="quiet"
@@ -117,7 +118,12 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
             {(rows) => (
               <div className="grid gap-2 sm:grid-cols-2">
                 {rows.map((slot) => (
-                  <Button tone="quiet" key={slot.startsAt} onClick={() => select(slot.startsAt)}>
+                  <Button
+                    tone="quiet"
+                    className="min-h-12 text-base"
+                    key={slot.startsAt}
+                    onClick={() => select(slot.startsAt)}
+                  >
                     {when(slot.startsAt, location.timezone)}
                   </Button>
                 ))}
@@ -183,9 +189,13 @@ function Confirm({
       onClose={() => close(isProblem(book.error, 'SLOT_TAKEN'))}
       busy={book.isPending}
     >
-      <p>{summary}</p>
+      <p className="rounded-lg bg-panel p-4 text-base wrap-anywhere">{summary}</p>
       {book.error && <LoadError error={book.error} />}
-      <Button disabled={book.isPending} onClick={() => void run(() => book.mutateAsync())}>
+      <Button
+        className="min-h-12 rounded-lg text-base"
+        disabled={book.isPending}
+        onClick={() => void run(() => book.mutateAsync())}
+      >
         Confirm booking
       </Button>
     </Dialog>

@@ -5,14 +5,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, ReadError, Unavailable } from '@/features/m1/ui';
+import { BackLink, Heading, LoadError, ReadError, Unavailable } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -27,6 +29,8 @@ const labels: Record<string, string> = {
   resulted: 'Resulted',
   cancelled: 'Cancelled',
 };
+const orderTone = (status: string) =>
+  status === 'ordered' ? 'info' : status === 'resulted' ? 'positive' : 'neutral';
 type Order = components['schemas']['LabOrderDto'];
 
 function LabOrderForm({
@@ -73,12 +77,11 @@ function LabOrderForm({
         if (hydrated && selected.length) void run(() => save.mutateAsync());
       }}
     >
-      <fieldset disabled={save.isPending} className="grid gap-1">
-        <legend className="font-semibold">Tests to order</legend>
+      <fieldset disabled={save.isPending} className="grid">
+        <legend className="mb-1 font-semibold">Tests to order</legend>
         {labTests.map(({ code, name }) => (
-          <label key={code} className="flex items-center gap-2">
-            <input
-              type="checkbox"
+          <label key={code} className="flex min-h-11 items-center gap-2.5">
+            <Checkbox
               checked={selected.includes(code)}
               onChange={({ target }) =>
                 setSelected((previous) =>
@@ -106,6 +109,7 @@ function LabOrderForm({
       {save.isError && <LoadError error={save.error} />}
       <Button
         className="justify-self-start"
+        tone="quiet"
         type="submit"
         disabled={!hydrated || !selected.length || save.isPending}
       >
@@ -146,11 +150,13 @@ function OrderDetails({
     (order.status === 'ordered' || order.status === 'specimen_collected') &&
     order.tests.every((test) => test.status === 'pending');
   return (
-    <li className="grid gap-2 py-3">
+    <li className="grid gap-3 rounded-lg bg-panel p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <strong>{labels[order.status]}</strong>
-        <span>{clinicalTime(order.orderedAt, timezone)}</span>
-        {order.priority === 'urgent' && <span>Urgent</span>}
+        <Badge tone={orderTone(order.status)}>{labels[order.status]}</Badge>
+        {order.priority === 'urgent' && <Badge tone="warning">Urgent</Badge>}
+        <span className="text-muted-foreground">{clinicalTime(order.orderedAt, timezone)}</span>
+      </div>
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {writable && order.status === 'ordered' && (
           <Button
             type="button"
@@ -174,9 +180,9 @@ function OrderDetails({
       </div>
       {order.clinicalNotes && <p>{order.clinicalNotes}</p>}
       {change.isError && <LoadError error={change.error} />}
-      <ul className="grid gap-2">
+      <ul className="grid gap-3">
         {order.tests.map((test) => (
-          <li key={test.id} className="grid gap-1 border-l border-border pl-3">
+          <li key={test.id} className="grid gap-2 border-t border-border pt-3">
             <strong>
               {test.testName} · {labels[test.status]}
             </strong>
@@ -237,13 +243,13 @@ export function LabWorkspace({
         <LabOrderForm orgId={orgId} id={id} reload={reload} />
       )}
       {orders.data?.length ? (
-        <ul className="divide-y divide-border">
+        <ul className="grid gap-3">
           {orders.data.map((order) => (
             <OrderDetails key={order.id} {...{ order, orgId, id, writable, timezone, reload }} />
           ))}
         </ul>
       ) : (
-        orders.isSuccess && <p>No lab orders.</p>
+        orders.isSuccess && <p className="text-muted-foreground">No lab orders.</p>
       )}
     </Card>
   );
@@ -267,9 +273,9 @@ function StatusList({ orgId, id }: { orgId: string; id: string }) {
   return status.data.length ? (
     <ul className="grid gap-3">
       {status.data.map((order) => (
-        <li key={order.id}>
-          <strong>{labels[order.status]}</strong>
-          <ul className="list-disc pl-5">
+        <li key={order.id} className="grid justify-items-start gap-2 rounded-lg bg-panel p-4">
+          <Badge tone={orderTone(order.status)}>{labels[order.status]}</Badge>
+          <ul className="grid gap-1">
             {order.tests.map((test) => (
               <li key={test.id}>{labels[test.status]}</li>
             ))}
@@ -278,7 +284,7 @@ function StatusList({ orgId, id }: { orgId: string; id: string }) {
       ))}
     </ul>
   ) : (
-    <p>No lab orders.</p>
+    <p className="text-muted-foreground">No lab orders.</p>
   );
 }
 
@@ -287,12 +293,7 @@ export function ReceptionLabStatus({ id }: { id: string }) {
   if (user.isPlatformAdmin || !hasPermission(roles, 'lab.order.read')) return <Unavailable />;
   return (
     <>
-      <Link
-        className="text-primary underline"
-        href={`${clinicPath(membership.organizationSlug)}/today`}
-      >
-        Today
-      </Link>
+      <BackLink href={`${clinicPath(membership.organizationSlug)}/today`}>Today</BackLink>
       <Heading title="Lab status" />
       <Card>
         <StatusList orgId={membership.organizationId} id={id} />
@@ -317,24 +318,31 @@ export function MyOpenVisits() {
       ),
   });
   return (
-    <Card className="my-4 grid gap-2" aria-label="My open visits">
+    <Card className="mb-4 grid gap-2" aria-label="My open visits">
       <CardTitle>My open visits</CardTitle>
       {visits.isPending && <LoadingSkeleton label="Loading open visits" />}
       {visits.isError && <ReadError error={visits.error} />}
-      {visits.isSuccess && !visits.data.length && <p>No open visits.</p>}
-      <ul className="grid gap-2">
-        {visits.data?.map((visit) => (
-          <li key={visit.id}>
-            <Link
-              className="font-semibold text-primary underline"
-              href={`${clinicPath(membership.organizationSlug)}/encounters/${visit.id}`}
+      {visits.isSuccess && !visits.data.length && (
+        <p className="m-0 text-muted-foreground">No open visits.</p>
+      )}
+      {!!visits.data?.length && (
+        <ul className="m-0 list-none p-0">
+          {visits.data.map((visit) => (
+            <li
+              key={visit.id}
+              className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border last:border-b-0"
             >
-              {visit.mrn} · {clinicalTime(visit.startedAt, visit.timezone)}
-            </Link>
-            {visit.unsigned && <span> · Unsigned note</span>}
-          </li>
-        ))}
-      </ul>
+              <Link
+                className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+                href={`${clinicPath(membership.organizationSlug)}/encounters/${visit.id}`}
+              >
+                {visit.mrn} · {clinicalTime(visit.startedAt, visit.timezone)}
+              </Link>
+              {visit.unsigned && <Badge tone="warning">Unsigned note</Badge>}
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

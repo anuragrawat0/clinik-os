@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { rowLink } from '@/components/ui/table';
 import { LoadMore, ReadError } from '@/features/m1/ui';
 import { usePossibleDuplicates, type DuplicateMatch } from './patient-data';
 import { patientHref, patientName, RegistryBadge } from './search';
@@ -18,9 +19,9 @@ export function DuplicateMatches({
   if (matches.length === 0)
     return <p className="text-sm text-muted-foreground">No possible duplicates.</p>;
   return (
-    <ul className="m-0 list-none divide-y divide-border p-0 text-sm">
+    <ul className="divide-y divide-border">
       {matches.map((match) => (
-        <li className="grid gap-1 py-3 wrap-anywhere" key={match.id}>
+        <li className="grid gap-1 pt-3 pb-1 wrap-anywhere" key={match.id}>
           <div>
             <strong>{patientName(match)}</strong> <RegistryBadge value={match.status} />
           </div>
@@ -29,7 +30,7 @@ export function DuplicateMatches({
           </p>
           <p className="m-0">Matches on {match.reasons.join(', ')}.</p>
           <Link
-            className="justify-self-start font-semibold text-primary underline underline-offset-4"
+            className={`${rowLink} justify-self-start`}
             href={patientHref(clinic, match.id)}
             prefetch={false}
             aria-label={`${registration ? 'Open existing' : 'Open profile'} ${match.mrn}`}

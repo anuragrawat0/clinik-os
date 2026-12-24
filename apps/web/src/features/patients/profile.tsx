@@ -9,7 +9,7 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { UpcomingAppointments } from '@/features/appointments/upcoming';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, Unavailable } from '@/features/m1/ui';
+import { BackLink, Heading, LoadError, Unavailable } from '@/features/m1/ui';
 import { isProblem } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
@@ -123,7 +123,7 @@ function ProfileDuplicates({
 }) {
   const duplicates = usePossibleDuplicates(orgId, patientId);
   return (
-    <Card className="mb-4" aria-label="Possible duplicates">
+    <Card className="grid gap-2" aria-label="Possible duplicates">
       <CardTitle>Possible duplicates</CardTitle>
       <DuplicatePanel clinic={clinic} query={duplicates} />
     </Card>
@@ -152,67 +152,86 @@ export function PatientProfileContent({
 
   return (
     <>
-      <Heading title={patient.mrn} />
-      {(hasPermission(roles, 'clinical.read') || hasPermission(roles, 'audit.read')) && (
-        <Link
-          className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
-          href={`${clinic}/patients/${patient.id}/chart`}
-        >
-          {hasPermission(roles, 'clinical.read') ? 'Patient chart' : 'Who accessed this record'}
-        </Link>
-      )}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <strong>{patientName(patient)}</strong>
-        <RegistryBadge value={patient.status} />
-        <RegistryBadge value={patient.verificationStatus} />
-        {canVerify && active && patient.verificationStatus === 'pending' && (
-          <Button
-            type="button"
-            disabled={!hydrated || verify.isPending}
-            onClick={() => void runSubmit(() => verify.mutateAsync({ kind: 'verify' }))}
-          >
-            Verify
-          </Button>
-        )}
-        {canDeactivate && active && (
-          <Button type="button" tone="quiet" onClick={() => setDeactivating(true)}>
-            Deactivate
-          </Button>
-        )}
-      </div>
+      <Heading
+        title={patient.mrn}
+        detail={
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <strong className="mr-1 text-base">{patientName(patient)}</strong>
+            <RegistryBadge value={patient.status} />
+            <RegistryBadge value={patient.verificationStatus} />
+          </div>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {(hasPermission(roles, 'clinical.read') || hasPermission(roles, 'audit.read')) && (
+              <Button asChild tone="quiet">
+                <Link href={`${clinic}/patients/${patient.id}/chart`}>
+                  {hasPermission(roles, 'clinical.read')
+                    ? 'Patient chart'
+                    : 'Who accessed this record'}
+                </Link>
+              </Button>
+            )}
+            {canVerify && active && patient.verificationStatus === 'pending' && (
+              <Button
+                type="button"
+                disabled={!hydrated || verify.isPending}
+                onClick={() => void runSubmit(() => verify.mutateAsync({ kind: 'verify' }))}
+              >
+                Verify
+              </Button>
+            )}
+            {canDeactivate && active && (
+              <Button type="button" tone="quiet" onClick={() => setDeactivating(true)}>
+                Deactivate
+              </Button>
+            )}
+          </div>
+        }
+      />
       {verify.isError && <LoadError error={verify.error} />}
       {canVerify && active && patient.verificationStatus === 'verified' && (
         <PortalInvitation orgId={orgId} patientId={patient.id} email={patient.email ?? null} />
       )}
-      <Card className="mb-4 grid gap-3" aria-label="Demographics">
-        <CardTitle>Demographics</CardTitle>
-        {editing && canEdit ? (
-          <DemographicsEditor orgId={orgId} patient={patient} onClose={() => setEditing(false)} />
-        ) : (
-          <>
-            <DemographicsDetails patient={patient} orgId={orgId} />
-            {canEdit && (
-              <Button
-                className="justify-self-start"
-                type="button"
-                tone="quiet"
-                onClick={() => setEditing(true)}
-              >
-                Edit demographics
-              </Button>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]">
+        <div className="grid min-w-0 gap-4">
+          <Card className="grid gap-3" aria-label="Demographics">
+            <CardTitle>Demographics</CardTitle>
+            {editing && canEdit ? (
+              <DemographicsEditor
+                orgId={orgId}
+                patient={patient}
+                onClose={() => setEditing(false)}
+              />
+            ) : (
+              <>
+                <DemographicsDetails patient={patient} orgId={orgId} />
+                {canEdit && (
+                  <Button
+                    className="justify-self-start"
+                    type="button"
+                    tone="quiet"
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit demographics
+                  </Button>
+                )}
+              </>
             )}
-          </>
-        )}
-      </Card>
-      {canVerify && <ProfileDuplicates orgId={orgId} patientId={patient.id} clinic={clinic} />}
-      {hasPermission(roles, 'appointment.read') && (
-        <UpcomingAppointments orgId={orgId} patientId={patient.id} />
-      )}
-      <Insurance
-        orgId={orgId}
-        patientId={patient.id}
-        canManage={hasPermission(roles, 'insurance.manage')}
-      />
+          </Card>
+          {canVerify && <ProfileDuplicates orgId={orgId} patientId={patient.id} clinic={clinic} />}
+        </div>
+        <div className="grid min-w-0 gap-4">
+          {hasPermission(roles, 'appointment.read') && (
+            <UpcomingAppointments orgId={orgId} patientId={patient.id} />
+          )}
+          <Insurance
+            orgId={orgId}
+            patientId={patient.id}
+            canManage={hasPermission(roles, 'insurance.manage')}
+          />
+        </div>
+      </div>
       {deactivating && canDeactivate && (
         <DeactivatePatientDialog
           orgId={orgId}
@@ -238,12 +257,7 @@ function Profile({
   if (isProblem(patient.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <Link
-        className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
-        href={`${clinic}/patients`}
-      >
-        Back to patients
-      </Link>
+      <BackLink href={`${clinic}/patients`}>Back to patients</BackLink>
       {patient.isPending && <LoadingSkeleton label="Loading the patient profile." />}
       {patient.isError && <LoadError error={patient.error} />}
       {patient.isSuccess && (

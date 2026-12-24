@@ -45,12 +45,12 @@ export function PortalInvitation({
   const invitation = invite.data;
   if (!email)
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="mb-4 rounded-xl bg-card p-4 text-muted-foreground sm:px-[22px]">
         Add an email address to invite this patient to the portal.
       </p>
     );
   return (
-    <div className="mb-3 grid justify-items-start gap-2">
+    <div className="mb-4 grid justify-items-start gap-2 rounded-xl bg-card p-4 sm:px-[22px]">
       {invitation ? (
         <>
           <p role="status">

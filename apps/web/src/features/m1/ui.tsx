@@ -2,6 +2,8 @@
 
 import { canonicalTimeZone, isValidTimeZone, timeZoneOptions } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
+import { ChevronLeft } from 'lucide-react';
+import Link from 'next/link';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import {
@@ -30,8 +32,8 @@ export function Notice({ children, alert = false }: { children: ReactNode; alert
   return (
     <p
       className={cn(
-        'my-2 rounded-md px-3 py-2.5 text-sm leading-5 wrap-anywhere',
-        alert ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-secondary-foreground',
+        'my-2 rounded-md px-3.5 py-3 text-sm leading-5 wrap-anywhere',
+        alert ? 'bg-danger text-danger-foreground' : 'bg-secondary text-secondary-foreground',
       )}
       role={alert ? 'alert' : 'status'}
     >
@@ -48,15 +50,56 @@ export function ReadError({ error }: { error: unknown }) {
   return <Notice alert>{displayReadError(error)}</Notice>;
 }
 
-export function Heading({ title, actions }: { title: string; actions?: ReactNode }) {
+export function Heading({
+  title,
+  detail,
+  actions,
+}: {
+  title: string;
+  detail?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
-    <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-border pb-4">
-      <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight wrap-anywhere sm:text-3xl">
-        {title}
-      </h1>
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5 md:px-2">
+      <div className="min-w-0">
+        <h1 className="m-0 text-[1.625rem] leading-tight font-semibold tracking-[-0.02em] wrap-anywhere sm:text-3xl">
+          {title}
+        </h1>
+        {detail}
+      </div>
       {actions}
     </header>
   );
+}
+
+/**
+ * A link to the page above this one. It comes before the page heading. `reload` leaves through a
+ * full page load.
+ */
+export function BackLink({
+  href,
+  reload = false,
+  children,
+}: {
+  href: string;
+  reload?: boolean;
+  children: ReactNode;
+}) {
+  const Anchor = reload ? 'a' : Link;
+  return (
+    <Anchor
+      href={href}
+      className="back-link flex min-h-11 w-fit items-center gap-1 font-semibold text-primary hover:underline md:px-2"
+    >
+      <ChevronLeft aria-hidden="true" className="-ml-1 size-5" />
+      {children}
+    </Anchor>
+  );
+}
+
+/** What a list shows when it has nothing to list. */
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-xl bg-card p-4 text-muted-foreground sm:px-[22px]">{children}</p>;
 }
 
 export function Unavailable() {

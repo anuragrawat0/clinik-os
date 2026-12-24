@@ -16,7 +16,16 @@ import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useBranches } from './clinic-data';
 import { canManageBranch, hasPermission } from './permissions';
 import { useClinic } from './shell';
-import { Confirm, FormDialog, Heading, ReadError, Timezone, Unavailable, textField } from './ui';
+import {
+  Confirm,
+  Empty,
+  FormDialog,
+  Heading,
+  ReadError,
+  Timezone,
+  Unavailable,
+  textField,
+} from './ui';
 
 type Branch = components['schemas']['BranchDto'];
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'status'; branch: Branch };
@@ -59,13 +68,9 @@ function BranchList() {
       />
       {branches.isPending && <LoadingSkeleton label="Loading branches…" />}
       {branches.isError && <ReadError error={branches.error} />}
-      {branches.data?.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
-          This clinic has no branches.
-        </p>
-      )}
+      {branches.data?.length === 0 && <Empty>This clinic has no branches.</Empty>}
       {branches.data && branches.data.length > 0 && (
-        <Table aria-label="Branches">
+        <Table stack aria-label="Branches">
           <thead>
             <TableRow>
               {['Code', 'Name', 'Time zone', 'Status', 'Actions'].map((label) => (
@@ -78,16 +83,21 @@ function BranchList() {
           <tbody>
             {branches.data.map((branch) => (
               <TableRow key={branch.id}>
-                <TableCell>{branch.code}</TableCell>
-                <TableCell>{branch.name}</TableCell>
-                <TableCell>{canonicalTimeZone(branch.timezone)}</TableCell>
-                <TableCell>
-                  <Badge tone={branch.status === 'active' ? 'positive' : 'neutral'}>
+                <TableCell label="Code">{branch.code}</TableCell>
+                <TableCell place="title" className="font-semibold">
+                  {branch.name}
+                </TableCell>
+                <TableCell place="detail">{canonicalTimeZone(branch.timezone)}</TableCell>
+                <TableCell place="value">
+                  <Badge
+                    className="capitalize"
+                    tone={branch.status === 'active' ? 'positive' : 'neutral'}
+                  >
                     {branch.status}
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 stacked:pt-2 stacked:empty:hidden">
                     {canManageBranch(roles, 'branch.update', branch.id) && (
                       <Button
                         type="button"

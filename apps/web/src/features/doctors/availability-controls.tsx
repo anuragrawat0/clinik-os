@@ -47,7 +47,7 @@ const clockMinutes = Array.from({ length: 60 }, (_, minute) => String(minute).pa
 
 export function LocalDateTimeFields({ label, name }: { label: string; name: string }) {
   return (
-    <fieldset className="m-0 grid min-w-0 gap-2 rounded-md border border-border px-3 pb-3">
+    <fieldset className="m-0 grid min-w-0 gap-2 rounded-lg border border-border px-3.5 pb-3.5">
       <legend className="px-1 text-sm font-semibold">{label}</legend>
       <FormField label="Date">
         {(props) => <Input {...props} type="date" name={`${name}-date`} required />}
