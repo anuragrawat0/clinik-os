@@ -13,9 +13,10 @@ import { PlatformOrganizations } from '@/features/m1/platform';
 import { ClinicShell, PlatformShell } from '@/features/m1/shell';
 import { Patients } from '@/features/patients/search';
 import { Portal } from '@/features/portal/portal';
+import { DoctorRoom } from '@/features/telehealth/doctor-room';
 
 // Paths: / | /admin/organizations | /portal | /o/<slug> | /o/<slug>/<section> |
-// /o/<slug>/encounters/<id>
+// /o/<slug>/encounters/<id> | /o/<slug>/appointments/<id>/room
 const [, area, slug, section, item] = window.location.pathname.split('/');
 const sections: Record<string, ReactNode> = {
   today: <Today />,
@@ -24,6 +25,7 @@ const sections: Record<string, ReactNode> = {
   invoices: <Invoices />,
   claims: <Claims />,
   encounters: <EncounterWorkspace id={item} />,
+  appointments: <DoctorRoom appointmentId={item} />,
 };
 
 createRoot(document.getElementById('root')!).render(

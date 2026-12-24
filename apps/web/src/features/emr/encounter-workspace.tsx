@@ -16,6 +16,7 @@ import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, ReadError, Unavailable, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
+import { useFitsWindow } from '@/lib/use-fits-window';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { cn } from '@/lib/utils';
 import {
@@ -95,6 +96,7 @@ function Workspace({
   const run = useSingleFlightSubmit();
   const hydrated = useHydrated();
   const completeHint = useId();
+  const [noteRef, noteFits] = useFitsWindow(16);
   const { membership } = useClinic();
   const base = clinicPath(membership.organizationSlug);
   const params = clinicalParams(orgId, visit.id);
@@ -162,7 +164,11 @@ function Workspace({
         />
       )}
       <div className={layout}>
-        <Card className="grid gap-[18px]" aria-label="SOAP note">
+        <Card
+          ref={noteRef}
+          className={cn('grid gap-[18px]', !compact && noteFits && 'xl:sticky xl:top-4')}
+          aria-label="SOAP note"
+        >
           {!editing && <CardTitle>SOAP note</CardTitle>}
           {!editing && signedNote}
           {visit.draft &&

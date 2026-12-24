@@ -139,15 +139,17 @@ export function CallPanel({
   patient,
   closeConfirmed = true,
   endedMessage = 'The call has ended.',
+  className,
 }: {
   visit: Visit;
   patient: boolean;
   closeConfirmed?: boolean;
   endedMessage?: string;
+  className?: string;
 }) {
   const active = visit.state === 'ready' || visit.state === 'live';
   return (
-    <Card className="grid justify-items-start gap-3" aria-label="Video call">
+    <Card className={cn('grid justify-items-start gap-3', className)} aria-label="Video call">
       <CardTitle>Video call</CardTitle>
       {visit.state === 'waiting' && <Waiting visit={visit} />}
       {visit.state === 'ended' && (

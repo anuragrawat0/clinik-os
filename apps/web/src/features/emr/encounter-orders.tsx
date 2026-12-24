@@ -106,7 +106,7 @@ export function Diagnoses({
             if (hydrated && entry) void run(() => save.mutateAsync(entry));
           }}
         >
-          <FormField label="ICD-10 diagnosis" className="flex-[1_1_180px]">
+          <FormField label="ICD-10 diagnosis" className="flex-[1_1_180px] max-sm:basis-full">
             {(props) => (
               <Select
                 {...props}

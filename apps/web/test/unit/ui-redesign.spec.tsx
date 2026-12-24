@@ -233,6 +233,10 @@ const unpaid = {
   status: 'partially_paid',
   balanceMinor: 40_000,
 };
+const settled = [
+  { ...unpaid, id: id(86), invoiceNumber: 'INV-000035', status: 'paid', balanceMinor: 0 },
+  { ...unpaid, id: id(87), invoiceNumber: null, status: 'draft', balanceMinor: 15_000 },
+];
 
 describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_000 }, () => {
   let browser: Browser;
@@ -361,7 +365,17 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       if (url.pathname === `${api}/doctors`)
         return route.fulfill({ json: { items: doctors, nextCursor: null } });
       if (url.pathname === `${api}/invoices`)
-        return route.fulfill({ json: { items: [unpaid], nextCursor: null } });
+        return route.fulfill({
+          json: {
+            // The API's rule for `unpaid`.
+            items: [settled[0]!, unpaid, settled[1]!].filter(
+              ({ status }) =>
+                url.searchParams.get('unpaid') !== 'true' ||
+                ['issued', 'partially_paid'].includes(status),
+            ),
+            nextCursor: null,
+          },
+        });
       if (url.pathname === `${api}/my-open-visits`) return route.fulfill({ json: [] });
       if (url.pathname === '/api/v1/admin/organizations')
         return route.fulfill({
@@ -781,6 +795,15 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       await expect(failed.page.getByText(label)).toHaveCount(0);
     });
 
+    it('asks for unpaid invoices only', async () => {
+      const { page, calls } = await open('/o/lotus');
+      const table = page.getByRole('table', { name: 'Unpaid invoices' });
+      await expect(table.getByRole('link')).toHaveText(['INV-000041']);
+      const requests = calls.filter(({ path }) => path === `${api}/invoices`);
+      check(requests.length).toBeGreaterThan(0);
+      for (const { query } of requests) check(query.get('unpaid')).toBe('true');
+    });
+
     it.each([360, 390])('shows a whole unpaid invoice at %i px', async (width) => {
       const { page } = await open('/o/lotus', { width });
       const table = page.getByRole('table', { name: 'Unpaid invoices' });
@@ -935,6 +958,218 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       const order = [diagnoses, prescriptions, labs, summary].map(({ y }) => y);
       check(order).toEqual([...order].sort((one, two) => one - two));
       await audit(page, `visit ${width}`);
+    });
+
+    const openVisit = (width: number, height: number, answers: Record<string, unknown> = {}) =>
+      open(`/o/lotus/encounters/${encounterId}`, {
+        roles: inMain('doctor'),
+        answers: { ...visitAnswers, ...answers },
+        width,
+        height,
+      });
+    const noteCard = (page: Page) => page.getByRole('region', { name: 'SOAP note', exact: true });
+    const toEnd = (page: Page) =>
+      page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+    it('keeps the whole note in view beside the other cards in a tall window', async () => {
+      const { page } = await openVisit(1440, 1000);
+      await expect(page.getByRole('heading', { name: 'Visit summary' })).toBeVisible();
+      await toEnd(page);
+      check(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+      await expect(noteCard(page)).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Sign SOAP note' })).toBeInViewport({
+        ratio: 1,
+      });
+    });
+
+    // An amendment shows the signed note above the draft, which is taller than this window.
+    const visitBody = visitAnswers[encounterApi] as { draft: Record<string, unknown> };
+    const long = 'Synthetic finding. '.repeat(20);
+    const amended = {
+      [encounterApi]: {
+        ...visitBody,
+        currentNote: {
+          ...visitBody.draft,
+          id: id(78),
+          status: 'signed',
+          signedAt: now,
+          subjective: long,
+          objective: long,
+          assessment: long,
+          plan: long,
+        },
+        draft: { ...visitBody.draft, version: 2, amendmentReason: 'Synthetic reason' },
+      },
+    };
+    it.each([
+      ['a draft', {}],
+      ['an amendment', amended],
+    ])('reaches Sign SOAP note in a 768 px high window with %s', async (_, answers) => {
+      const { page } = await openVisit(1440, 768, answers);
+      await expect(page.getByRole('heading', { name: 'Visit summary' })).toBeVisible();
+      const sign = page.getByRole('button', { name: 'Sign SOAP note' });
+      const inPage = (await sign.boundingBox())!;
+      // Scroll only as far as the note itself needs, not to the end of the longer column.
+      await page.mouse.move(700, 400);
+      await page.mouse.wheel(0, Math.max(0, inPage.y + inPage.height + 24 - 768));
+      await expect(sign).toBeInViewport({ ratio: 1 });
+      await sign.click({ trial: true });
+    });
+
+    it('scrolls a note that has grown too tall for the window', async () => {
+      const { page } = await openVisit(1440, 1000);
+      await expect(noteCard(page)).toHaveCSS('position', 'sticky');
+      await page.getByRole('textbox', { name: 'Plan' }).evaluate((field) => {
+        field.style.height = '700px';
+      });
+      await expect(noteCard(page)).toHaveCSS('position', 'static');
+      await page.setViewportSize({ width: 1440, height: 1600 });
+      await expect(noteCard(page)).toHaveCSS('position', 'sticky');
+      await page.setViewportSize({ width: 390, height: 1600 });
+      await expect(noteCard(page)).toHaveCSS('position', 'static');
+    });
+
+    it.each([360, 390])('shows the diagnosis picker in full at %i px', async (width) => {
+      const { page } = await openVisit(width, 844);
+      const picker = page.getByRole('combobox', { name: 'ICD-10 diagnosis' });
+      await expect(picker.locator('option:checked')).toHaveText('Choose a diagnosis');
+      const { text, room } = await picker.evaluate((select: HTMLSelectElement) => {
+        const style = getComputedStyle(select);
+        const pen = document.createElement('canvas').getContext('2d')!;
+        pen.font = style.font;
+        return {
+          text: pen.measureText(select.selectedOptions[0]!.text).width,
+          room: select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        };
+      });
+      check(text).toBeGreaterThan(80);
+      // The arrow takes up to 20 px of the room.
+      check(room - 20).toBeGreaterThanOrEqual(text);
+      const [select, add, form] = [
+        (await picker.boundingBox())!,
+        (await page.getByRole('button', { name: 'Add diagnosis' }).boundingBox())!,
+        (await page.locator('form').filter({ has: picker }).boundingBox())!,
+      ];
+      check(select.width).toBe(form.width);
+      check(add.y).toBeGreaterThanOrEqual(select.y + select.height);
+    });
+  });
+
+  describe('video room', () => {
+    const roomApi = `${api}/appointments/${id(71)}`;
+    const sessionApi = `${api}/video-sessions/${id(82)}`;
+    const roomUrl = 'https://synthetic.daily.co/room?t=synthetic';
+    const answers = {
+      ...visitAnswers,
+      [`${roomApi}/video-session`]: {
+        id: id(82),
+        organizationId: org,
+        clinic: 'Lotus Clinic',
+        branch: 'Main',
+        timezone: 'Asia/Kolkata',
+        startsAt: now,
+        opensAt: '2026-12-24T04:35:00.000Z',
+        closesAt: '2026-12-24T05:30:00.000Z',
+        serverNow: now,
+        state: 'live',
+        videoMode: 'daily',
+        canStart: false,
+        canChat: true,
+        visitStarted: true,
+      },
+      [`${roomApi}/encounter`]: visitAnswers[encounterApi],
+      [`${sessionApi}/token`]: { roomUrl },
+      [`${sessionApi}/messages`]: { items: [], nextCursor: null, hasMore: false },
+      [`${sessionApi}/chart`]: {
+        mrn: 'MRN-000214',
+        timezone: 'Asia/Kolkata',
+        allergies: [],
+        problems: [],
+        medications: [],
+        timeline: [],
+        labs: [],
+        vitals: [],
+      },
+    };
+
+    async function join(width: number, height: number) {
+      const { page } = await open(`/o/lotus/appointments/${id(71)}/room`, {
+        roles: inMain('doctor'),
+        answers,
+        width,
+        height,
+      });
+      let loads = 0;
+      let reads = 0;
+      // A new server time on each read makes the room render again, as it does in use.
+      await page.route(`**${roomApi}/video-session`, (route) =>
+        route.fulfill({
+          json: {
+            ...answers[`${roomApi}/video-session`],
+            serverNow: new Date(Date.parse(now) + ++reads * 3_000).toISOString(),
+          },
+        }),
+      );
+      await page.route('https://synthetic.daily.co/**', (route) => {
+        loads++;
+        return route.fulfill({ contentType: 'text/html', body: '<title>Synthetic call</title>' });
+      });
+      await page.getByRole('button', { name: 'Join video' }).click();
+      const frame = page.locator('iframe');
+      await expect(frame).toHaveAttribute('src', roomUrl);
+      await expect(page.getByRole('textbox', { name: 'Subjective' })).toBeVisible();
+      return {
+        page,
+        frame,
+        call: page.getByRole('region', { name: 'Video call' }),
+        count: () => loads,
+      };
+    }
+
+    it.each([
+      [1440, 900],
+      [1024, 768],
+      [1440, 480],
+    ])('keeps the call in view and the frame untouched at %i by %i px', async (width, height) => {
+      const { page, frame, call, count } = await join(width, height);
+      const before = (await frame.elementHandle())!;
+      await before.evaluate((element) => {
+        const seen = window as unknown as { moves: number };
+        seen.moves = 0;
+        new MutationObserver((changes) => {
+          for (const { addedNodes, removedNodes } of changes)
+            for (const node of [...addedNodes, ...removedNodes])
+              if (node.contains(element)) seen.moves++;
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      const end = page.getByRole('button', { name: 'Complete visit' });
+      const max = await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      );
+      check(max).toBeGreaterThan(400);
+      await page.evaluate((top) => window.scrollTo(0, top), max / 2);
+      await expect(call).toBeInViewport({ ratio: 1 });
+      await page.evaluate((top) => window.scrollTo(0, top), max);
+      await expect(end).toBeInViewport({ ratio: 1 });
+      await expect(call).toBeInViewport({ ratio: 1 });
+      await expect(frame).toBeInViewport({ ratio: 1 });
+      // The room is read again every three seconds. By the second answer the first is on screen.
+      for (let read = 0; read < 2; read++)
+        await page.waitForResponse((response) => response.url().endsWith('/video-session'));
+      check(await frame.evaluate((element, first) => element === first, before)).toBe(true);
+      check(await page.evaluate(() => (window as unknown as { moves: number }).moves)).toBe(0);
+      check(count()).toBe(1);
+      // The compact note scrolls with the side panel.
+      await expect(page.getByRole('region', { name: 'SOAP note', exact: true })).toHaveCSS(
+        'position',
+        'static',
+      );
+    });
+
+    it('stacks the call and the side panel on a phone', async () => {
+      const { page, call } = await join(390, 844);
+      await expect(call).toHaveCSS('position', 'static');
+      await audit(page, 'room 390');
     });
   });
 

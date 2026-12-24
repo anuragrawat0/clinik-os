@@ -1,6 +1,6 @@
 # D71 · Web redesign
 
-Requested by the owner in the UI redesign brief. The owner reviewed the landing page, shell, Dashboard and Today on 2026-12-24. The remaining pages await that review.
+Requested by the owner in the UI redesign brief. The owner reviewed every page on 2026-12-24 and approved the design with small layout fixes, which are included here.
 
 This replaces the palette, font and shell layout in [D36](D36-ui-stack.md). The component approach in D36 stays.
 
@@ -19,6 +19,9 @@ The redesign changes layout and appearance only. Permissions, API requests other
 - The account menu holds the email address, assigned roles, Platform administration, My video visits and Sign out. The video room has no sidebar.
 - The patient portal shows its five sections in a bottom tab bar below 768 px. The bar respects the safe area, and the page scrolls far enough that it never covers a focused control.
 - On a phone, or where the sidebar leaves a table as little room, the invoice, claim, payment and patient tables show each record as a stacked row. Its main value and action are visible without sideways scrolling. The table roles and links stay in place. This replaces scrolling inside the table's own box.
+
+- In the video room, the call panel stays in view beside the side panel (`position: sticky`, from 1024 px). The video is never taller than the window, so its controls stay in reach. The frame does not move in the document or reload.
+- In the visit workspace, the SOAP note stays in view beside the other cards from 1280 px, but only while the whole note fits in the window. The page measures the note, because amendments, history, errors and resized fields change its height. A taller note scrolls normally. The compact note in the video room always scrolls.
 
 ## Dashboard data
 
