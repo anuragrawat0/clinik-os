@@ -11,12 +11,14 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import {
+  BackLink,
   Confirm,
+  Empty,
   FormDialog,
   Heading,
   LoadMore,
@@ -29,6 +31,14 @@ import {
 
 const organizationsKey = ['platform', 'organizations'] as const;
 const adminPath = '/admin/organizations';
+type OrganizationStatus = components['schemas']['OrganizationDto']['status'];
+
+function OrganizationStatusBadge({ status }: { status: OrganizationStatus }) {
+  const suspended = status === 'suspended';
+  return (
+    <Badge tone={suspended ? 'negative' : 'positive'}>{suspended ? 'Suspended' : 'Active'}</Badge>
+  );
+}
 type Provisioned = components['schemas']['ProvisionedOrganizationDto'];
 
 function OwnerFields({ optional = false }: { optional?: boolean }) {
@@ -77,6 +87,7 @@ export function PlatformOrganizations() {
     <>
       <Heading
         title="Organizations"
+        detail={<p className="text-muted-foreground">Clinics using Clinik OS</p>}
         actions={
           <Button type="button" onClick={() => setCreating(true)}>
             Create organization
@@ -85,10 +96,7 @@ export function PlatformOrganizations() {
       />
       {created && (
         <Notice alert={created.ownerInvitation?.emailDelivery === 'failed'}>
-          <Link
-            className="font-semibold text-primary underline underline-offset-4"
-            href={`${adminPath}/${created.id}`}
-          >
+          <Link className={rowLink} href={`${adminPath}/${created.id}`}>
             {created.name}
           </Link>{' '}
           was created.
@@ -99,15 +107,15 @@ export function PlatformOrganizations() {
       {list.isPending && <LoadingSkeleton label="Loading organizations…" />}
       {list.isError && !list.data && <ReadError error={list.error} />}
       {list.isSuccess && organizations.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
-          No organizations have been created.
-        </p>
+        <Empty>No organizations have been created.</Empty>
       )}
       {organizations.length > 0 && (
         <Table aria-label="Organizations">
           <thead>
             <TableRow>
-              <TableHead scope="col">Name</TableHead>
+              <TableHead scope="col" className="w-[76%]">
+                Name
+              </TableHead>
               <TableHead scope="col">Status</TableHead>
             </TableRow>
           </thead>
@@ -115,17 +123,12 @@ export function PlatformOrganizations() {
             {organizations.map((org) => (
               <TableRow key={org.id}>
                 <TableCell>
-                  <Link
-                    className="font-semibold text-primary underline underline-offset-4"
-                    href={`${adminPath}/${org.id}`}
-                  >
+                  <Link className={`${rowLink} text-base`} href={`${adminPath}/${org.id}`}>
                     {org.name}
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <Badge tone={org.status === 'suspended' ? 'negative' : 'positive'}>
-                    {org.status}
-                  </Badge>
+                  <OrganizationStatusBadge status={org.status} />
                 </TableCell>
               </TableRow>
             ))}
@@ -138,6 +141,11 @@ export function PlatformOrganizations() {
           busy={list.isFetchingNextPage}
           error={list.isFetchNextPageError ? list.error : null}
         />
+      )}
+      {list.isSuccess && (
+        <p className="mt-4 text-sm text-muted-foreground md:px-2">
+          Platform administrators manage clinics only. Patient records aren’t visible here.
+        </p>
       )}
       {creating && (
         <FormDialog
@@ -204,12 +212,10 @@ export function PlatformOrganization({ id }: { id: string }) {
 
   return (
     <>
-      <Link className="font-semibold text-primary underline underline-offset-4" href={adminPath}>
-        All organizations
-      </Link>
+      <BackLink href={adminPath}>All organizations</BackLink>
       <Heading title={org.name} />
       <Card className="mb-4 grid gap-4" aria-label="Organization details">
-        <dl className="m-0 grid gap-4 sm:grid-cols-3 [&_dd]:m-0 [&_dd]:font-medium [&_dt]:text-sm [&_dt]:text-muted-foreground">
+        <dl className="m-0 grid gap-4 sm:grid-cols-3 [&_dd]:mt-1 [&_dd]:font-medium [&_dd]:wrap-anywhere [&_dt]:text-sm [&_dt]:text-subtle-foreground">
           <div>
             <dt>Slug</dt>
             <dd>{org.slug}</dd>
@@ -221,7 +227,7 @@ export function PlatformOrganization({ id }: { id: string }) {
           <div>
             <dt>Status</dt>
             <dd>
-              <Badge tone={suspended ? 'negative' : 'positive'}>{org.status}</Badge>
+              <OrganizationStatusBadge status={org.status} />
             </dd>
           </div>
         </dl>

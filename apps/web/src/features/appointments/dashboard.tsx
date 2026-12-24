@@ -6,6 +6,7 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clockFormatter } from '@/features/doctors/availability-time';
 import { ReadError } from '@/features/m1/ui';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import {
   branchDay,
@@ -294,6 +295,9 @@ function NextVisits({ visits, timezone }: { visits: Appointment[]; timezone: str
   );
 }
 
+const panel =
+  'grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-xl bg-card p-4 sm:p-[22px]';
+
 /** All dates and counts use the branch time zone, never the browser's (D71). */
 export function AppointmentSummary({
   orgId,
@@ -321,63 +325,87 @@ export function AppointmentSummary({
   );
   const week = weekInMonth ? month : separateWeek;
   const showModes = ![month.data, week.data].some((items) => items && hasUnknownMode(items));
+  // Phones read the next visits straight after the numbers. The order changes in the document, not
+  // only on screen, so the keyboard and screen readers follow it too.
+  const phone = useMediaQuery('(width < 48rem)');
 
+  const tiles = (
+    <section aria-label="Today at a glance">
+      <Section query={month} loading="Loading today’s visits" rows={2}>
+        {(items) => (
+          <Tiles visits={visitsByDay(items, timezone).get(today) ?? []} showModes={showModes} />
+        )}
+      </Section>
+    </section>
+  );
+  const weekCard = (
+    <Card aria-label="Visits this week" className="grid content-start gap-[18px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
+        <CardTitle>Visits this week</CardTitle>
+        {showModes && !!week.data && (
+          <div className="flex gap-[18px] text-muted-foreground">
+            <Swatch className="bg-chart-in-person">In person</Swatch>
+            <Swatch className="bg-chart-video">Video</Swatch>
+          </div>
+        )}
+      </div>
+      <Section query={week} loading="Loading this week’s visits" rows={4}>
+        {(items) => (
+          <WeekChart
+            days={countDays(items, timezone, monday, 7)}
+            today={today}
+            showModes={showModes}
+          />
+        )}
+      </Section>
+    </Card>
+  );
+  const monthSection = (
+    <section aria-label="Visits this month" className="grid gap-4">
+      <CardTitle>{monthName.format(utcDate(first))}</CardTitle>
+      <Section query={month} loading="Loading this month’s visits" rows={4}>
+        {(items) => <MonthCalendar days={countDays(items, timezone, first, days)} today={today} />}
+      </Section>
+    </section>
+  );
+  const nextSection = (
+    <section
+      aria-label="Next visits"
+      className={cn('grid gap-2', !phone && 'mt-2.5 border-t border-border pt-5')}
+    >
+      <CardTitle>Next visits</CardTitle>
+      <Section query={month} loading="Loading the next visits">
+        {(items) => (
+          <NextVisits
+            visits={nextVisits(visitsByDay(items, timezone).get(today) ?? [], now)}
+            timezone={timezone}
+          />
+        )}
+      </Section>
+    </section>
+  );
+
+  if (phone)
+    return (
+      <>
+        {tiles}
+        <div className={panel}>{nextSection}</div>
+        {weekCard}
+        {children}
+        <div className={panel}>{monthSection}</div>
+      </>
+    );
   return (
     <>
-      <section aria-label="Today at a glance">
-        <Section query={month} loading="Loading today’s visits" rows={2}>
-          {(items) => (
-            <Tiles visits={visitsByDay(items, timezone).get(today) ?? []} showModes={showModes} />
-          )}
-        </Section>
-      </section>
+      {tiles}
       <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-4">
-          <Card aria-label="Visits this week" className="grid content-start gap-[18px]">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
-              <CardTitle>Visits this week</CardTitle>
-              {showModes && !!week.data && (
-                <div className="flex gap-[18px] text-muted-foreground">
-                  <Swatch className="bg-chart-in-person">In person</Swatch>
-                  <Swatch className="bg-chart-video">Video</Swatch>
-                </div>
-              )}
-            </div>
-            <Section query={week} loading="Loading this week’s visits" rows={4}>
-              {(items) => (
-                <WeekChart
-                  days={countDays(items, timezone, monday, 7)}
-                  today={today}
-                  showModes={showModes}
-                />
-              )}
-            </Section>
-          </Card>
+          {weekCard}
           {children}
         </div>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-xl bg-card p-4 sm:p-[22px]">
-          <section aria-label="Visits this month" className="grid gap-4">
-            <CardTitle>{monthName.format(utcDate(first))}</CardTitle>
-            <Section query={month} loading="Loading this month’s visits" rows={4}>
-              {(items) => (
-                <MonthCalendar days={countDays(items, timezone, first, days)} today={today} />
-              )}
-            </Section>
-          </section>
-          <section
-            aria-label="Next visits"
-            className="mt-2.5 grid gap-2 border-t border-border pt-5"
-          >
-            <CardTitle>Next visits</CardTitle>
-            <Section query={month} loading="Loading the next visits">
-              {(items) => (
-                <NextVisits
-                  visits={nextVisits(visitsByDay(items, timezone).get(today) ?? [], now)}
-                  timezone={timezone}
-                />
-              )}
-            </Section>
-          </section>
+        <div className={panel}>
+          {monthSection}
+          {nextSection}
         </div>
       </div>
     </>

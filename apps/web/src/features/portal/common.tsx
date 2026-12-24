@@ -1,6 +1,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { ReadError } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
@@ -9,8 +10,64 @@ import type { components } from '@/lib/api-client/schema';
 
 export type Schema = components['schemas'];
 export type Profile = Schema['LinkedProfileDto'];
-export const linkStyle = 'font-semibold text-primary underline underline-offset-4';
+export const linkStyle =
+  'inline-flex min-h-11 w-fit items-center font-semibold text-primary underline-offset-4 hover:underline';
+// The safe-area insets matter only on the pages that draw to the edge of the screen.
+const column =
+  'mx-auto w-full max-w-3xl pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]';
+export const portalName = 'Patient portal';
+export const sectionTitle = 'mx-1 mt-2.5 text-[1.1875rem] leading-6 first:mt-0';
+export const portalMain = `${column} grid grid-cols-[minmax(0,1fr)] content-start gap-3 pt-5 pb-8 text-base leading-6 wrap-anywhere md:pt-7`;
 export const options = { gcTime: 0, retry: false, refetchOnWindowFocus: false } as const;
+
+/** The coloured band at the top of every portal page. */
+export function PortalHeader({
+  title,
+  signOut,
+  action,
+  children,
+}: {
+  title: string;
+  signOut?: { busy: boolean; run: () => void };
+  action?: { label: string; run: () => void };
+  children?: ReactNode;
+}) {
+  return (
+    <header className="bg-primary text-primary-foreground [--ring:var(--primary-foreground)]">
+      <div className={`${column} grid gap-3 pt-3 pb-5`}>
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <span className="font-semibold">{title !== portalName && portalName}</span>
+          {signOut && (
+            <Button
+              tone="ghost"
+              className="-mr-4 text-base text-primary-foreground hover:bg-primary-hover"
+              disabled={signOut.busy}
+              onClick={signOut.run}
+            >
+              Sign out
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="min-w-0 text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em] wrap-anywhere">
+            {title}
+          </h1>
+          {action && (
+            <Button
+              tone="ghost"
+              className="border-primary-outline text-primary-foreground hover:bg-primary-hover"
+              onClick={action.run}
+            >
+              {action.label}
+            </Button>
+          )}
+        </div>
+        {children}
+      </div>
+    </header>
+  );
+}
+
 export function useDirectory(slug: string) {
   return useQuery({
     ...options,

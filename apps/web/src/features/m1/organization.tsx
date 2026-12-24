@@ -50,7 +50,7 @@ export function Dashboard() {
   const branch = options.find(({ id }) => id === selected) ?? options[0];
   const timezone = branch && canonicalTimeZone(branch.timezone);
   if (mayRead && isForbiddenResponse(branches.error)) return <Unavailable />;
-  const invoices = !user.isPlatformAdmin && <UnpaidInvoices />;
+  const invoices = !user.isPlatformAdmin && <UnpaidInvoices allBranches={options.length > 0} />;
   return (
     <>
       <Heading
@@ -173,7 +173,7 @@ function Settings() {
           {members.isPending && <LoadingSkeleton label="Loading active members…" rows={1} />}
           {members.isError && <ReadError error={members.error} />}
           {members.isSuccess && !candidates.length && (
-            <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+            <p className="text-muted-foreground">
               Invite another active member before transferring ownership.
             </p>
           )}
@@ -257,7 +257,10 @@ export function RegistrationLink({ slug }: { slug: string }) {
             role="img"
           />
           <div className="grid min-w-0 flex-1 gap-3">
-            <a className="wrap-anywhere text-primary underline" href={url}>
+            <a
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4 wrap-anywhere"
+              href={url}
+            >
               {url}
             </a>
             <Button

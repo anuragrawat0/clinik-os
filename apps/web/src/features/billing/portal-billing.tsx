@@ -1,22 +1,17 @@
 'use client';
-import { when } from '@/features/portal/common';
+import { linkStyle, PortalHeader, portalMain, when } from '@/features/portal/common';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { Heading, LoadError, Notice, ReadError } from '@/features/m1/ui';
+import { LoadError, Notice, ReadError } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { inputProblem, isProblem, resourceData } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
-import {
-  invoiceStatusLabel,
-  newIdempotencyKey,
-  portalInvoicesKey,
-  type PortalInvoice,
-} from './billing-data';
-import { ClaimStatusBadge, Money } from './billing-ui';
+import { newIdempotencyKey, portalInvoicesKey, type PortalInvoice } from './billing-data';
+import { ClaimStatusBadge, InvoiceStatusBadge, Money } from './billing-ui';
 
 /** Stripe-hosted Checkout, or this app's own success page when payments run against the fake. */
 export function safeCheckoutUrl(value: string, origin: string): string | null {
@@ -56,8 +51,9 @@ function PayButton({ invoice }: { invoice: PortalInvoice }) {
     },
   });
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 max-sm:w-full sm:justify-items-end">
       <Button
+        className="min-h-12 rounded-lg px-7 text-base"
         type="button"
         disabled={pay.isPending || pay.isSuccess}
         onClick={() => void run(() => pay.mutateAsync())}
@@ -76,34 +72,51 @@ function PayButton({ invoice }: { invoice: PortalInvoice }) {
 
 export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; pay?: boolean }) {
   return (
-    <Card className="grid gap-2" aria-label={`Invoice ${invoice.invoiceNumber}`}>
-      <CardTitle>
-        {invoice.clinic} · {invoice.invoiceNumber}
-      </CardTitle>
-      <p className="m-0 text-sm">
-        {invoiceStatusLabel[invoice.status]} · Total <Money minor={invoice.totalMinor} /> · Paid{' '}
-        <Money minor={invoice.amountPaidMinor} /> · Balance <Money minor={invoice.balanceMinor} />
-      </p>
-      <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+    <Card className="grid gap-3.5 p-[18px]" aria-label={`Invoice ${invoice.invoiceNumber}`}>
+      <div className="flex items-start justify-between gap-2.5">
+        <CardTitle className="text-base leading-6">
+          {invoice.clinic} · {invoice.invoiceNumber}
+        </CardTitle>
+        <InvoiceStatusBadge status={invoice.status} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p>
+          <span className="text-muted-foreground">Balance </span>
+          <strong className="block text-[1.375rem] leading-7">
+            <Money minor={invoice.balanceMinor} />
+          </strong>
+        </p>
+        {pay && invoice.payable && <PayButton invoice={invoice} />}
+      </div>
+      <ul className="grid gap-1.5 border-t border-border pt-3.5">
         {invoice.items.map((item, index) => (
-          <li key={index}>
-            {item.description} × {item.quantity} · <Money minor={item.lineSubtotalMinor} />
+          <li key={index} className="flex items-baseline justify-between gap-4">
+            <span className="min-w-0">
+              {item.description} × {item.quantity}
+            </span>
+            <Money minor={item.lineSubtotalMinor} />
           </li>
         ))}
       </ul>
+      <p className="text-sm text-muted-foreground">
+        Total <Money minor={invoice.totalMinor} /> · Paid <Money minor={invoice.amountPaidMinor} />
+      </p>
       {invoice.claims.length > 0 && (
-        <ul className="m-0 grid list-none gap-1 p-0 text-sm" aria-label="Insurance claims">
+        <ul className="grid gap-2" aria-label="Insurance claims">
           {invoice.claims.map((claim) => (
-            <li key={claim.claimNumber}>
-              Claim {claim.claimNumber} <ClaimStatusBadge status={claim.status} />
+            <li
+              key={claim.claimNumber}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>Claim {claim.claimNumber}</span> <ClaimStatusBadge status={claim.status} />
             </li>
           ))}
         </ul>
       )}
       {invoice.payments?.length > 0 && (
-        <div>
-          <h3 className="my-1 text-sm">Payment history</h3>
-          <ul aria-label="Payment history" className="m-0 grid gap-1 pl-4 text-sm">
+        <div className="grid gap-1.5 rounded-lg bg-panel p-3.5">
+          <h3>Payment history</h3>
+          <ul aria-label="Payment history" className="grid gap-1 text-sm">
             {invoice.payments.map((payment, index) => (
               <li key={index}>
                 {when(payment.date, invoice.timezone)} · {payment.method} · {payment.status} ·{' '}
@@ -113,7 +126,6 @@ export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; p
           </ul>
         </div>
       )}
-      {pay && invoice.payable && <PayButton invoice={invoice} />}
     </Card>
   );
 }
@@ -127,18 +139,22 @@ export function PortalInvoices() {
       resourceData(await apiClient.GET('/api/v1/portal/invoices', { signal })),
   });
   return (
-    <main className="mx-auto grid max-w-3xl gap-4 px-4 py-8">
-      <a className="text-primary underline underline-offset-4" href="/portal">
-        My video visits
-      </a>
-      <Heading title="My invoices" />
-      {invoices.isPending && <LoadingSkeleton label="Loading invoices" rows={3} />}
-      {invoices.isError && <ReadError error={invoices.error} />}
-      {invoices.data?.length === 0 && <p>You have no invoices to pay.</p>}
-      {invoices.data?.map((invoice) => (
-        <InvoiceCard key={invoice.id} invoice={invoice} />
-      ))}
-    </main>
+    <>
+      <PortalHeader title="My invoices" />
+      <main className={portalMain}>
+        <a className={linkStyle} href="/portal">
+          My video visits
+        </a>
+        {invoices.isPending && <LoadingSkeleton label="Loading invoices" rows={3} />}
+        {invoices.isError && <ReadError error={invoices.error} />}
+        {invoices.data?.length === 0 && (
+          <p className="text-muted-foreground">You have no invoices to pay.</p>
+        )}
+        {invoices.data?.map((invoice) => (
+          <InvoiceCard key={invoice.id} invoice={invoice} />
+        ))}
+      </main>
+    </>
   );
 }
 
@@ -178,25 +194,27 @@ export function PortalPaymentReturn({ invoiceId }: { invoiceId: string }) {
   const data = invoice.data;
   const paid = data?.status === 'paid' || (data !== undefined && data.balanceMinor === 0);
   return (
-    <main className="mx-auto grid max-w-3xl gap-4 px-4 py-8">
-      <a className="text-primary underline underline-offset-4" href="/portal/invoices">
-        My invoices
-      </a>
-      <Heading title="Payment status" />
-      {invoice.isPending && <LoadingSkeleton label="Checking payment" rows={2} />}
-      {invoice.isError && <ReadError error={invoice.error} />}
-      {data && (
-        <>
-          <Notice>
-            {paid
-              ? 'Payment received. Thank you.'
-              : polls >= pollLimit
-                ? 'We have not received confirmation yet. If you have already paid, do not pay again. Check My invoices later.'
-                : 'Waiting for payment confirmation…'}
-          </Notice>
-          <InvoiceCard invoice={data} pay={false} />
-        </>
-      )}
-    </main>
+    <>
+      <PortalHeader title="Payment status" />
+      <main className={portalMain}>
+        <a className={linkStyle} href="/portal/invoices">
+          My invoices
+        </a>
+        {invoice.isPending && <LoadingSkeleton label="Checking payment" rows={2} />}
+        {invoice.isError && <ReadError error={invoice.error} />}
+        {data && (
+          <>
+            <Notice>
+              {paid
+                ? 'Payment received. Thank you.'
+                : polls >= pollLimit
+                  ? 'We have not received confirmation yet. If you have already paid, do not pay again. Check My invoices later.'
+                  : 'Waiting for payment confirmation…'}
+            </Notice>
+            <InvoiceCard invoice={data} pay={false} />
+          </>
+        )}
+      </main>
+    </>
   );
 }

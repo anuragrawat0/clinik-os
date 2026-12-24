@@ -15,7 +15,7 @@ import { clockFormatter, groupSlots } from '@/features/doctors/availability-time
 import { MyOpenVisits } from '@/features/emr/lab-workspace';
 import { canManageBranch, hasPermission, hasTodayRole } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
+import { Empty, Heading, LoadError, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
   type Appointment,
@@ -70,22 +70,31 @@ function CalendarGrid({
   const names = new Map(doctors.map((doctor) => [doctor.id, doctor.displayName]));
   for (const item of items)
     if (!names.has(item.doctorId)) names.set(item.doctorId, item.doctorName);
-  if (!names.size) return <p>No doctors are assigned to this branch.</p>;
+  if (!names.size) return <Empty>No doctors are assigned to this branch.</Empty>;
   const dated = new Map(groupSlots(items, timezone));
   return (
     <div
-      className="overflow-x-auto rounded-md border border-border"
+      className="overflow-x-auto rounded-xl bg-card [container:page-table/inline-size]"
       tabIndex={0}
       aria-label="Branch appointments"
     >
-      <table className="w-full border-collapse text-left text-sm">
-        <thead className="bg-muted">
-          <tr>
-            <th scope="col" className="px-3 py-2">
+      <table role="table" className="calendar-table w-full border-collapse text-left text-sm">
+        <thead>
+          <tr role="row">
+            <th
+              role="columnheader"
+              scope="col"
+              className="px-[22px] py-3 font-medium text-subtle-foreground"
+            >
               Date
             </th>
             {[...names].map(([id, name]) => (
-              <th key={id} scope="col" className="min-w-44 border-l border-border px-3 py-2">
+              <th
+                key={id}
+                role="columnheader"
+                scope="col"
+                className="min-w-44 border-l border-border px-3 py-3 font-semibold"
+              >
                 {name}
               </th>
             ))}
@@ -96,31 +105,49 @@ function CalendarGrid({
             const day = branchDay(date, index);
             const daily = dated.get(day) ?? [];
             return (
-              <tr key={day} className="border-t border-border align-top">
-                <th scope="row" className="whitespace-nowrap px-3 py-3">
+              <tr
+                key={day}
+                role="row"
+                data-empty={!daily.length || undefined}
+                className="border-t border-border align-top"
+              >
+                <th
+                  role="rowheader"
+                  scope="row"
+                  className="px-[22px] py-3.5 font-semibold whitespace-nowrap"
+                >
                   {displayDay(day)}
                 </th>
-                {[...names.keys()].map((id) => (
-                  <td key={id} className="border-l border-border p-2">
-                    <div className="grid gap-2">
-                      {daily
-                        .filter(({ doctorId }) => doctorId === id)
-                        .map((item) => (
+                {[...names].map(([id, name]) => {
+                  const booked = daily.filter(({ doctorId }) => doctorId === id);
+                  return (
+                    <td
+                      key={id}
+                      role="cell"
+                      data-doctor={name}
+                      data-empty={!booked.length || undefined}
+                      className="border-l border-border p-2"
+                    >
+                      <div className="grid gap-2">
+                        {booked.map((item) => (
                           <Button
                             key={item.id}
                             type="button"
-                            tone="quiet"
-                            className="grid justify-items-start gap-0 text-left"
+                            tone="ghost"
+                            className="grid justify-start justify-items-start gap-1 bg-panel px-3 py-2.5 text-left font-normal stacked:grid-cols-[minmax(0,1fr)_auto] stacked:justify-stretch stacked:items-center stacked:[&>:last-child]:col-start-2 stacked:[&>:last-child]:row-span-2 stacked:[&>:last-child]:row-start-1"
                             onClick={(event) => onOpen(item, event.currentTarget)}
                           >
                             <Timing item={item} timezone={timezone} />
-                            <span>{item.patientName}</span>
+                            <span className="font-semibold text-primary wrap-anywhere">
+                              {item.patientName}
+                            </span>
                             <AppointmentStatusBadge status={item.status} />
                           </Button>
                         ))}
-                    </div>
-                  </td>
-                ))}
+                      </div>
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}
@@ -308,9 +335,9 @@ function BranchSchedule({
   return (
     <section className="grid gap-4" aria-label={branch.name}>
       {!today && (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="text-sm text-muted-foreground">{timezone}</p>
-          <div className="flex flex-wrap items-end gap-2">
+        <Card className="grid gap-3">
+          <p className="text-muted-foreground">{timezone}</p>
+          <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
             <FormField label="Calendar date">
               {(props) => (
                 <Input
@@ -353,6 +380,7 @@ function BranchSchedule({
             </Button>
             <Button
               type="button"
+              className="max-sm:col-span-2 sm:ml-auto"
               disabled={!bookable.length || !date}
               onClick={(event) => {
                 opener.current = event.currentTarget;
@@ -362,7 +390,7 @@ function BranchSchedule({
               Book appointment
             </Button>
           </div>
-        </div>
+        </Card>
       )}
       {range && (list.isPending || (!today && doctorQuery.isPending)) && (
         <LoadingSkeleton label="Loading branch appointments" />

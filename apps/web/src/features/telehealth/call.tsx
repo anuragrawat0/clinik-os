@@ -6,9 +6,11 @@ import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { clinicalTime } from '@/features/emr/emr-data';
 import { LoadError, ReadError } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
+import { cn } from '@/lib/utils';
 import {
   sendMessage,
   videoMessages,
@@ -102,7 +104,7 @@ function JoinVideo({ target, videoMode }: { target: VideoTarget; videoMode: Visi
   if (join.data) {
     return videoMode === 'daily' && join.data.roomUrl ? (
       <iframe
-        className="aspect-video min-h-64 w-full rounded-md border-0 bg-muted"
+        className="aspect-video min-h-64 w-full rounded-lg border-0 bg-muted"
         title="Video call"
         src={join.data.roomUrl}
         allow={mediaPermissions}
@@ -110,7 +112,10 @@ function JoinVideo({ target, videoMode }: { target: VideoTarget; videoMode: Visi
         referrerPolicy="no-referrer"
       />
     ) : (
-      <p role="status" className="grid min-h-48 place-items-center rounded-md bg-muted">
+      <p
+        role="status"
+        className="grid min-h-64 w-full place-items-center rounded-lg bg-panel p-4 text-center text-muted-foreground"
+      >
         Video unavailable (test mode)
       </p>
     );
@@ -217,10 +222,16 @@ export function Chat({ visit, patient }: { visit: Visit; patient: boolean }) {
         <p className="text-muted-foreground">No messages yet.</p>
       )}
       {!!list.data?.messages.length && (
-        <ol className="max-h-64 space-y-2 overflow-y-auto" aria-label="Messages" role="log">
+        <ol className="grid max-h-80 gap-2 overflow-y-auto" aria-label="Messages" role="log">
           {list.data.messages.map((message) => (
-            <li key={message.id} className="rounded-md bg-muted p-2">
-              <p className="text-xs font-semibold">
+            <li
+              key={message.id}
+              className={cn(
+                'w-fit max-w-[88%] min-w-0 rounded-lg px-3.5 py-2.5',
+                message.mine ? 'justify-self-end bg-secondary' : 'bg-panel',
+              )}
+            >
+              <p className="text-xs text-muted-foreground">
                 {message.mine ? 'You' : patient ? 'Doctor' : 'Patient'} ·{' '}
                 {timeLabel(message.createdAt, visit.timezone)}
               </p>
@@ -247,9 +258,8 @@ export function Chat({ visit, patient }: { visit: Visit; patient: boolean }) {
           <label htmlFor="chat-message" className="text-sm font-semibold">
             Message
           </label>
-          <textarea
+          <Textarea
             id="chat-message"
-            className="min-h-20 rounded-md border bg-background p-2"
             value={body}
             onChange={(event) => {
               setBody(event.target.value);

@@ -61,6 +61,171 @@ const doctor = (values: Partial<Schema['DoctorDto']> = {}): Schema['DoctorDto'] 
   ...values,
 });
 
+const now = '2026-12-24T04:45:00.000Z';
+const encounterId = id(70);
+const encounterApi = `${api}/encounters/${encounterId}`;
+const visitAnswers = {
+  [encounterApi]: {
+    id: encounterId,
+    patientId: id(50),
+    doctorId,
+    branchId: mainBranch,
+    appointmentId: id(71),
+    encounterType: 'in_person',
+    status: 'open',
+    startedAt: '2026-12-24T04:32:00.000Z',
+    endedAt: null,
+    closedAt: null,
+    timezone: 'Asia/Kolkata',
+    mrn: 'MRN-000214',
+    canAuthor: true,
+    currentNote: null,
+    draft: {
+      id: id(72),
+      version: 1,
+      status: 'draft',
+      amendmentReason: null,
+      signedAt: null,
+      updatedAt: now,
+      etag: '"1"',
+      subjective: 'Synthetic complaint',
+      objective: '',
+      assessment: '',
+      plan: '',
+    },
+  },
+  [`${encounterApi}/diagnoses`]: [
+    {
+      id: id(73),
+      encounterId,
+      codeSystem: 'icd10',
+      code: 'J30.9',
+      display: 'Allergic rhinitis',
+      abatementDate: null,
+      clinicalStatus: 'active',
+      verificationStatus: 'confirmed',
+    },
+  ],
+  [`${encounterApi}/prescriptions`]: [
+    {
+      id: id(74),
+      status: 'draft',
+      signedAt: null,
+      notes: null,
+      items: [
+        {
+          id: id(75),
+          medicationDisplay: 'Synthetic medicine',
+          dose: '10 mg',
+          route: 'by mouth',
+          frequency: 'once a day',
+          durationDays: 7,
+          quantity: '7',
+          refills: 0,
+          instructions: null,
+        },
+      ],
+    },
+  ],
+  [`${encounterApi}/lab-orders`]: [
+    {
+      id: id(76),
+      status: 'ordered',
+      priority: 'urgent',
+      clinicalNotes: null,
+      orderedAt: now,
+      tests: [
+        {
+          id: id(77),
+          labOrderId: id(76),
+          status: 'pending',
+          loincCode: '58410-2',
+          testName: 'Complete blood count',
+          results: [],
+        },
+      ],
+    },
+  ],
+  [`${encounterApi}/patient-summary`]: { text: '', releasedAt: null, canEdit: true },
+  [`${encounterApi}/soap-notes`]: [],
+};
+
+const profileApi = `/api/v1/portal/profiles/${id(50)}`;
+const portalVisit = {
+  id: id(80),
+  branch: 'Main',
+  doctor: 'Dr Synthetic Rao',
+  timezone: 'Asia/Kolkata',
+  visitMode: 'in_person',
+  status: 'scheduled',
+  canCancel: true,
+  startsAt: '2026-12-29T09:30:00.000Z',
+  endsAt: '2026-12-29T09:45:00.000Z',
+  sessionId: null,
+  clinicId: org,
+};
+const portalAnswers = {
+  '/api/v1/portal/profiles': [
+    {
+      patientId: id(50),
+      clinic: 'Lotus Clinic',
+      timezone: 'Asia/Kolkata',
+      slug: 'lotus',
+      verified: true,
+    },
+  ],
+  [`${profileApi}/appointments`]: [
+    portalVisit,
+    {
+      ...portalVisit,
+      id: id(81),
+      visitMode: 'video',
+      status: 'confirmed',
+      sessionId: id(82),
+      startsAt: now,
+    },
+  ],
+  [`${profileApi}/invoices`]: [
+    {
+      id: invoiceId,
+      organizationId: org,
+      clinic: 'Lotus Clinic',
+      timezone: 'Asia/Kolkata',
+      invoiceNumber: 'INV-000038',
+      status: 'issued',
+      issuedAt: now,
+      dueDate: null,
+      totalMinor: 80_000,
+      amountPaidMinor: 30_000,
+      balanceMinor: 50_000,
+      payable: true,
+      items: [
+        {
+          description: 'Consultation',
+          quantity: 1,
+          unitPriceMinor: 80_000,
+          lineSubtotalMinor: 80_000,
+        },
+      ],
+      claims: [{ claimNumber: 'CLM-000012', status: 'submitted' }],
+      payments: [{ method: 'cash', status: 'succeeded', amountMinor: 30_000, date: now }],
+    },
+  ],
+  [`${profileApi}/lab-results`]: [
+    {
+      display: 'Synthetic test',
+      effectiveAt: now,
+      valueNumeric: '13.4',
+      valueText: null,
+      unit: 'g/dL',
+      interpretation: 'normal',
+      referenceLow: '12',
+      referenceHigh: '16',
+      reportId: null,
+    },
+  ],
+};
+
 const unpaid = {
   id: invoiceId,
   invoiceNumber: 'INV-000041',
@@ -103,6 +268,8 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       browserZone = 'UTC',
       now = '2026-12-24T04:45:00.000Z',
       width = 1440,
+      height = 900,
+      answers = {},
       fail = () => false,
     }: {
       roles?: Role[];
@@ -114,12 +281,15 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       browserZone?: string;
       now?: string;
       width?: number;
+      height?: number;
+      /** Response bodies by path, for the pages beyond the Dashboard and Today. */
+      answers?: Record<string, unknown>;
       fail?: (call: Call) => boolean;
     } = {},
   ) {
     const calls: Call[] = [];
     const page = await browser.newPage({
-      viewport: { width, height: 900 },
+      viewport: { width, height },
       timezoneId: browserZone,
       reducedMotion: 'reduce',
     });
@@ -142,6 +312,8 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       const call = { path: url.pathname, query: url.searchParams };
       calls.push(call);
       if (fail(call)) return route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } });
+      if (Object.hasOwn(answers, url.pathname))
+        return route.fulfill({ json: answers[url.pathname] });
       if (url.pathname === '/api/v1/auth/me')
         return route.fulfill({
           json: {
@@ -193,7 +365,13 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       if (url.pathname === `${api}/my-open-visits`) return route.fulfill({ json: [] });
       if (url.pathname === '/api/v1/admin/organizations')
         return route.fulfill({
-          json: { items: [{ id: org, name: 'Lotus Clinic', status: 'active' }], nextCursor: null },
+          json: {
+            items: [
+              { id: org, name: 'Lotus Clinic', status: 'active' },
+              { id: id(98), name: 'Fern Clinic', status: 'suspended' },
+            ],
+            nextCursor: null,
+          },
         });
       return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
     });
@@ -255,6 +433,9 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       await expect(page.locator('body')).not.toContainText(
         /foundation|milestone|\bM0\b|PostgreSQL|API|local development|database/i,
       );
+      const branch = page.getByText('Main branch', { exact: true });
+      if (width < 640) await expect(branch).toBeHidden();
+      else await expect(branch).toBeVisible();
       // The previews are pictures: nothing in them reaches a screen reader.
       const tree = await page.locator('body').ariaSnapshot();
       check(tree).not.toMatch(/Rohan Das|Kavya Iyer|Dev Malhotra|Hello, Dev/);
@@ -271,26 +452,26 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
     it.each([
       [
         'org_owner',
-        ['Dashboard', 'Patients', 'Verification queue', 'Doctors', 'Calendar'],
+        ['Dashboard', 'Calendar', 'Patients', 'Verification queue', 'Doctors'],
         ['Invoices', 'Claims', 'Services'],
         ['Branches', 'Members', 'Audit log', 'Settings'],
       ],
       [
         'org_admin',
-        ['Dashboard', 'Patients', 'Verification queue', 'Doctors', 'Calendar'],
+        ['Dashboard', 'Calendar', 'Patients', 'Verification queue', 'Doctors'],
         ['Invoices', 'Claims', 'Services'],
         ['Branches', 'Members', 'Audit log', 'Settings'],
       ],
       [
         'branch_manager',
-        ['Dashboard', 'Patients', 'Verification queue', 'Doctors', 'Calendar'],
+        ['Dashboard', 'Calendar', 'Patients', 'Verification queue', 'Doctors'],
         ['Invoices', 'Claims', 'Services'],
         ['Branches', 'Members'],
       ],
-      ['doctor', ['Dashboard', 'Today', 'Patients', 'Doctors', 'Calendar'], ['Services'], []],
+      ['doctor', ['Dashboard', 'Today', 'Calendar', 'Patients', 'Doctors'], ['Services'], []],
       [
         'receptionist',
-        ['Dashboard', 'Today', 'Patients', 'Verification queue', 'Doctors', 'Calendar'],
+        ['Dashboard', 'Today', 'Calendar', 'Patients', 'Verification queue', 'Doctors'],
         ['Invoices', 'Claims', 'Services'],
         [],
       ],
@@ -381,8 +562,53 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       const nav = page.getByRole('navigation', { name: 'Platform administration' });
       await expect(nav.getByRole('link')).toHaveText(['Organizations']);
       await expect(page.getByRole('combobox', { name: 'Switch clinic' })).toHaveCount(count);
-      await expect(page.getByRole('table', { name: 'Organizations' })).toBeVisible();
+      const table = page.getByRole('table', { name: 'Organizations' });
+      await expect(table.getByRole('row')).toHaveText([
+        'NameStatus',
+        'Lotus ClinicActive',
+        'Fern ClinicSuspended',
+      ]);
+      // The name and its status sit on one line.
+      const [name, status] = await Promise.all(
+        [table.getByText('Lotus Clinic'), table.getByText('Active')].map((part) =>
+          part.boundingBox(),
+        ),
+      );
+      const middle = (box: typeof name) => box!.y + box!.height / 2;
+      check(Math.abs(middle(name) - middle(status))).toBeLessThanOrEqual(1);
       await audit(page, 'platform');
+    });
+  });
+
+  describe('shared controls', () => {
+    it('gives field borders at least 3:1 on white and on the page background', async () => {
+      const { page } = await open('/o/lotus');
+      const ratios = await page.evaluate(() => {
+        const luminance = (token: string) => {
+          // A new element each time: changing a colour would start a transition.
+          const probe = document.createElement('i');
+          probe.style.color = `var(${token})`;
+          document.body.append(probe);
+          const [red, green, blue] = getComputedStyle(probe)
+            .color.match(/\d+/g)!
+            .map((channel) => {
+              const value = Number(channel) / 255;
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            });
+          return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+        };
+        const contrast = (one: number, two: number) =>
+          (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
+        return ['--card', '--background'].map((surface) =>
+          contrast(luminance('--input'), luminance(surface)),
+        );
+      });
+      for (const ratio of ratios) check(ratio).toBeGreaterThanOrEqual(3);
+      // The branch picker really uses the token.
+      await expect(page.getByRole('combobox', { name: 'Branch' })).toHaveCSS(
+        'border-top-color',
+        'rgb(122, 139, 133)',
+      );
     });
   });
 
@@ -407,7 +633,9 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
 
     it('counts the branch day near midnight and leaves out cancelled and missed visits', async () => {
       const { page, calls } = await open('/o/lotus', { ...kolkata, visits: [...kolkata.visits] });
-      await expect(page.getByText('Thursday, 24 December', { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('paragraph').filter({ hasText: /^Thursday, 24 December$/ }),
+      ).toBeVisible();
       await expect(tile(page, 'Visits today')).toHaveText('5');
       await expect(tile(page, 'Waiting to be seen')).toHaveText('2');
       await expect(tile(page, 'Completed')).toHaveText('1');
@@ -542,6 +770,69 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       await expect(tile(page, 'Visits today')).toHaveText('0');
     });
 
+    it('says that unpaid invoices cover all branches when a branch picker is shown', async () => {
+      const label = 'From all branches you can see';
+      const { page } = await open('/o/lotus');
+      const invoices = page.getByRole('region', { name: 'Unpaid invoices' });
+      await expect(invoices.getByText(label)).toBeVisible();
+      await expect(invoices.getByRole('heading')).toHaveText('Unpaid invoices');
+      const failed = await open('/o/lotus', { fail: ({ path }) => path === `${api}/branches` });
+      await expect(failed.page.getByRole('region', { name: 'Unpaid invoices' })).toBeVisible();
+      await expect(failed.page.getByText(label)).toHaveCount(0);
+    });
+
+    it.each([360, 390])('shows a whole unpaid invoice at %i px', async (width) => {
+      const { page } = await open('/o/lotus', { width });
+      const table = page.getByRole('table', { name: 'Unpaid invoices' });
+      const row = table.getByRole('row').nth(1);
+      await expect(table.getByRole('columnheader')).toHaveText([
+        'Invoice',
+        'Patient',
+        'Status',
+        'Balance',
+      ]);
+      await expect(row.getByRole('link', { name: 'INV-000041' })).toHaveAttribute(
+        'href',
+        `/o/lotus/billing/invoices/${invoiceId}`,
+      );
+      for (const text of ['INV-000041', 'Synthetic Orchid', 'Partially paid', '₹400.00']) {
+        const cell = row.getByRole('cell').filter({ hasText: text });
+        await expect(cell).toHaveCount(1);
+        const box = (await cell.boundingBox())!;
+        check(box.x, text).toBeGreaterThanOrEqual(0);
+        check(box.x + box.width, text).toBeLessThanOrEqual(width);
+      }
+      // Two lines: number and balance, then patient and status.
+      const top = async (index: number) =>
+        (await row.getByRole('cell').nth(index).boundingBox())!.y;
+      const [number, patient, status, balance] = await Promise.all([0, 1, 2, 3].map(top));
+      check(Math.max(number!, balance!)).toBeLessThan(Math.min(patient!, status!));
+      const scrolls = await table.evaluate(
+        ({ parentElement }) => parentElement!.scrollWidth - parentElement!.clientWidth,
+      );
+      check(scrolls).toBe(0);
+    });
+
+    it.each([
+      [390, ['Next visits', 'Visits this week', 'Unpaid invoices', 'Visits this month']],
+      [1440, ['Visits this week', 'Unpaid invoices', 'Visits this month', 'Next visits']],
+    ])(
+      'orders the sections the same on screen and in the document at %i px',
+      async (width, names) => {
+        const { page } = await open('/o/lotus', { width });
+        await expect(page.getByRole('link', { name: 'INV-000041' })).toBeVisible();
+        const sections = await page.getByRole('main').evaluate((main) =>
+          [...main.querySelectorAll('section[aria-label]')].map((section) => ({
+            name: section.getAttribute('aria-label'),
+            top: section.getBoundingClientRect().top,
+          })),
+        );
+        check(sections.map(({ name }) => name)).toEqual(['Today at a glance', ...names]);
+        const tops = sections.map(({ top }) => top);
+        if (width === 390) check(tops).toEqual([...tops].sort((one, two) => one - two));
+      },
+    );
+
     it.each([360, 390, 768, 1440])('passes axe and fits at %i px', async (width) => {
       const { page } = await open('/o/lotus', { ...kolkata, visits: [...kolkata.visits], width });
       await expect(tile(page, 'Visits today')).toHaveText('5');
@@ -607,6 +898,200 @@ describe.skipIf(skipChromiumFixture)('UI redesign in Chromium', { timeout: 20_00
       });
       await expect(page.getByRole('button', { name: 'Check in' })).toBeVisible();
       await audit(page, `today ${width}`);
+    });
+  });
+
+  describe('visit workspace', () => {
+    it.each([390, 1440])('passes axe and fits at %i px', async (width) => {
+      const { page } = await open(`/o/lotus/encounters/${encounterId}`, {
+        roles: inMain('doctor'),
+        answers: visitAnswers,
+        width,
+      });
+      const main = page.getByRole('main');
+      await expect(main.getByText('MRN-000214')).toBeVisible();
+      await expect(main.getByText('Synthetic medicine')).toBeVisible();
+      await expect(main.getByText('Complete blood count · Pending')).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Subjective' })).toHaveValue(
+        'Synthetic complaint',
+      );
+      const box = async (name: string) =>
+        (await page.getByRole('heading', { name, exact: true }).boundingBox())!;
+      const [note, diagnoses, prescriptions, labs, summary] = [
+        await box('SOAP note'),
+        await box('Diagnoses'),
+        await box('Prescriptions'),
+        await box('Lab orders'),
+        await box('Visit summary'),
+      ];
+      // The note stands beside the other cards on a wide screen and above them on a phone.
+      if (width === 1440) {
+        check(diagnoses.x).toBeGreaterThan(note.x + 400);
+        check(diagnoses.y).toBeLessThan(note.y + 50);
+      } else {
+        check(diagnoses.x).toBe(note.x);
+        check(diagnoses.y).toBeGreaterThan(note.y);
+      }
+      const order = [diagnoses, prescriptions, labs, summary].map(({ y }) => y);
+      check(order).toEqual([...order].sort((one, two) => one - two));
+      await audit(page, `visit ${width}`);
+    });
+  });
+
+  describe('patient portal', () => {
+    it.each([390, 1440])('passes axe and fits at %i px', async (width) => {
+      const { page } = await open('/portal', { answers: portalAnswers, width });
+      await expect(page.getByRole('heading', { level: 1, name: 'Lotus Clinic' })).toBeVisible();
+      await expect(page.getByText('₹500.00').first()).toBeVisible();
+      const nav = page.getByRole('navigation', { name: 'Patient portal' });
+      await expect(nav.getByRole('button')).toHaveText([
+        'Overview',
+        'Book',
+        'Appointments',
+        'Records',
+        'Bills',
+      ]);
+      const bar = (await nav.boundingBox())!;
+      if (width === 390) check(bar.y + bar.height).toBe(900);
+      else check(bar.y).toBeLessThan(200);
+      for (const button of await nav.getByRole('button').all())
+        check((await button.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+      // This patient has one clinic.
+      await expect(page.getByRole('button', { name: 'Switch clinic' })).toHaveCount(0);
+      await audit(page, `portal ${width}`);
+    });
+
+    it('never covers a focused control with the phone tab bar', async () => {
+      const { page } = await open('/portal', { answers: portalAnswers, width: 390, height: 500 });
+      await expect(page.getByText('₹500.00').first()).toBeVisible();
+      const nav = page.getByRole('navigation', { name: 'Patient portal' });
+      const top = (await nav.boundingBox())!.y;
+      let controls = 0;
+      for (let press = 0; press < 30; press++) {
+        await page.keyboard.press('Tab');
+        const focus = await page.evaluate(() => {
+          const element = document.activeElement!;
+          return {
+            name: element.textContent ?? '',
+            inBar: !!element.closest('nav'),
+            page: element === document.body,
+            bottom: element.getBoundingClientRect().bottom,
+          };
+        });
+        if (focus.inBar || focus.page) break;
+        controls++;
+        check(focus.bottom, focus.name).toBeLessThanOrEqual(top);
+      }
+      check(controls).toBeGreaterThan(3);
+      // A control that starts behind the bar moves out from under it when it gets focus.
+      const hidden = await page.getByRole('main').evaluate((main, barTop) => {
+        const covered: string[] = [];
+        let tried = 0;
+        for (const control of main.querySelectorAll<HTMLElement>('a, button')) {
+          (document.activeElement as HTMLElement).blur();
+          window.scrollTo(0, 0);
+          window.scrollBy(0, control.getBoundingClientRect().top - barTop - 5);
+          const before = control.getBoundingClientRect();
+          if (before.bottom <= barTop || before.bottom > window.innerHeight) continue;
+          tried++;
+          control.focus();
+          if (control.getBoundingClientRect().bottom > barTop)
+            covered.push(control.textContent ?? '');
+        }
+        return { tried, covered };
+      }, top);
+      check(hidden.tried).toBeGreaterThan(1);
+      check(hidden.covered).toEqual([]);
+      // The end of the page is not hidden either.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const end = await page
+        .getByRole('main')
+        .evaluate((main) => main.lastElementChild!.getBoundingClientRect().bottom);
+      check(end).toBeLessThanOrEqual(top);
+    });
+  });
+
+  describe('lists', () => {
+    const invoice = {
+      ...unpaid,
+      branch: 'Main',
+      branchId: mainBranch,
+      mrn: 'MRN-000214',
+      totalMinor: 90_000,
+    };
+    const answers = {
+      [api]: { id: org, name: 'Lotus Clinic', slug: 'lotus', defaultTimezone: 'Asia/Kolkata' },
+      [`${api}/invoices`]: { items: [invoice], nextCursor: null },
+      [`${api}/insurance-claims`]: [
+        {
+          id: id(85),
+          claimNumber: 'CLM-000012',
+          invoiceNumber: 'INV-000041',
+          patientName: 'Synthetic Orchid',
+          payerName: 'Synthetic Health',
+          status: 'submitted',
+          amountClaimedMinor: 30_000,
+          amountApprovedMinor: null,
+        },
+      ],
+      [`${api}/patients/search`]: {
+        items: [
+          {
+            id: id(50),
+            firstName: 'Synthetic',
+            lastName: 'Orchid',
+            mrn: 'MRN-000214',
+            dateOfBirth: '1991-04-12',
+            status: 'active',
+            verificationStatus: 'pending',
+          },
+        ],
+        nextCursor: null,
+      },
+    };
+    const visits = [visit('2026-12-24T05:00:00Z', { status: 'confirmed' })];
+
+    // 768 px leaves a table beside the sidebar about as much room as a phone does.
+    it.each(
+      [360, 768].flatMap((width) =>
+        [
+          ['invoices', 'Invoices', ['INV-000041', 'Synthetic Orchid', 'Partially paid', '₹400.00']],
+          [
+            'claims',
+            'Insurance claims',
+            ['CLM-000012', 'Synthetic Orchid', 'Submitted', '₹300.00'],
+          ],
+          ['patients', 'Patient search results', ['MRN-000214', 'Synthetic Orchid', 'pending']],
+          ['calendar', undefined, ['Synthetic Orchid', 'Confirmed', '10:30 AM to 10:45 AM']],
+        ].map((list) => [...list, width] as [string, string | undefined, string[], number]),
+      ),
+    )('shows %s (%s) %j without sideways scrolling at %i px', async (path, name, values, width) => {
+      const { page } = await open(`/o/lotus/${path}`, { answers, visits, width });
+      const table = page.getByRole('main').getByRole('table', { name });
+      const row = table.getByRole('row').nth(1);
+      for (const text of values) {
+        const value = row.getByText(text).first();
+        await expect(value).toBeVisible();
+        const box = (await value.boundingBox())!;
+        check(box.x, text).toBeGreaterThanOrEqual(0);
+        check(box.x + box.width, text).toBeLessThanOrEqual(width);
+      }
+      const scrolls = await table.evaluate(
+        ({ parentElement }) => parentElement!.scrollWidth - parentElement!.clientWidth,
+      );
+      check(scrolls).toBe(0);
+      await audit(page, `${path} ${width}`);
+    });
+
+    it('keeps the columns on a wide screen', async () => {
+      const { page } = await open('/o/lotus/invoices', { answers });
+      const row = page.getByRole('table', { name: 'Invoices' }).getByRole('row').nth(1);
+      const [number, balance] = [
+        (await row.getByRole('rowheader').boundingBox())!,
+        (await row.getByRole('cell').last().boundingBox())!,
+      ];
+      check(number.y).toBe(balance.y);
+      check(balance.x).toBeGreaterThan(number.x + 600);
     });
   });
 });

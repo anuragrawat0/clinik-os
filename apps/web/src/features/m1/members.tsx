@@ -27,6 +27,7 @@ import { meKey } from './session';
 import { useClinic } from './shell';
 import {
   Confirm,
+  Empty,
   FormDialog,
   Heading,
   LoadMore,
@@ -47,6 +48,9 @@ const assignmentKey = ({ role, branchId }: Assignment) => `${role}:${branchId ??
 function scopeName(branchNames: ReadonlyMap<string, string>, id?: string | null) {
   return id ? (branchNames.get(id) ?? 'Assigned branch') : 'All branches';
 }
+
+const viewTab =
+  'aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-secondary-foreground';
 
 export function Members() {
   const { roles } = useClinic();
@@ -98,7 +102,7 @@ function MemberWorkspace() {
         <Button
           type="button"
           tone="quiet"
-          className="aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
+          className={viewTab}
           aria-pressed={tab === 'members'}
           onClick={() => {
             setTab('members');
@@ -110,6 +114,7 @@ function MemberWorkspace() {
         <Button
           type="button"
           tone="quiet"
+          className={viewTab}
           aria-pressed={tab === 'invitations'}
           onClick={() => setTab('invitations')}
         >
@@ -135,13 +140,9 @@ function MemberWorkspace() {
         <>
           {members.isPending && <LoadingSkeleton label="Loading staff members…" />}
           {members.isError && <ReadError error={members.error} />}
-          {members.data?.length === 0 && (
-            <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
-              There are no staff members in your view.
-            </p>
-          )}
+          {members.data?.length === 0 && <Empty>There are no staff members in your view.</Empty>}
           {!!members.data?.length && (
-            <Table aria-label="Staff members">
+            <Table stack aria-label="Staff members">
               <thead>
                 <TableRow>
                   <TableHead scope="col">Name</TableHead>
@@ -164,14 +165,14 @@ function MemberWorkspace() {
                       ));
                   return (
                     <TableRow key={member.userId}>
-                      <TableCell>
+                      <TableCell place="title" className="font-semibold">
                         {member.fullName}
                         {isSelf && ' (you)'}
                       </TableCell>
-                      <TableCell>{member.email}</TableCell>
+                      <TableCell className="wrap-anywhere">{member.email}</TableCell>
                       <TableCell>
                         {member.roles.length ? (
-                          <ul className="m-0 list-none space-y-1 p-0">
+                          <ul className="grid gap-1">
                             {member.roles.map((assignment) => (
                               <li key={assignmentKey(assignment)}>
                                 {roleLabel[assignment.role]} ·{' '}
@@ -184,7 +185,7 @@ function MemberWorkspace() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 stacked:pt-2 stacked:empty:hidden">
                           {canEdit && (
                             <Button
                               type="button"
@@ -461,7 +462,7 @@ function InvitationList({
   const items = invitations.data?.pages.flatMap(({ items }) => items) ?? [];
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3">
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 sm:p-[22px]">
         <Label className="grid min-w-0 gap-1.5">
           Invitation status
           <Select
@@ -477,12 +478,10 @@ function InvitationList({
       {invitations.isPending && <LoadingSkeleton label="Loading invitations…" />}
       {invitations.isError && !invitations.data && <ReadError error={invitations.error} />}
       {invitations.isSuccess && items.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
-          No invitations match this status.
-        </p>
+        <Empty>No invitations match this status.</Empty>
       )}
       {items.length > 0 && (
-        <Table aria-label="Invitations">
+        <Table stack aria-label="Invitations">
           <thead>
             <TableRow>
               {['Email', 'Role', 'Branch', 'Status', 'Actions'].map((name) => (
@@ -495,11 +494,16 @@ function InvitationList({
           <tbody>
             {items.map((item) => (
               <TableRow key={item.id}>
-                <TableCell>{item.email}</TableCell>
-                <TableCell>{roleLabel[item.role]}</TableCell>
-                <TableCell>{scopeName(branchNames, item.branchId)}</TableCell>
-                <TableCell>
-                  <Badge tone={item.status === 'pending' ? 'positive' : 'neutral'}>
+                <TableCell place="title" className="font-semibold wrap-anywhere">
+                  {item.email}
+                </TableCell>
+                <TableCell place="detail">{roleLabel[item.role]}</TableCell>
+                <TableCell place="status">{scopeName(branchNames, item.branchId)}</TableCell>
+                <TableCell place="value">
+                  <Badge
+                    className="capitalize"
+                    tone={item.status === 'pending' ? 'positive' : 'neutral'}
+                  >
                     {item.status}
                   </Badge>
                 </TableCell>

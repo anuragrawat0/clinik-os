@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Heading, ReadError } from '@/features/m1/ui';
@@ -17,9 +18,9 @@ export function ClinicHome({ slug }: { slug: string }) {
           <>
             <Heading title={clinic.data.name} />
             <section aria-label="Branches">
-              <h2 className="m-0 text-lg">Branches</h2>
+              <h2 className="text-lg font-semibold">Branches</h2>
               {clinic.data.branches.length ? (
-                <ul className="m-0 divide-y p-0">
+                <ul className="divide-y divide-border">
                   {clinic.data.branches.map((branch) => (
                     <li className="flex flex-wrap justify-between gap-2 py-3" key={branch.id}>
                       <strong>{branch.name}</strong>
@@ -32,18 +33,12 @@ export function ClinicHome({ slug }: { slug: string }) {
               )}
             </section>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Link
-                className="rounded-lg bg-primary p-3 text-center font-semibold text-primary-foreground"
-                href={'/portal/' + encodeURIComponent(slug) + '/register'}
-              >
-                Register
-              </Link>
-              <Link
-                className="rounded-lg border p-3 text-center font-semibold text-primary"
-                href="/login"
-              >
-                Sign in
-              </Link>
+              <Button asChild>
+                <Link href={'/portal/' + encodeURIComponent(slug) + '/register'}>Register</Link>
+              </Button>
+              <Button asChild tone="quiet">
+                <Link href="/login">Sign in</Link>
+              </Button>
             </div>
           </>
         )}

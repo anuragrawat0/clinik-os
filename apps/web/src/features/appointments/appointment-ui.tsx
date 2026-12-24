@@ -5,7 +5,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { statusLabel, type Appointment } from './appointment-data';
 
-const statusTone = {
+export const statusTone = {
   scheduled: 'neutral',
   confirmed: 'info',
   checked_in: 'positive',

@@ -2,6 +2,8 @@
 
 import { canonicalTimeZone, isValidTimeZone, timeZoneOptions } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
+import { ChevronLeft } from 'lucide-react';
+import Link from 'next/link';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import {
@@ -68,6 +70,36 @@ export function Heading({
       {actions}
     </header>
   );
+}
+
+/**
+ * A link to the page above this one. It comes before the page heading. `reload` leaves through a
+ * full page load.
+ */
+export function BackLink({
+  href,
+  reload = false,
+  children,
+}: {
+  href: string;
+  reload?: boolean;
+  children: ReactNode;
+}) {
+  const Anchor = reload ? 'a' : Link;
+  return (
+    <Anchor
+      href={href}
+      className="back-link flex min-h-11 w-fit items-center gap-1 font-semibold text-primary hover:underline md:px-2"
+    >
+      <ChevronLeft aria-hidden="true" className="-ml-1 size-5" />
+      {children}
+    </Anchor>
+  );
+}
+
+/** What a list shows when it has nothing to list. */
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-xl bg-card p-4 text-muted-foreground sm:px-[22px]">{children}</p>;
 }
 
 export function Unavailable() {

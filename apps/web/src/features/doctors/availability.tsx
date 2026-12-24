@@ -195,7 +195,7 @@ function Exceptions({
               return (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-panel p-3.5"
                 >
                   <div className="grid gap-1 wrap-anywhere">
                     <strong>
@@ -286,18 +286,18 @@ function SlotPreview({ path, branch, now }: { path: DoctorPath; branch: Branch; 
                 <h3 className="m-0 text-sm font-semibold">
                   {day.format(new Date(`${date}T12:00:00Z`))}
                 </h3>
-                <ul className="m-0 grid list-none gap-1 p-0 pt-1">
+                <ul className="divide-y divide-border pt-1">
                   {mergeFreeSlots(items).map(({ start, end, slotMinutes, visitMode, slots }) => (
-                    <li key={start} className="text-sm">
+                    <li key={start}>
                       <details>
-                        <summary className="cursor-pointer py-1">
+                        <summary className="cursor-pointer py-3">
                           {time(start)} – {time(end)} · {slotMinutes}-min slots · {slots.length}{' '}
                           free
                           {visitMode !== 'both' &&
                             (visitMode === 'video' ? ' · Video' : ' · In person')}{' '}
                           <span className="ml-1 font-medium text-primary">Show slots</span>
                         </summary>
-                        <p className="m-0 pb-1 pl-4 text-muted-foreground">
+                        <p className="pb-3 pl-4 text-muted-foreground">
                           {slots.map((start) => time(start)).join(' · ')}
                         </p>
                       </details>
@@ -337,11 +337,10 @@ export function DoctorAvailability({ orgId, doctor }: { orgId: string; doctor: D
       {query.isSuccess &&
         (branch ? (
           <>
-            <FormField label="Schedule branch">
+            <FormField label="Schedule branch" className="max-w-sm">
               {(props) => (
                 <Select
                   {...props}
-                  className="max-w-sm"
                   value={branch.id}
                   onChange={(event) => setBranchId(event.target.value)}
                 >

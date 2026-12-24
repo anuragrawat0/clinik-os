@@ -24,6 +24,10 @@ The single token file is `apps/web/src/app/globals.css`. The initial theme is li
 
 Part A applies the components to the staff shell, authentication, and M1 administration. The M2a native dialogs and workspace styles remain available during the transition. Part B covers the registry and doctors screens, their UX changes, and legacy workspace stylesheet removal.
 
+## Amendment · 2026-12-24
+
+[D71](D71-ui-redesign.md) replaces the slate palette, teal primary colour and system font stack with the redesign tokens and self-hosted Figtree (`@fontsource-variable/figtree` 5.3.1). The rollout above is complete. Tailwind, Radix, the application-owned components and the single token file remain. There is still no CSP impact.
+
 ## Evidence
 
 - [Component configuration](../../apps/web/components.json)

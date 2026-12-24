@@ -182,7 +182,10 @@ export function Insurance({
   const items = policies.data?.pages.flatMap(({ items }) => items) ?? [];
 
   return (
-    <Card aria-label="Insurance">
+    <Card
+      className="grid justify-items-start gap-3 [&>*]:max-w-full [&>:is(ul,form)]:w-full"
+      aria-label="Insurance"
+    >
       <CardTitle>Insurance</CardTitle>
       {policies.isPending && <LoadingSkeleton label="Loading insurance policies." rows={2} />}
       {policies.isError && !policies.isFetchNextPageError && <ReadError error={policies.error} />}
@@ -193,9 +196,12 @@ export function Insurance({
               <p className="text-sm text-muted-foreground">No insurance policies.</p>
             )
           ) : (
-            <ul className="m-0 list-none divide-y divide-border p-0 text-sm">
+            <ul className="divide-y divide-border">
               {items.map((policy) => (
-                <li className="py-3 wrap-anywhere [&>p]:my-1" key={policy.id}>
+                <li
+                  className="grid justify-items-start gap-1 py-3 first:pt-0 wrap-anywhere [&>form]:w-full"
+                  key={policy.id}
+                >
                   <div>
                     <strong>{policy.payerName}</strong> <RegistryBadge value={policy.status} />{' '}
                     {policy.isPrimary && <RegistryBadge value="primary" />}

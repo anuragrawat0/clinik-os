@@ -4,8 +4,9 @@ import { MAX_UNIT_PRICE_MINOR, minorToInput } from '@clinik/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -13,7 +14,15 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { hasPermission } from '@/features/m1/permissions';
 import { useClinic } from '@/features/m1/shell';
-import { Dialog, Heading, LoadError, ReadError, textField, Unavailable } from '@/features/m1/ui';
+import {
+  Dialog,
+  Empty,
+  Heading,
+  LoadError,
+  ReadError,
+  Unavailable,
+  textField,
+} from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import {
   isForbiddenResponse,
@@ -211,9 +220,8 @@ export function ServiceCodes() {
         }
       />
       {canManage && (
-        <label className="mb-3 flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
+        <label className="mb-1 flex min-h-11 w-fit items-center gap-2.5 md:px-2">
+          <Checkbox
             checked={showInactive}
             onChange={(event) => setShowInactive(event.currentTarget.checked)}
           />
@@ -223,19 +231,17 @@ export function ServiceCodes() {
       {toggle.isError && <LoadError error={toggle.error} />}
       {codes.isPending && <LoadingSkeleton label="Loading services" rows={3} />}
       {codes.isError && <ReadError error={codes.error} />}
-      {codes.data?.length === 0 && (
-        <Card>
-          <p className="text-sm text-muted-foreground">No services yet.</p>
-        </Card>
-      )}
+      {codes.data?.length === 0 && <Empty>No services yet.</Empty>}
       {codes.data && codes.data.length > 0 && (
-        <Table aria-label="Services">
+        <Table stack aria-label="Services">
           <thead>
             <TableRow>
               <TableHead scope="col">Code</TableHead>
               <TableHead scope="col">Name</TableHead>
               <TableHead scope="col">Category</TableHead>
-              <TableHead scope="col">Unit price</TableHead>
+              <TableHead scope="col" className="pr-8 text-right">
+                Unit price
+              </TableHead>
               <TableHead scope="col">Status</TableHead>
               {canManage && <TableHead scope="col">Actions</TableHead>}
             </TableRow>
@@ -243,34 +249,40 @@ export function ServiceCodes() {
           <tbody>
             {codes.data.map((code) => (
               <TableRow key={code.id}>
-                <th className="px-3 py-3 text-left font-semibold" scope="row">
+                <TableHead scope="row" place="title">
                   {code.code}
-                </th>
-                <TableCell>{code.name}</TableCell>
-                <TableCell>{code.category ?? '—'}</TableCell>
-                <TableCell>
+                </TableHead>
+                <TableCell place="detail">{code.name}</TableCell>
+                <TableCell label="Category">{code.category ?? '—'}</TableCell>
+                <TableCell place="value" className="pr-8 text-right font-semibold">
                   <Money minor={code.unitPriceMinor} />
                 </TableCell>
-                <TableCell>{code.isActive ? 'Active' : 'Inactive'}</TableCell>
+                <TableCell place="status">
+                  <Badge tone={code.isActive ? 'positive' : 'neutral'}>
+                    {code.isActive ? 'Active' : 'Inactive'}
+                  </Badge>
+                </TableCell>
                 {canManage && (
-                  <TableCell className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      tone="quiet"
-                      size="sm"
-                      onClick={() => setEditor({ code })}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      type="button"
-                      tone="quiet"
-                      size="sm"
-                      disabled={toggle.isPending}
-                      onClick={() => void runSubmit(() => toggle.mutateAsync(code))}
-                    >
-                      {code.isActive ? 'Deactivate' : 'Reactivate'}
-                    </Button>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-2 stacked:pt-2">
+                      <Button
+                        type="button"
+                        tone="quiet"
+                        size="sm"
+                        onClick={() => setEditor({ code })}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        tone="quiet"
+                        size="sm"
+                        disabled={toggle.isPending}
+                        onClick={() => void runSubmit(() => toggle.mutateAsync(code))}
+                      >
+                        {code.isActive ? 'Deactivate' : 'Reactivate'}
+                      </Button>
+                    </div>
                   </TableCell>
                 )}
               </TableRow>

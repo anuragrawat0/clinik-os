@@ -245,7 +245,7 @@ Use the normal password policy (12–128 characters). A weaker value is refused.
 
 ### Portal links
 
-Open [/portal/demo-lotus](http://localhost:3000/portal/demo-lotus) or [/portal/demo-cedar](http://localhost:3000/portal/demo-cedar) on the local web origin. Each page offers **Register** and **Sign in** for a known clinic. There is no clinic directory. Owners and admins can use **Patient registration link** in clinic settings to copy the URL or display the SVG QR code. A phone scanning a localhost URL would reach itself. For a single-machine demo, open the copied link in a separate browser profile.
+Open [/portal/demo-lotus](http://127.0.0.1:3000/portal/demo-lotus) or [/portal/demo-cedar](http://127.0.0.1:3000/portal/demo-cedar) on the local web origin. Each page offers **Register** and **Sign in** for a known clinic. There is no clinic directory. Owners and admins can use **Patient registration link** in clinic settings to copy the URL or display the SVG QR code. A phone scanning a localhost URL would reach itself. For a single-machine demo, open the copied link in a separate browser profile.
 
 ## Inactive chart counts
 

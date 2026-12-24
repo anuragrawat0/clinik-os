@@ -8,6 +8,7 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { LoadError, ReadError } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
@@ -48,7 +49,11 @@ function Editor({ summary, orgId, id, closed, timezone }: Props & { summary: Sum
   if (!summary.canEdit)
     return (
       <>
-        {summary.releasedAt && <p>Released · {clinicalTime(summary.releasedAt, timezone)}</p>}
+        {summary.releasedAt && (
+          <p className="text-muted-foreground">
+            Released · {clinicalTime(summary.releasedAt, timezone)}
+          </p>
+        )}
         <p className="whitespace-pre-wrap break-words">{summary.text || 'No summary recorded.'}</p>
       </>
     );
@@ -57,7 +62,7 @@ function Editor({ summary, orgId, id, closed, timezone }: Props & { summary: Sum
       <form
         method="post"
         autoComplete="off"
-        className="grid gap-2"
+        className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (hydrated) void run(() => save.mutateAsync());
@@ -65,12 +70,11 @@ function Editor({ summary, orgId, id, closed, timezone }: Props & { summary: Sum
       >
         <FormField label="Summary for the patient">
           {(props) => (
-            <textarea
+            <Textarea
               {...props}
               rows={5}
               value={text}
               maxLength={4000}
-              className="w-full rounded-md border border-border bg-background p-2"
               disabled={save.isPending || release.isPending}
               onChange={({ target }) => {
                 setText(target.value);
@@ -80,8 +84,12 @@ function Editor({ summary, orgId, id, closed, timezone }: Props & { summary: Sum
           )}
         </FormField>
         {save.isError && <LoadError error={save.error} />}
-        {save.isSuccess && <p role="status">Summary saved</p>}
-        <div className="flex gap-2">
+        {save.isSuccess && (
+          <p role="status" className="text-muted-foreground">
+            Summary saved
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
             disabled={!hydrated || save.isPending || text === (summary.text ?? '')}

@@ -8,11 +8,11 @@ import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { clinicKey, clinicParams, useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
+import { Empty, Heading, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { isProblem, resourceData } from '@/lib/api-client/problems';
 
@@ -83,11 +83,9 @@ function DoctorList() {
       {doctors.data && (!doctors.isError || doctors.isFetchNextPageError) && (
         <>
           {items.length === 0 ? (
-            doctors.isSuccess && (
-              <p className="text-sm text-muted-foreground">No matching doctors.</p>
-            )
+            doctors.isSuccess && <Empty>No matching doctors.</Empty>
           ) : (
-            <Table aria-label="Doctors">
+            <Table stack aria-label="Doctors">
               <thead>
                 <TableRow>
                   <TableHead scope="col">Name</TableHead>
@@ -99,21 +97,23 @@ function DoctorList() {
               <tbody>
                 {items.map((doctor) => (
                   <TableRow key={doctor.id}>
-                    <th scope="row" className="px-3 py-3 text-left align-top font-semibold">
+                    <TableHead scope="row" place="title">
                       <Link
-                        className="text-primary underline underline-offset-4"
+                        className={rowLink}
                         href={`${clinic}/doctors/${encodeURIComponent(doctor.id)}`}
                       >
                         {doctor.displayName}
                       </Link>
-                    </th>
-                    <TableCell>{doctor.specialty ?? '—'}</TableCell>
-                    <TableCell>
+                    </TableHead>
+                    <TableCell place="detail">{doctor.specialty ?? '—'}</TableCell>
+                    <TableCell place="value">
                       <Badge tone={doctor.isActive ? 'positive' : 'negative'}>
                         {doctor.isActive ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
-                    <TableCell>{doctor.defaultSlotMinutes} minutes</TableCell>
+                    <TableCell label="Default slot length">
+                      {doctor.defaultSlotMinutes} minutes
+                    </TableCell>
                   </TableRow>
                 ))}
               </tbody>

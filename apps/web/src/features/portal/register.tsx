@@ -56,7 +56,7 @@ export function Register({ slug }: { slug: string }) {
         {clinic.error && <ReadError error={clinic.error} />}
         {clinic.data && !account.isPending && (
           <>
-            <h2 className="m-0 text-lg">{clinic.data.name}</h2>
+            <h2 className="text-lg font-semibold">{clinic.data.name}</h2>
             <p className="m-0">Your details will be confirmed at your first visit.</p>
             {register.isSuccess ? (
               signedIn ? (

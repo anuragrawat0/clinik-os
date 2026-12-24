@@ -59,7 +59,7 @@ export function Account() {
             {data.memberships.map((membership) => (
               <li key={membership.organizationId}>
                 <Link
-                  className="block rounded-md border border-border px-3 py-2 hover:bg-muted"
+                  className="w-full! rounded-lg bg-panel px-4 py-2 hover:bg-muted"
                   href={clinicPath(membership.organizationSlug) + clinicLanding(membership.roles)}
                 >
                   {membership.organizationName}

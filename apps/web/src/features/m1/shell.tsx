@@ -52,7 +52,7 @@ import type { components } from '@/lib/api-client/schema';
 import { useBranches } from './clinic-data';
 import { clinicNavigation, groupNavigation, roleLabel } from './permissions';
 import { useLogout, useMe } from './session';
-import { LoadError, ReadError, Unavailable, useSingleFlightSubmit } from './ui';
+import { BackLink, LoadError, ReadError, Unavailable, useSingleFlightSubmit } from './ui';
 
 type Account = components['schemas']['MeResponseDto'];
 type Membership = Account['memberships'][number];
@@ -429,12 +429,9 @@ export function ClinicShell({ slug, children }: { slug: string; children: ReactN
           return (
             <Clinic.Provider value={{ membership, roles, user: account.user }}>
               <main className={`${mainClass} mx-auto max-w-[100rem]`}>
-                <a
-                  className="mb-4 inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
-                  href={`${clinicPath(slug)}/today`}
-                >
+                <BackLink reload href={`${clinicPath(slug)}/today`}>
                   Back to Today
-                </a>
+                </BackLink>
                 {children}
               </main>
             </Clinic.Provider>

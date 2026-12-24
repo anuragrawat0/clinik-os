@@ -8,6 +8,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
@@ -71,15 +72,17 @@ export function Diagnoses({
       <CardTitle>Diagnoses</CardTitle>
       {query.isPending && <LoadingSkeleton label="Loading diagnoses" />}
       {query.isError && <ReadError error={query.error} />}
-      {query.data?.length === 0 && <p>No diagnoses recorded.</p>}
+      {query.data?.length === 0 && <p className="text-muted-foreground">No diagnoses recorded.</p>}
       {!!query.data?.length && (
-        <ul className="list-disc pl-5">
+        <ul className="grid divide-y divide-border">
           {query.data.map((item) => (
-            <li key={item.id}>
-              {item.display} ({item.code})
-              {item.verificationStatus === 'entered_in_error'
-                ? ' · Entered in error'
-                : item.clinicalStatus === 'resolved' && ' · Resolved'}
+            <li key={item.id} className="grid gap-2.5 py-3 first:pt-0 last:pb-0">
+              <span className="font-medium wrap-anywhere">
+                {item.display} ({item.code})
+                {item.verificationStatus === 'entered_in_error'
+                  ? ' · Entered in error'
+                  : item.clinicalStatus === 'resolved' && ' · Resolved'}
+              </span>
               {canAuthor && (
                 <DiagnosisActions
                   orgId={orgId}
@@ -96,14 +99,14 @@ export function Diagnoses({
         <form
           method="post"
           autoComplete="off"
-          className="flex flex-wrap items-end gap-2"
+          className="flex flex-wrap items-end gap-2.5 border-t border-border pt-4"
           onSubmit={(event) => {
             event.preventDefault();
             const entry = commonIcd10Diagnoses.find(([candidate]) => candidate === code);
             if (hydrated && entry) void run(() => save.mutateAsync(entry));
           }}
         >
-          <FormField label="ICD-10 diagnosis">
+          <FormField label="ICD-10 diagnosis" className="flex-[1_1_180px]">
             {(props) => (
               <Select
                 {...props}
@@ -120,7 +123,7 @@ export function Diagnoses({
               </Select>
             )}
           </FormField>
-          <Button type="submit" disabled={!hydrated || !code || save.isPending}>
+          <Button tone="quiet" type="submit" disabled={!hydrated || !code || save.isPending}>
             Add diagnosis
           </Button>
         </form>
@@ -227,11 +230,13 @@ function PrescriptionForm({
     >
       {rows.map(({ key, item }, index) => (
         <fieldset
-          className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2"
+          className="grid gap-3 rounded-lg bg-panel p-4 pt-3 sm:grid-cols-2"
           key={key}
           disabled={busy}
         >
-          <legend className="px-1 font-semibold">Medication {index + 1}</legend>
+          <legend className="float-left font-semibold sm:col-span-full">
+            Medication {index + 1}
+          </legend>
           {itemFields.map(([name, label, limit]) => (
             <FormField key={name} label={label} error={fieldErrors[`${name}-${key}`]}>
               {(props) => (
@@ -324,24 +329,39 @@ function PrescriptionForm({
 
 export function MedicationList({ items }: { items: Item[] }) {
   return (
-    <ul className="list-disc pl-5">
+    <ul className="grid gap-3">
       {items.map((item) => (
-        <li key={item.id} className="break-words">
-          <strong>{item.medicationDisplay}</strong>
-          {[item.dose, item.route, item.frequency, item.durationDays && `${item.durationDays} days`]
+        <li key={item.id} className="wrap-anywhere">
+          <strong className="block">{item.medicationDisplay}</strong>
+          {[
+            item.dose,
+            item.route,
+            item.frequency,
+            item.durationDays && `${item.durationDays} days`,
+            item.quantity && `Quantity ${item.quantity}`,
+            item.refills > 0 && `Refills ${item.refills}`,
+          ]
             .filter(Boolean)
             .map((value, index) => (
-              <span key={index}> · {value}</span>
+              <span key={index}>
+                <span className={index ? undefined : 'sr-only'}> · </span>
+                {value}
+              </span>
             ))}
-          {item.quantity && <span> · Quantity {item.quantity}</span>}
-          {item.refills > 0 && <span> · Refills {item.refills}</span>}
-          {item.instructions && <p>{item.instructions}</p>}
+          {item.instructions && <p className="text-muted-foreground">{item.instructions}</p>}
         </li>
       ))}
     </ul>
   );
 }
 
+const prescriptionTone: Record<Prescription['status'], 'warning' | 'positive' | 'neutral'> = {
+  draft: 'warning',
+  active: 'positive',
+  completed: 'neutral',
+  cancelled: 'neutral',
+  entered_in_error: 'neutral',
+};
 type RxTransition = 'sign' | 'cancel' | 'complete';
 type RxAction = { id: string; action: RxTransition } | { id?: string; body: PrescriptionInput };
 
@@ -426,15 +446,25 @@ export function Prescriptions({
       <CardTitle>Prescriptions</CardTitle>
       {query.isPending && <LoadingSkeleton label="Loading prescriptions" />}
       {query.isError && <ReadError error={query.error} />}
-      {query.data?.length === 0 && <p>No prescriptions recorded.</p>}
+      {query.data?.length === 0 && (
+        <p className="text-muted-foreground">No prescriptions recorded.</p>
+      )}
       {query.data?.map((rx) => (
         <section
           key={rx.id}
-          className="grid gap-2 rounded-md border border-border p-3"
+          className="grid gap-3 rounded-lg bg-panel p-4"
           aria-label={`Prescription ${rx.status}`}
         >
-          <h3 className="font-semibold capitalize">{rx.status}</h3>
-          <MedicationList items={rx.items} />
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
+            <h3 className="col-start-2">
+              <Badge className="capitalize" tone={prescriptionTone[rx.status]}>
+                {rx.status}
+              </Badge>
+            </h3>
+            <div className="col-start-1 row-start-1">
+              <MedicationList items={rx.items} />
+            </div>
+          </div>
           {rx.notes && <p className="whitespace-pre-wrap break-words">{rx.notes}</p>}
           {canAuthor && (rx.status === 'draft' || rx.status === 'active') && (
             <div className="flex flex-wrap gap-2">

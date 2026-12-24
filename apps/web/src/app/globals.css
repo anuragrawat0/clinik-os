@@ -3,6 +3,16 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source('../');
 @import 'tw-animate-css';
 
+/* A phone, or a `page-table` container next to the sidebar that is as narrow as one. */
+@custom-variant stacked {
+  @media (width < 40rem) {
+    @slot;
+  }
+  @container page-table (width < 36rem) {
+    @slot;
+  }
+}
+
 /*
  * The single source for colours, radii, type sizes and shadows (D36, D71). Feature files use the
  * Tailwind names below and never a hex value.
@@ -51,6 +61,8 @@
   --color-load-busy: var(--load-busy);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-outline: var(--outline);
+  --color-primary-outline: var(--primary-outline);
   --color-ring: var(--ring);
 
   --radius-sm: 0.375rem;
@@ -79,7 +91,9 @@
   --copy: #3d4f4a;
   --band: #e3eeeb;
   --border: #e3e8e6;
-  --input: #b9c7c2;
+  /* Field borders need 3:1 against the surfaces around them. Outline buttons may be lighter. */
+  --input: #7a8b85;
+  --outline: #b9c7c2;
   --ring: #0f4f4a;
 
   /* Actions */
@@ -88,6 +102,7 @@
   --primary-foreground: #ffffff;
   --primary-soft: #d6e6e2;
   --primary-line: #3c716c;
+  --primary-outline: #6f9c97;
   --secondary: #cfe6e0;
   --secondary-foreground: #0c4340;
   --destructive: #a12735;
@@ -131,19 +146,159 @@ body {
   outline-offset: 2px;
 }
 
+/* Element defaults. Tailwind's own reset is not loaded, so the utilities start from these. */
 @layer legacy {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  :where(p, ul, ol, dl, dd, h1, h2, h3, h4, fieldset) {
+    margin: 0;
+  }
+  :where(ul, ol) {
+    padding: 0;
+    list-style: none;
+  }
+  :where(fieldset) {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+  }
+  :where(legend) {
+    padding: 0;
+  }
+  :where(h3, h4) {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  :where(strong) {
+    font-weight: 600;
+  }
   a {
     color: inherit;
     text-decoration: none;
   }
 }
 
-/* A page that starts with its heading shares the first row with the account menu. */
+/* A page that starts with its heading or back link shares the first row with the account menu. */
 @media (width >= 48rem) {
-  .workspace-main > header:first-child {
+  .workspace-main > :is(header, .back-link):first-child {
     min-height: 3.75rem;
     margin-top: -3.75rem;
     padding-right: 3.5rem;
+  }
+}
+
+/*
+ * The portal tab bar covers the bottom of a phone screen. The page keeps that much room free, and
+ * scrolling to a focused field or link stops above the bar.
+ */
+@media (width < 48rem) {
+  :root {
+    --tab-bar: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  html:has(.portal-tabs) {
+    scroll-padding-bottom: calc(var(--tab-bar) + 1rem);
+  }
+}
+
+/*
+ * Where a table has too little room for its columns, a row becomes two lines, so its main value
+ * never needs sideways scrolling. The components carry explicit ARIA roles, because `display` can
+ * drop the native ones.
+ */
+.stack-table {
+  @variant stacked {
+    &,
+    & > tbody {
+      display: block;
+    }
+    & > tbody > tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.125rem 0.75rem;
+      align-items: center;
+      padding: 0.625rem 0;
+    }
+    & > tbody > tr > * {
+      display: block;
+      grid-column: 1 / -1;
+      padding: 0;
+      text-align: left;
+    }
+    & > tbody > tr > [data-place='title'] {
+      grid-area: 1 / 1;
+    }
+    & > tbody > tr > [data-place='value'] {
+      grid-area: 1 / 2;
+      text-align: right;
+    }
+    & > tbody > tr > [data-place='detail'] {
+      grid-area: 2 / 1;
+    }
+    & > tbody > tr > [data-place='status'] {
+      grid-area: 2 / 2;
+      text-align: right;
+    }
+    & > tbody > tr > [data-label]::before {
+      content: attr(data-label) ' ';
+      font-weight: 400;
+      color: var(--subtle-foreground);
+    }
+  }
+}
+
+/* The calendar lists each day instead, and under it each doctor who has appointments. */
+.calendar-table {
+  @variant stacked {
+    &,
+    & > tbody,
+    & > tbody > tr,
+    & > tbody > tr > * {
+      display: block;
+    }
+    & > tbody > tr {
+      padding: 0.875rem 1rem;
+    }
+    & > tbody > tr:first-child {
+      border-top: 0;
+    }
+    & > tbody > tr > * {
+      border: 0;
+      padding: 0;
+    }
+    & > tbody > tr > td {
+      padding-top: 0.625rem;
+    }
+    & > tbody > tr > td[data-empty] {
+      display: none;
+    }
+    & > tbody > tr > td::before {
+      content: attr(data-doctor);
+      display: block;
+      padding-bottom: 0.375rem;
+      color: var(--muted-foreground);
+    }
+    & > tbody > tr[data-empty] > th::after {
+      content: 'No appointments';
+      display: block;
+      font-weight: 400;
+      color: var(--muted-foreground);
+    }
+  }
+}
+
+.stack-table,
+.calendar-table {
+  @variant stacked {
+    & > thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 }
 

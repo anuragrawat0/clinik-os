@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
+import { Textarea } from '@/components/ui/textarea';
 import { LoadError } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { isProblem, resourceData } from '@/lib/api-client/problems';
@@ -18,10 +20,10 @@ type Field = keyof typeof fields;
 
 export function NoteText({ note }: { note: Note }) {
   return (
-    <dl className="grid gap-3">
+    <dl className="grid gap-3.5">
       {(Object.keys(fields) as Field[]).map((key) => (
         <div key={key}>
-          <dt className="font-semibold">{fields[key]}</dt>
+          <dt className="text-muted-foreground">{fields[key]}</dt>
           <dd className="whitespace-pre-wrap break-words">{note[key] || '—'}</dd>
         </div>
       ))}
@@ -33,12 +35,16 @@ export function SoapEditor({
   orgId,
   id,
   draft,
+  title,
+  signedNote,
   onSigned,
   onReload,
 }: {
   orgId: string;
   id: string;
   draft: Note;
+  title: ReactNode;
+  signedNote: ReactNode;
   onSigned: (note: Note) => void;
   onReload: () => Promise<void>;
 }) {
@@ -148,15 +154,40 @@ export function SoapEditor({
   }
 
   return (
-    <div className="grid gap-3">
-      <fieldset className="grid gap-3" disabled={busy || conflict}>
+    <div className="grid gap-[18px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {title}
+        <Badge
+          role="status"
+          tone={
+            error
+              ? 'negative'
+              : status === 'saved'
+                ? 'positive'
+                : status === 'saving'
+                  ? 'neutral'
+                  : 'warning'
+          }
+        >
+          {error
+            ? 'Draft changes need attention.'
+            : {
+                idle: 'Draft',
+                pending: 'Unsaved changes',
+                saving: 'Saving draft…',
+                saved: 'Draft saved',
+              }[status]}
+        </Badge>
+      </div>
+      {signedNote}
+      <fieldset className="grid gap-[18px]" disabled={busy || conflict}>
         {(Object.keys(fields) as Field[]).map((key) => (
           <FormField key={key} label={fields[key]}>
             {(props) => (
-              <textarea
+              <Textarea
                 {...props}
                 autoComplete="off"
-                className="min-h-20 w-full rounded-md border border-input bg-background p-2"
+                rows={key === 'subjective' || key === 'plan' ? 4 : 3}
                 value={fieldsValue[key] ?? ''}
                 maxLength={20_000}
                 onChange={(event) => edit(key, event.target.value)}
@@ -165,21 +196,16 @@ export function SoapEditor({
           </FormField>
         ))}
       </fieldset>
-      <p role="status" className="text-sm text-muted-foreground">
-        {error
-          ? 'Draft changes need attention.'
-          : {
-              idle: 'Draft',
-              pending: 'Unsaved changes',
-              saving: 'Saving draft…',
-              saved: 'Draft saved',
-            }[status]}
-      </p>
       {error != null && <LoadError error={error} />}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-x-[18px] gap-y-3">
         <Button type="button" disabled={busy || conflict} onClick={() => void sign()}>
           Sign SOAP note
         </Button>
+        {!conflict && (
+          <p className="text-muted-foreground">
+            You can’t edit a note after signing. You can amend it.
+          </p>
+        )}
         {conflict && (
           <Button type="button" tone="quiet" disabled={busy} onClick={() => void perform(onReload)}>
             Discard local changes and reload

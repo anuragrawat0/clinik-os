@@ -12,18 +12,19 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { clinicKey } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import {
   Dialog,
+  Empty,
   Heading,
   LoadError,
   Notice,
   ReadError,
-  textField,
   Unavailable,
+  textField,
 } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import {
@@ -64,7 +65,7 @@ export function Claims() {
     <>
       <Heading title="Insurance claims" />
       <Card className="mb-4">
-        <FormField label="Status">
+        <FormField label="Status" className="sm:max-w-xs">
           {(props) => (
             <Select
               {...props}
@@ -85,9 +86,9 @@ export function Claims() {
       </Card>
       {claims.isPending && <LoadingSkeleton label="Loading claims" rows={3} />}
       {claims.isError && <ReadError error={claims.error} />}
-      {claims.data?.length === 0 && <p className="text-sm text-muted-foreground">No claims.</p>}
+      {claims.data?.length === 0 && <Empty>No claims.</Empty>}
       {claims.data && claims.data.length > 0 && (
-        <Table aria-label="Insurance claims">
+        <Table stack aria-label="Insurance claims">
           <thead>
             <TableRow>
               <TableHead scope="col">Claim</TableHead>
@@ -95,32 +96,32 @@ export function Claims() {
               <TableHead scope="col">Patient</TableHead>
               <TableHead scope="col">Payer</TableHead>
               <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col">Claimed</TableHead>
-              <TableHead scope="col">Approved</TableHead>
+              <TableHead scope="col" className="text-right">
+                Claimed
+              </TableHead>
+              <TableHead scope="col" className="text-right">
+                Approved
+              </TableHead>
             </TableRow>
           </thead>
           <tbody>
             {claims.data.map((claim) => (
               <TableRow key={claim.id}>
-                <th className="px-3 py-3 text-left font-semibold" scope="row">
-                  <Link
-                    className="text-primary underline underline-offset-4"
-                    prefetch={false}
-                    href={claimPath(clinic, claim.id)}
-                  >
+                <TableHead scope="row" place="title">
+                  <Link className={rowLink} prefetch={false} href={claimPath(clinic, claim.id)}>
                     {claim.claimNumber}
                   </Link>
-                </th>
-                <TableCell>{claim.invoiceNumber}</TableCell>
-                <TableCell>{claim.patientName}</TableCell>
-                <TableCell>{claim.payerName}</TableCell>
-                <TableCell>
+                </TableHead>
+                <TableCell label="Invoice">{claim.invoiceNumber}</TableCell>
+                <TableCell place="detail">{claim.patientName}</TableCell>
+                <TableCell label="Payer">{claim.payerName}</TableCell>
+                <TableCell place="status">
                   <ClaimStatusBadge status={claim.status} />
                 </TableCell>
-                <TableCell>
+                <TableCell place="value" label="Claimed" className="text-right font-semibold">
                   <Money minor={claim.amountClaimedMinor} />
                 </TableCell>
-                <TableCell>
+                <TableCell label="Approved" className="text-right">
                   {claim.amountApprovedMinor === null ? (
                     '—'
                   ) : (
@@ -424,12 +425,16 @@ export function ClaimDetail({ claimId }: { claimId: string }) {
         title={`Claim ${data.claimNumber}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            {nextActions[data.status].map((next) => (
+            {nextActions[data.status].map((next, index) => (
               <Button
                 key={actionLabel(next)}
                 type="button"
                 tone={
-                  next.kind === 'decision' && next.status === 'rejected' ? 'destructive' : 'primary'
+                  next.kind === 'decision' && next.status === 'rejected'
+                    ? 'destructive'
+                    : index
+                      ? 'quiet'
+                      : 'primary'
                 }
                 onClick={() => setAction(next)}
               >
@@ -439,14 +444,14 @@ export function ClaimDetail({ claimId }: { claimId: string }) {
           </div>
         }
       />
-      <Card className="mb-4 grid gap-2 text-sm">
+      <Card className="mb-4 grid gap-1">
         <p className="m-0">
           <ClaimStatusBadge status={data.status} /> · {data.payerName} · {data.patientName}
         </p>
         <p className="m-0">
           Invoice{' '}
           <Link
-            className="text-primary underline underline-offset-4"
+            className={rowLink}
             prefetch={false}
             href={`${clinic}/billing/invoices/${encodeURIComponent(data.invoiceId)}`}
           >
@@ -467,9 +472,9 @@ export function ClaimDetail({ claimId }: { claimId: string }) {
           </Notice>
         )}
       </Card>
-      <Card aria-label="Status timeline">
+      <Card className="grid gap-2" aria-label="Status timeline">
         <CardTitle>Status timeline</CardTitle>
-        <ol className="m-0 grid gap-1 pl-5 text-sm">
+        <ol className="divide-y divide-border [&>li]:py-2.5 [&>li:last-child]:pb-0">
           {data.timeline.map((entry, index) => (
             <li key={`${entry.status}-${index}`}>
               {claimStatusLabel[entry.status]} ·{' '}

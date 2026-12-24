@@ -36,8 +36,10 @@ function ChartSummary({ orgId, id }: { orgId: string; id: string }) {
       {chart.isPending && <LoadingSkeleton label="Loading chart summary" rows={3} />}
       {chart.isError && <ReadError error={chart.error} />}
       {chart.data && (
-        <details>
-          <summary className="cursor-pointer font-semibold">View full chart</summary>
+        <details className="[&_section]:rounded-lg [&_section]:bg-panel [&_section]:p-3.5">
+          <summary className="cursor-pointer py-3 font-semibold text-primary">
+            View full chart
+          </summary>
           <ChartContent chart={chart.data} orgId={orgId} reload={chart.refetch} audit={false} />
         </details>
       )}
@@ -95,42 +97,46 @@ function Room({
       Date.parse(visit.serverNow) >= Date.parse(visit.opensAt));
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Heading title="Consultation room" />
-          <p className="text-sm text-muted-foreground">
+    <div>
+      <Heading
+        title="Consultation room"
+        detail={
+          <p className="text-muted-foreground">
             {visit.branch} · {clinicalTime(visit.startsAt, visit.timezone)} · {visit.timezone}
           </p>
-        </div>
-        <div className="flex gap-2">
-          {visit.canStart && (
-            <Button
-              type="button"
-              disabled={!hydrated || busy}
-              onClick={() => void run(() => start.mutateAsync())}
-            >
-              Start visit
-            </Button>
-          )}
-          {(visit.canChat || end.isError || end.isPending) && (
-            <Button
-              type="button"
-              tone="quiet"
-              disabled={!hydrated || busy}
-              onClick={() => void run(() => end.mutateAsync())}
-            >
-              End call
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {visit.canStart && (
+              <Button
+                type="button"
+                disabled={!hydrated || busy}
+                onClick={() => void run(() => start.mutateAsync())}
+              >
+                Start visit
+              </Button>
+            )}
+            {(visit.canChat || end.isError || end.isPending) && (
+              <Button
+                type="button"
+                tone="quiet"
+                disabled={!hydrated || busy}
+                onClick={() => void run(() => end.mutateAsync())}
+              >
+                End call
+              </Button>
+            )}
+          </div>
+        }
+      />
       {start.isError && !isProblem(start.error, 'ENCOUNTER_ALREADY_EXISTS') && (
         <LoadError error={start.error} />
       )}
       {end.isError &&
         (isProblem(end.error, 'DAILY_UNAVAILABLE') ? (
-          <p role="alert">The provider could not close the room. Select End call again to retry.</p>
+          <p role="alert" className="my-2 rounded-md bg-danger px-3.5 py-3 text-danger-foreground">
+            The provider could not close the room. Select End call again to retry.
+          </p>
         ) : (
           <LoadError error={end.error} />
         ))}

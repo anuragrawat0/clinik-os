@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type RefObject } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
@@ -9,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Dialog, Heading, LoadError, Notice, Unavailable } from '@/features/m1/ui';
+import { BackLink, Dialog, Heading, LoadError, Notice, Unavailable } from '@/features/m1/ui';
 import { isProblem, problemMessage } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
@@ -111,12 +110,7 @@ export function RegistrationForm({ orgId, clinic }: { orgId: string; clinic: str
   if (isProblem(options.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <Link
-        className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
-        href={`${clinic}/patients`}
-      >
-        Back to patients
-      </Link>
+      <BackLink href={`${clinic}/patients`}>Back to patients</BackLink>
       <Heading title="Register patient" />
       <DemographicsOptionsStatus error={options.error} loading={options.loading} />
       {timeZone && !options.error && !options.loading && (

@@ -22,7 +22,7 @@ export function UpcomingAppointments({ orgId, patientId }: { orgId: string; pati
   );
   const zones = new Set(upcoming?.map(({ timezone }) => timezone));
   return (
-    <Card className="mb-4" aria-label="Upcoming appointments">
+    <Card aria-label="Upcoming appointments">
       <CardTitle>Upcoming appointments</CardTitle>
       {query.isPending && <LoadingSkeleton label="Loading upcoming appointments" />}
       {query.isError && <ReadError error={query.error} />}
@@ -35,16 +35,16 @@ export function UpcomingAppointments({ orgId, patientId }: { orgId: string; pati
           return (
             <section key={timezone} className="mt-3" aria-label={timezone}>
               <p className="text-sm text-muted-foreground">{timezone}</p>
-              <ul className="grid gap-2">
+              <ul className="divide-y divide-border">
                 {upcoming
                   .filter((item) => item.timezone === timezone)
                   .map((item) => (
-                    <li key={item.id} className="border-b border-border py-2 last:border-0">
+                    <li key={item.id} className="py-2.5 last:pb-0">
                       <strong>
                         {displayDay(branchDate(new Date(item.startsAt), timezone))} ·{' '}
                         {clock(new Date(item.startsAt))}
                       </strong>
-                      <p className="text-sm">
+                      <p className="text-sm text-muted-foreground">
                         {item.doctorName} · {item.branchName} · {statusLabel[item.status]}
                       </p>
                     </li>

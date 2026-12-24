@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,9 +8,10 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { doctorProfileAccess, hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, Notice, Unavailable, textField } from '@/features/m1/ui';
+import { BackLink, Heading, LoadError, Notice, Unavailable, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { isProblem, resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -116,9 +116,9 @@ function DoctorEditor({
             </div>
             <FormField label="Bio">
               {(props) => (
-                <textarea
+                <Textarea
                   {...props}
-                  className="w-full resize-y rounded-md border border-input bg-card px-3 py-2 font-sans text-sm text-foreground focus-visible:outline-ring disabled:opacity-65"
+                  className="resize-y"
                   name="bio"
                   rows={4}
                   maxLength={2000}
@@ -155,7 +155,7 @@ function DoctorDetails({ orgId, doctor }: { orgId: string; doctor: DoctorDetail 
           </Badge>
         </div>
         {(!access.canEditProfile || !access.canEditRegistration) && (
-          <dl className="m-0 grid grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 text-sm [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dd]:whitespace-pre-wrap [&_dt]:text-muted-foreground">
+          <dl className="m-0 grid grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 [&_dd]:wrap-anywhere [&_dd]:whitespace-pre-wrap [&_dt]:text-subtle-foreground">
             {!access.canEditProfile && (
               <>
                 <dt>Specialty</dt>
@@ -196,12 +196,7 @@ function Profile({ orgId, clinic, doctorId }: { orgId: string; clinic: string; d
   if (isProblem(profile.error, 'FORBIDDEN')) return <Unavailable />;
   return (
     <>
-      <Link
-        className="mb-3 inline-block text-sm font-semibold text-primary underline underline-offset-4"
-        href={`${clinic}/doctors`}
-      >
-        Back to doctors
-      </Link>
+      <BackLink href={`${clinic}/doctors`}>Back to doctors</BackLink>
       {profile.isPending && <LoadingSkeleton label="Loading the doctor profile." />}
       {profile.isError && <LoadError error={profile.error} />}
       {profile.isSuccess && <DoctorDetails orgId={orgId} doctor={profile.data} />}

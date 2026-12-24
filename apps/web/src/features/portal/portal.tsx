@@ -1,17 +1,39 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CalendarPlus, ClipboardList, House, ReceiptText } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarPlus,
+  ChevronRight,
+  ClipboardList,
+  House,
+  ReceiptText,
+} from 'lucide-react';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
+import { statusTone } from '@/features/appointments/appointment-ui';
 import { InvoiceCard } from '@/features/billing/portal-billing';
 import { useLogout } from '@/features/m1/session';
 import { Dialog, LoadError, Notice, useSingleFlightSubmit } from '@/features/m1/ui';
 import { portalPath } from '@/features/telehealth/video-data';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { cn } from '@/lib/utils';
 import { BookingForm } from './booking';
-import { linkStyle, options, Results, when, type Profile, type Schema } from './common';
+import {
+  linkStyle,
+  options,
+  PortalHeader,
+  portalName,
+  portalMain,
+  Results,
+  sectionTitle,
+  when,
+  type Profile,
+  type Schema,
+} from './common';
 import { Labs, Records } from './records';
 
 const pages = [
@@ -35,106 +57,132 @@ export function Portal() {
       return result.response.status === 404 ? [] : resourceData(result);
     },
   });
-  return (
-    <main className="mx-auto grid max-w-4xl grid-cols-1 gap-5 px-4 py-6 wrap-anywhere sm:px-8">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-bold text-primary">Patient portal</h1>
-        <Button
-          tone="quiet"
-          disabled={logout.isPending}
-          onClick={() => void run(() => logout.mutateAsync())}
-        >
-          Sign out
-        </Button>
-      </header>
-      {logout.error && <LoadError error={logout.error} />}
-      <Results query={profiles} empty="No active profiles. Contact your clinic.">
-        {(rows) => {
-          const active = rows.length === 1 ? rows[0] : rows.find((p) => p.patientId === selected);
-          return active ? (
-            <Workspace
-              key={active.patientId}
-              profile={active}
-              change={rows.length > 1 ? () => select('') : undefined}
-            />
-          ) : (
-            <>
-              <CardTitle>Choose a clinic</CardTitle>
-              {rows.map((p) => (
-                <Button tone="quiet" key={p.patientId} onClick={() => select(p.patientId)}>
-                  {p.clinic}
-                </Button>
-              ))}
-            </>
-          );
-        }}
-      </Results>
-    </main>
-  );
-}
-function Workspace({ profile, change }: { profile: Profile; change?: () => void }) {
-  const [page, show] = useState<View>('Overview');
-  const [message, setMessage] = useState('');
-  const home = page === 'Overview';
-  const patientId = profile.patientId;
+  const rows = profiles.error ? [] : (profiles.data ?? []);
+  const active = rows.length === 1 ? rows[0] : rows.find((p) => p.patientId === selected);
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary p-5 text-primary-foreground">
-        <div>
-          <h2 className="m-0 text-2xl">{profile.clinic}</h2>
-          {!profile.verified && (
-            <p className="mb-0">Your details will be confirmed at your first visit.</p>
-          )}
+      <PortalHeader
+        title={active?.clinic ?? portalName}
+        signOut={{
+          busy: logout.isPending,
+          run: () => void run(() => logout.mutateAsync()),
+        }}
+        action={
+          active && rows.length > 1 ? { label: 'Switch clinic', run: () => select('') } : undefined
+        }
+      >
+        {active && !active.verified && <p>Your details will be confirmed at your first visit.</p>}
+      </PortalHeader>
+      {logout.error && (
+        <div className="mx-auto max-w-3xl px-4 pt-3">
+          <LoadError error={logout.error} />
         </div>
-        {change && (
-          <Button tone="quiet" onClick={change}>
-            Switch clinic
-          </Button>
-        )}
-      </div>
-      <nav className="flex flex-wrap gap-1" aria-label="Patient portal">
-        {pages.map(([label, Icon]) => (
-          <Button
-            key={label}
-            aria-current={page === label ? 'page' : undefined}
-            tone={page === label ? 'primary' : 'quiet'}
-            onClick={() => {
-              show(label);
-              setMessage('');
-            }}
-          >
-            <Icon aria-hidden />
-            {label}
-          </Button>
-        ))}
-      </nav>
-      {message && <Notice>{message}</Notice>}
-      {page === 'Book' && (
-        <>
-          <CardTitle>Book an appointment</CardTitle>
-          <BookingForm
-            profile={profile}
-            done={() => {
-              setMessage('Appointment booked.');
-              show('Appointments');
-            }}
-          />
-        </>
       )}
-      {(home || page === 'Appointments') && (
-        <Appointments key={page} patientId={patientId} upcoming={home} />
+      {active ? (
+        <Workspace key={active.patientId} profile={active} />
+      ) : (
+        <main className={portalMain}>
+          <Results query={profiles} empty="No active profiles. Contact your clinic.">
+            {(clinics) => (
+              <>
+                <CardTitle>Choose a clinic</CardTitle>
+                {clinics.map((p) => (
+                  <Button
+                    tone="quiet"
+                    className="min-h-14 justify-between rounded-lg px-[18px] text-left text-base"
+                    key={p.patientId}
+                    onClick={() => select(p.patientId)}
+                  >
+                    {p.clinic}
+                    <ChevronRight aria-hidden />
+                  </Button>
+                ))}
+              </>
+            )}
+          </Results>
+        </main>
       )}
-      {(home || page === 'Bills') && <Bills patientId={patientId} unpaid={home} />}
-      {page === 'Records' && <Records patientId={patientId} timezone={profile.timezone} />}
-      {(home || page === 'Records') && (
-        <Labs patientId={patientId} timezone={profile.timezone} latest={home} />
-      )}
-      <a href="/portal/video-visits" className={linkStyle}>
-        My video visits
-      </a>
     </>
   );
 }
+
+function Tabs({ page, show }: { page: View; show: (view: View) => void }) {
+  return (
+    <nav
+      aria-label="Patient portal"
+      className="portal-tabs border-border bg-card max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:pr-[max(0.375rem,env(safe-area-inset-right))] max-md:pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pl-[max(0.375rem,env(safe-area-inset-left))] max-md:pt-1.5 md:border-b"
+    >
+      <div className="mx-auto flex max-w-3xl md:gap-1 md:px-1">
+        {pages.map(([label, Icon]) => (
+          <button
+            type="button"
+            key={label}
+            aria-current={page === label ? 'page' : undefined}
+            className="flex min-h-14 min-w-0 flex-auto cursor-pointer flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 font-sans text-[12px] leading-4 font-medium text-muted-foreground aria-[current]:font-bold aria-[current]:text-primary max-md:focus-visible:-outline-offset-2 md:flex-none md:flex-row md:gap-2 md:border-b-2 md:border-transparent md:px-3 md:pt-0.5 md:text-base md:aria-[current]:border-primary md:aria-[current]:font-semibold"
+            onClick={() => show(label)}
+          >
+            <Icon aria-hidden className="size-[22px] shrink-0 md:size-5" strokeWidth={1.7} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function Workspace({ profile }: { profile: Profile }) {
+  const [page, show] = useState<View>('Overview');
+  const [message, setMessage] = useState('');
+  // The bar is at the bottom of a phone, so it also comes last for the keyboard.
+  const phone = useMediaQuery('(width < 48rem)');
+  const home = page === 'Overview';
+  const patientId = profile.patientId;
+  const tabs = (
+    <Tabs
+      page={page}
+      show={(view) => {
+        show(view);
+        setMessage('');
+      }}
+    />
+  );
+  return (
+    <>
+      {!phone && tabs}
+      <main className={cn(portalMain, 'max-md:pb-[calc(var(--tab-bar)+1.5rem)]')}>
+        {message && <Notice>{message}</Notice>}
+        {page === 'Book' && (
+          <>
+            <CardTitle className={sectionTitle}>Book an appointment</CardTitle>
+            <BookingForm
+              profile={profile}
+              done={() => {
+                setMessage('Appointment booked.');
+                show('Appointments');
+              }}
+            />
+          </>
+        )}
+        {(home || page === 'Appointments') && (
+          <Appointments key={page} patientId={patientId} upcoming={home} />
+        )}
+        {(home || page === 'Bills') && <Bills patientId={patientId} unpaid={home} />}
+        {page === 'Records' && <Records patientId={patientId} timezone={profile.timezone} />}
+        {(home || page === 'Records') && (
+          <Labs patientId={patientId} timezone={profile.timezone} latest={home} />
+        )}
+        <a href="/portal/video-visits" className={cn(linkStyle, 'mx-1')}>
+          My video visits
+        </a>
+      </main>
+      {phone && tabs}
+    </>
+  );
+}
+
+const tones: Record<string, (typeof statusTone)[keyof typeof statusTone] | undefined> = statusTone;
+// Full width on a phone, as wide as its label elsewhere.
+const portalAction = 'min-h-12 rounded-lg text-base sm:justify-self-start sm:px-6';
 
 function Bills({ patientId, unpaid }: { patientId: string; unpaid: boolean }) {
   const query = useQuery({
@@ -151,7 +199,7 @@ function Bills({ patientId, unpaid }: { patientId: string; unpaid: boolean }) {
   });
   return (
     <>
-      <CardTitle>{unpaid ? 'Unpaid bills' : 'All bills'}</CardTitle>
+      <CardTitle className={sectionTitle}>{unpaid ? 'Unpaid bills' : 'All bills'}</CardTitle>
       <Results query={query} empty={unpaid ? 'No outstanding bills.' : 'No invoices yet.'}>
         {(rows) => rows.map((row) => <InvoiceCard key={row.id} invoice={row} />)}
       </Results>
@@ -173,7 +221,9 @@ function Appointments({ patientId, upcoming }: { patientId: string; upcoming: bo
   });
   return (
     <>
-      <CardTitle>{upcoming ? 'Upcoming appointments' : 'All appointments'}</CardTitle>
+      <CardTitle className={sectionTitle}>
+        {upcoming ? 'Upcoming appointments' : 'All appointments'}
+      </CardTitle>
       <Results
         query={query}
         empty={upcoming ? 'No upcoming appointments.' : 'No appointments yet.'}
@@ -202,30 +252,34 @@ function Appointment({ row }: { row: Schema['PortalAppointmentDto'] }) {
     },
   });
   return (
-    <Card className="grid gap-2">
-      <div className="flex flex-wrap justify-between gap-2">
-        <strong>
-          {when(row.startsAt, row.timezone)} · {row.timezone}
+    <Card className="grid gap-3 p-[18px]">
+      <div className="flex items-start justify-between gap-2.5">
+        <strong className="text-lg leading-6 text-balance">
+          {when(row.startsAt, row.timezone)}
+          <span className="block text-sm font-normal text-muted-foreground">
+            <span className="sr-only"> · </span>
+            {row.timezone}
+          </span>
         </strong>
-        <span className="rounded-md bg-secondary px-2 py-1 text-sm font-semibold text-secondary-foreground capitalize">
+        <Badge tone={tones[row.status] ?? 'neutral'} className="capitalize">
           {row.status.replaceAll('_', ' ')}
-        </span>
+        </Badge>
       </div>
-      <p className="m-0">
+      <p className="text-muted-foreground">
         {row.doctor} · {row.branch} · {row.visitMode === 'video' ? 'Video' : 'In person'}
       </p>
       {row.sessionId && (
-        <a className={linkStyle} href={portalPath(row.clinicId, row.sessionId)}>
-          Open video visit
-        </a>
+        <Button asChild className={portalAction}>
+          <a href={portalPath(row.clinicId, row.sessionId)}>Open video visit</a>
+        </Button>
       )}
       {row.canCancel ? (
-        <Button tone="quiet" className="justify-self-start" onClick={() => setOpen(true)}>
+        <Button tone="quiet" className={portalAction} onClick={() => setOpen(true)}>
           Cancel appointment
         </Button>
       ) : (
         ['scheduled', 'confirmed'].includes(row.status) && (
-          <p className="m-0 text-sm">
+          <p className="text-sm text-muted-foreground">
             Contact the clinic to cancel within 24 hours of your appointment.
           </p>
         )

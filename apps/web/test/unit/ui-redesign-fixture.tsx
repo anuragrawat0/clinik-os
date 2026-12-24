@@ -1,24 +1,41 @@
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/figtree';
 import '@/app/globals.css';
 import HomePage from '@/app/page';
 import { Providers } from '@/components/providers';
-import { Today } from '@/features/appointments/calendar';
+import { Calendar, Today } from '@/features/appointments/calendar';
+import { Claims } from '@/features/billing/claims';
+import { Invoices } from '@/features/billing/invoices';
+import { EncounterWorkspace } from '@/features/emr/encounter-workspace';
 import { Dashboard } from '@/features/m1/organization';
 import { PlatformOrganizations } from '@/features/m1/platform';
 import { ClinicShell, PlatformShell } from '@/features/m1/shell';
+import { Patients } from '@/features/patients/search';
+import { Portal } from '@/features/portal/portal';
 
-// Paths: / | /admin/organizations | /o/<slug> | /o/<slug>/today
-const [, area, slug, section] = window.location.pathname.split('/');
+// Paths: / | /admin/organizations | /portal | /o/<slug> | /o/<slug>/<section> |
+// /o/<slug>/encounters/<id>
+const [, area, slug, section, item] = window.location.pathname.split('/');
+const sections: Record<string, ReactNode> = {
+  today: <Today />,
+  calendar: <Calendar />,
+  patients: <Patients />,
+  invoices: <Invoices />,
+  claims: <Claims />,
+  encounters: <EncounterWorkspace id={item} />,
+};
 
 createRoot(document.getElementById('root')!).render(
   <Providers>
     {area === 'o' ? (
-      <ClinicShell slug={slug}>{section === 'today' ? <Today /> : <Dashboard />}</ClinicShell>
+      <ClinicShell slug={slug}>{section ? sections[section] : <Dashboard />}</ClinicShell>
     ) : area === 'admin' ? (
       <PlatformShell>
         <PlatformOrganizations />
       </PlatformShell>
+    ) : area === 'portal' ? (
+      <Portal />
     ) : (
       <HomePage />
     )}

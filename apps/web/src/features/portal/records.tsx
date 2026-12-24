@@ -5,11 +5,11 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { LoadError, useSingleFlightSubmit } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
-import { options, Results, when, type Schema } from './common';
+import { options, Results, sectionTitle, when, type Schema } from './common';
 
 function Diagnosis({ row }: { row: Schema['PortalDiagnosisDto'] }) {
   return (
-    <p className="my-1">
+    <p>
       {row.display} ({row.code}) · {row.clinicalStatus}
       {row.onsetDate && ' · ' + row.onsetDate}
     </p>
@@ -23,14 +23,14 @@ function Prescription({
   row: Schema['PortalPrescriptionDto'];
 }) {
   return (
-    <div>
+    <div className="grid gap-2">
       <p className="font-semibold">
         Signed {when(row.signedAt, timezone)} · {row.status}
       </p>
       {row.items.map((item, index) => (
-        <div key={index} className="my-2">
+        <div key={index} className="rounded-lg bg-panel p-3.5">
           <strong>{item.medication}</strong>
-          <p className="my-1">
+          <p>
             {[
               item.dose,
               item.route,
@@ -40,10 +40,10 @@ function Prescription({
               .filter(Boolean)
               .join(' · ')}
           </p>
-          <p className="my-1 whitespace-pre-wrap">{item.instructions}</p>
-          <small>
+          <p className="whitespace-pre-wrap">{item.instructions}</p>
+          <p className="text-sm text-muted-foreground">
             {item.quantity && 'Quantity ' + item.quantity + ' · '}Refills {item.refills}
-          </small>
+          </p>
         </div>
       ))}
     </div>
@@ -81,13 +81,15 @@ export function Records({ patientId, timezone }: { timezone: string; patientId: 
   });
   return (
     <>
-      <CardTitle>Visit history</CardTitle>
+      <CardTitle className={sectionTitle}>Visit history</CardTitle>
       <Results query={visits} empty="No completed visits yet.">
         {(rows) =>
           rows.map((v, index) => (
-            <Card key={index}>
-              <h3 className="m-0">{when(v.startedAt, v.timezone ?? timezone)}</h3>
-              <p>
+            <Card key={index} className="grid gap-3 p-[18px]">
+              <h3 className="text-lg leading-6 text-balance">
+                {when(v.startedAt, v.timezone ?? timezone)}
+              </h3>
+              <p className="text-muted-foreground">
                 {v.visitType
                   ? [v.branch, v.doctor, v.visitType === 'video' ? 'Video' : 'In person'].join(
                       ' · ',
@@ -95,7 +97,7 @@ export function Records({ patientId, timezone }: { timezone: string; patientId: 
                   : v.facility}
               </p>
               {v.patientSummary && (
-                <p className="rounded-lg bg-secondary p-3 whitespace-pre-wrap">
+                <p className="rounded-lg bg-secondary p-3.5 text-secondary-foreground whitespace-pre-wrap">
                   {v.patientSummary}
                 </p>
               )}
@@ -109,21 +111,21 @@ export function Records({ patientId, timezone }: { timezone: string; patientId: 
           ))
         }
       </Results>
-      <CardTitle>Diagnoses</CardTitle>
+      <CardTitle className={sectionTitle}>Diagnoses</CardTitle>
       <Results query={dx} empty="No confirmed diagnoses.">
         {(rows) => (
-          <Card>
+          <Card className="grid gap-2 p-[18px]">
             {rows.map((d, i) => (
               <Diagnosis row={d} key={i} />
             ))}
           </Card>
         )}
       </Results>
-      <CardTitle>Prescriptions</CardTitle>
+      <CardTitle className={sectionTitle}>Prescriptions</CardTitle>
       <Results query={rx} empty="No signed prescriptions.">
         {(rows) =>
           rows.map((r, i) => (
-            <Card key={i}>
+            <Card key={i} className="p-[18px]">
               <Prescription row={r} timezone={timezone} />
             </Card>
           ))
@@ -150,11 +152,12 @@ function Download({ patientId, id }: { patientId: string; id: string }) {
     },
   });
   return (
-    <div>
+    <div className="col-span-2 grid gap-2">
       {download.error && <LoadError error={download.error} />}
       <Button
         disabled={download.isPending}
         tone="quiet"
+        className="min-h-12 rounded-lg text-base sm:justify-self-start sm:px-6"
         onClick={() => void run(() => download.mutateAsync())}
       >
         Download report
@@ -184,22 +187,29 @@ export function Labs({
   });
   return (
     <>
-      <CardTitle>{latest ? 'Latest results' : 'Lab results'}</CardTitle>
+      <CardTitle className={sectionTitle}>{latest ? 'Latest results' : 'Lab results'}</CardTitle>
       <Results query={labs} empty="No released lab results.">
         {(rows) =>
           rows.slice(0, latest ? 2 : undefined).map((lab, i) => (
-            <Card key={i} className="grid gap-2">
-              <strong>{lab.display}</strong>
-              <small>{when(lab.effectiveAt, timezone)}</small>
-              <p className="m-0">
+            <Card
+              key={i}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-[18px]"
+            >
+              <div>
+                <strong>{lab.display}</strong>
+                <p className="text-sm text-balance text-muted-foreground">
+                  {when(lab.effectiveAt, timezone)}
+                </p>
+              </div>
+              <p className="max-w-[40vw] text-right text-lg font-semibold">
                 {[lab.valueNumeric, lab.valueText, lab.unit, lab.interpretation]
                   .filter(Boolean)
                   .join(' ')}
               </p>
               {(lab.referenceLow || lab.referenceHigh) && (
-                <small>
+                <p className="col-span-2 text-sm text-muted-foreground">
                   Reference range {lab.referenceLow ?? '—'} to {lab.referenceHigh ?? '—'}
-                </small>
+                </p>
               )}
               {lab.reportId && <Download id={lab.reportId} patientId={patientId} />}
             </Card>

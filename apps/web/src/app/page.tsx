@@ -36,7 +36,7 @@ function CalendarPreview() {
           <div className="flex items-center justify-between gap-4 border-b border-border px-6 py-5">
             <div className="flex items-baseline gap-3.5">
               <strong className="text-xl font-semibold">Thursday, 24 December</strong>
-              <span className="text-sm text-subtle-foreground">Main branch</span>
+              <span className="text-sm text-subtle-foreground max-sm:hidden">Main branch</span>
             </div>
             <span className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
               Book appointment
@@ -103,7 +103,7 @@ function SlotPreview() {
           </span>
           <span className="rounded-md bg-primary px-1.5 py-3 text-primary-foreground">10:45</span>
           {['11:00', '11:15', '12:00', '12:15'].map((time) => (
-            <span key={time} className="rounded-md px-1.5 py-3 inset-ring inset-ring-input">
+            <span key={time} className="rounded-md px-1.5 py-3 inset-ring inset-ring-outline">
               {time}
             </span>
           ))}

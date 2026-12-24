@@ -10,7 +10,7 @@ const buttonVariants = cva(
       tone: {
         primary:
           'bg-primary text-primary-foreground hover:bg-primary-hover disabled:bg-disabled disabled:text-muted-foreground',
-        quiet: 'border-input bg-card text-primary hover:bg-muted disabled:opacity-60',
+        quiet: 'border-outline bg-card text-primary hover:bg-muted disabled:opacity-60',
         ghost: 'bg-transparent text-foreground hover:bg-muted disabled:opacity-60',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60',

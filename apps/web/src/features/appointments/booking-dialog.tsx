@@ -6,8 +6,9 @@ import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
-import { controlClass, Input } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { branchDate, clockFormatter } from '@/features/doctors/availability-time';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import { LoadError } from '@/features/m1/ui';
@@ -119,7 +120,7 @@ export function BookingDialog({
         <DialogTitle>Book appointment</DialogTitle>
         <p className="text-muted-foreground">{branch.timezone}</p>
         {patient ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-panel py-2 pr-2 pl-3.5">
             <span>
               {patientName(patient)} · {patient.mrn}
             </span>
@@ -194,14 +195,7 @@ export function BookingDialog({
             />
             <FormField label="Reason (optional)">
               {(props) => (
-                <textarea
-                  {...props}
-                  name="reason"
-                  autoComplete="off"
-                  maxLength={500}
-                  rows={2}
-                  className={controlClass}
-                />
+                <Textarea {...props} name="reason" autoComplete="off" maxLength={500} rows={2} />
               )}
             </FormField>
             {seriesAllowed && (
@@ -239,7 +233,7 @@ export function BookingDialog({
           </fieldset>
           {save.isError && <LoadError error={save.error} />}
           {!!conflicts.length && (
-            <ul className="list-disc pl-5" aria-label="Conflicting dates">
+            <ul className="grid gap-1" aria-label="Conflicting dates">
               {conflicts.map(({ startsAt, reason }) => (
                 <li key={startsAt}>
                   {displayDay(branchDate(new Date(startsAt), branch.timezone))},{' '}
@@ -249,7 +243,7 @@ export function BookingDialog({
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-4">
             <Button
               type="submit"
               disabled={!!disabledReason}
@@ -257,7 +251,7 @@ export function BookingDialog({
             >
               {repeat ? 'Book series' : 'Book appointment'}
             </Button>
-            <p id={submitHelp} role="status" className="text-sm text-muted-foreground">
+            <p id={submitHelp} role="status" className="mr-auto text-sm text-muted-foreground">
               {disabledReason}
             </p>
             <Button type="button" tone="quiet" disabled={save.isPending} onClick={onClose}>

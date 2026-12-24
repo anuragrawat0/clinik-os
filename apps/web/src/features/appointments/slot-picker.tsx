@@ -78,7 +78,9 @@ export function SlotPicker({
       {slots.isError && <ReadError error={slots.error} />}
       {slots.data && (
         <div className="grid gap-2" aria-label="Available times">
-          {slots.data.items.length === 0 && <p>No available times on this date.</p>}
+          {slots.data.items.length === 0 && (
+            <p className="text-muted-foreground">No available times on this date.</p>
+          )}
           {groupSlots(slots.data.items, timezone)
             .filter(([day]) => day === selection.date)
             .map(([day, items]) => (
@@ -87,7 +89,7 @@ export function SlotPicker({
                 {mergeFreeSlots(items).map((range) => (
                   <div
                     key={`${range.start}/${range.end}`}
-                    className="grid gap-1 rounded-md border border-border p-2"
+                    className="grid gap-2 rounded-lg bg-panel p-3.5"
                   >
                     <span className="text-muted-foreground">
                       {clock(range.start)} to {clock(range.end)} · {range.slotMinutes} min
