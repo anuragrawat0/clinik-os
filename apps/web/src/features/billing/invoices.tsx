@@ -179,38 +179,55 @@ export function UnpaidInvoices() {
   if (!allowed) return null;
   const items = invoices.data?.pages[0]?.items ?? [];
   return (
-    <Card className="mb-4 grid gap-3" aria-label="Unpaid invoices">
-      <CardTitle>Unpaid invoices</CardTitle>
+    <Card className="grid content-start gap-2.5" aria-label="Unpaid invoices">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <CardTitle>Unpaid invoices</CardTitle>
+        <Link
+          className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+          href={`${clinic}/billing/invoices`}
+        >
+          All invoices
+        </Link>
+      </div>
       {invoices.isPending && <LoadingSkeleton label="Loading unpaid invoices" rows={2} />}
       {invoices.isError && <ReadError error={invoices.error} />}
       {invoices.isSuccess && items.length === 0 && (
-        <p className="text-sm text-muted-foreground">No unpaid invoices.</p>
+        <p className="m-0 text-muted-foreground">No unpaid invoices.</p>
       )}
       {items.length > 0 && (
-        <ul className="m-0 grid list-none gap-2 p-0 text-sm">
-          {items.map((invoice) => (
-            <li key={invoice.id} className="flex flex-wrap items-center gap-2">
-              <Link
-                className="font-semibold text-primary underline underline-offset-4"
-                prefetch={false}
-                href={invoicePath(clinic, invoice.id)}
-              >
-                {invoice.invoiceNumber}
-              </Link>
-              <span>{invoice.patientName}</span>
-              <span>
-                Balance <Money minor={invoice.balanceMinor} />
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Table flush className="min-w-[440px]" aria-label="Unpaid invoices">
+          <thead>
+            <TableRow>
+              <TableHead scope="col">Invoice</TableHead>
+              <TableHead scope="col">Patient</TableHead>
+              <TableHead scope="col">Status</TableHead>
+              <TableHead scope="col" className="text-right">
+                Balance
+              </TableHead>
+            </TableRow>
+          </thead>
+          <tbody>
+            {items.map((invoice) => (
+              <TableRow key={invoice.id}>
+                <TableCell className="py-0 align-middle">
+                  <Link
+                    className="inline-flex min-h-[47px] items-center font-semibold text-primary hover:underline"
+                    prefetch={false}
+                    href={invoicePath(clinic, invoice.id)}
+                  >
+                    {invoice.invoiceNumber}
+                  </Link>
+                </TableCell>
+                <TableCell className="align-middle">{invoice.patientName}</TableCell>
+                <TableCell className="align-middle">{invoiceStatusLabel[invoice.status]}</TableCell>
+                <TableCell className="text-right align-middle font-semibold">
+                  <Money minor={invoice.balanceMinor} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       )}
-      <Link
-        className="text-sm text-primary underline underline-offset-4"
-        href={`${clinic}/billing/invoices`}
-      >
-        All invoices
-      </Link>
     </Card>
   );
 }

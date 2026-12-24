@@ -5,7 +5,6 @@ import { useMutation } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
@@ -14,7 +13,6 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clockFormatter, groupSlots } from '@/features/doctors/availability-time';
 import { MyOpenVisits } from '@/features/emr/lab-workspace';
-import { useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission, hasTodayRole } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
@@ -32,11 +30,13 @@ import {
   displayDay,
   mayAct,
   performAction,
-  statusLabel,
+  useAppointmentBranches,
   useAppointments,
   useCalendarDoctors,
+  useNow,
   useRefreshAppointments,
 } from './appointment-data';
+import { AppointmentStatusBadge, BranchPicker, visitModeLabel } from './appointment-ui';
 import { AppointmentDrawer } from './appointment-drawer';
 import { BookingDialog } from './booking-dialog';
 import { VisitAction } from './visit-action';
@@ -115,7 +115,7 @@ function CalendarGrid({
                           >
                             <Timing item={item} timezone={timezone} />
                             <span>{item.patientName}</span>
-                            <Badge>{statusLabel[item.status]}</Badge>
+                            <AppointmentStatusBadge status={item.status} />
                           </Button>
                         ))}
                     </div>
@@ -152,25 +152,28 @@ function TodayRow({
     onSuccess: refresh,
   });
   return (
-    <li className="grid gap-2 border-b border-border py-3 last:border-0 sm:grid-cols-[1fr_auto]">
-      <div className="grid justify-items-start gap-1">
-        <Timing item={item} timezone={timezone} />
-        <button
-          type="button"
-          className="text-left font-semibold text-primary underline underline-offset-4"
-          onClick={(event) => onOpen(item, event.currentTarget)}
-        >
-          {item.patientName}
-        </button>
-        <Badge>{statusLabel[item.status]}</Badge>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border py-2 last:border-b-0 lg:grid-cols-[14fr_30fr_14fr_19fr_23fr]">
+      <span className="font-semibold">{clockFormatter(timezone)(new Date(item.startsAt))}</span>
+      <button
+        type="button"
+        className="col-start-1 row-start-2 inline-flex min-h-11 cursor-pointer items-center justify-self-start border-0 bg-transparent p-0 text-left font-sans text-sm font-semibold wrap-anywhere text-primary hover:underline lg:col-start-2 lg:row-start-1"
+        onClick={(event) => onOpen(item, event.currentTarget)}
+      >
+        {item.patientName}
+      </button>
+      <span className="col-start-2 row-start-2 text-right text-muted-foreground lg:col-start-3 lg:row-start-1 lg:text-left">
+        {visitModeLabel(item.visitMode)}
+      </span>
+      <span className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start">
+        <AppointmentStatusBadge status={item.status} />
+      </span>
+      <div className="col-span-2 flex flex-wrap items-center gap-2 empty:hidden lg:col-span-1 lg:col-start-5 lg:row-start-1 lg:justify-end">
         <VisitAction appointment={item} own={own} />
         {!hasPermission(roles, 'clinical.read') &&
           canManageBranch(roles, 'lab.order.read', item.branchId) &&
           ['in_progress', 'completed'].includes(item.status) && (
             <Link
-              className="text-primary underline"
+              className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
               href={`${clinicPath(membership.organizationSlug)}/appointments/${item.id}/lab-status`}
             >
               Lab status
@@ -190,7 +193,11 @@ function TodayRow({
             </Button>
           ))}
       </div>
-      {change.isError && <LoadError error={change.error} />}
+      {change.isError && (
+        <div className="col-span-full">
+          <LoadError error={change.error} />
+        </div>
+      )}
     </li>
   );
 }
@@ -198,13 +205,11 @@ function TodayRow({
 function TodayAppointments({
   items,
   doctors,
-  date,
   timezone,
   onOpen,
 }: {
   items: Appointment[];
   doctors: Doctor[];
-  date: string;
   timezone: string;
   onOpen: (item: Appointment, element: HTMLElement) => void;
 }) {
@@ -217,12 +222,11 @@ function TodayAppointments({
     else groups.set(item.doctorId, [item]);
   }
   return (
-    <Card aria-label="Today’s appointments">
-      <h2 className="font-semibold">{displayDay(date)}</h2>
+    <section aria-label="Today’s appointments" className="grid gap-4">
       {[...groups].map(([doctorId, group]) => (
-        <section key={doctorId} className="mt-4">
-          <h3 className="font-semibold">{group[0].doctorName}</h3>
-          <ul>
+        <Card key={doctorId} aria-label={group[0].doctorName} className="pb-2 sm:pt-5 sm:pb-2.5">
+          <h3 className="m-0 mb-1.5 text-xl leading-7 font-semibold">{group[0].doctorName}</h3>
+          <ul className="m-0 list-none p-0">
             {group.map((item) => (
               <TodayRow
                 key={item.id}
@@ -233,44 +237,66 @@ function TodayAppointments({
               />
             ))}
           </ul>
-        </section>
+        </Card>
       ))}
-      {!groups.size && <p className="mt-3 text-sm text-muted-foreground">No appointments today.</p>}
-    </Card>
+      {!groups.size && (
+        <Card>
+          <p className="m-0 text-muted-foreground">No appointments today.</p>
+        </Card>
+      )}
+    </section>
   );
 }
 
-function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
+/** Today reads every page: it needs each doctor's user to decide who may act. */
+function useBranchDoctors(orgId: string, branchId: string, today: boolean) {
+  const query = useCalendarDoctors(orgId, branchId, !today);
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  useEffect(() => {
+    if (today && hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, today]);
+  return { query, doctors: query.data?.pages.flatMap(({ items }) => items) ?? [] };
+}
+
+/** Shown when the calendar would let this user book: for any doctor, or for their own profile. */
+function BookingLink({ branchId }: { branchId: string }) {
+  const { membership, roles, user } = useClinic();
+  // BranchSchedule loads the remaining pages into the same cached query.
+  const query = useCalendarDoctors(membership.organizationId, branchId, false);
+  const doctors = query.data?.pages.flatMap(({ items }) => items) ?? [];
+  const bookable = doctors.some(
+    ({ isActive, userId }) =>
+      isActive && mayAct(roles, 'appointment.manage', branchId, userId === user.id),
+  );
+  if (!bookable) return null;
+  return (
+    <Button asChild>
+      <Link href={`${clinicPath(membership.organizationSlug)}/calendar`}>Book appointment</Link>
+    </Button>
+  );
+}
+
+function BranchSchedule({
+  branch,
+  today,
+  todayDate,
+}: {
+  branch: Branch;
+  today: boolean;
+  todayDate: string;
+}) {
   const { membership, roles, user } = useClinic();
   const orgId = membership.organizationId;
   const timezone = canonicalTimeZone(branch.timezone);
   const [date, setDate] = useState(() => calendarToday(timezone));
-  const [todayDate, setTodayDate] = useState(() => calendarToday(timezone));
   const [days, setDays] = useState(1);
   const [booking, setBooking] = useState(false);
   const [detail, setDetail] = useState<string>();
   const opener = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!today) return;
-    const updateDate = () => {
-      if (document.visibilityState === 'visible') setTodayDate(calendarToday(timezone));
-    };
-    const timer = window.setInterval(updateDate, 30_000);
-    document.addEventListener('visibilitychange', updateDate);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', updateDate);
-    };
-  }, [today, timezone]);
   const viewDate = today ? todayDate : date;
   const range = calendarRange(viewDate, timezone, days);
   const list = useAppointments(orgId, range && { branchId: branch.id, ...range }, today);
-  const doctorQuery = useCalendarDoctors(orgId, branch.id, !today);
-  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = doctorQuery;
-  useEffect(() => {
-    if (today && hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, today]);
-  const doctors = doctorQuery.data?.pages.flatMap(({ items }) => items) ?? [];
+  const { query: doctorQuery, doctors } = useBranchDoctors(orgId, branch.id, today);
   const bookable = doctors.filter((doctor) =>
     mayAct(roles, 'appointment.manage', branch.id, doctor.userId === user.id),
   );
@@ -281,9 +307,9 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
 
   return (
     <section className="grid gap-4" aria-label={branch.name}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{timezone}</p>
-        {!today && (
+      {!today && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <p className="text-sm text-muted-foreground">{timezone}</p>
           <div className="flex flex-wrap items-end gap-2">
             <FormField label="Calendar date">
               {(props) => (
@@ -336,8 +362,8 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
               Book appointment
             </Button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {range && (list.isPending || (!today && doctorQuery.isPending)) && (
         <LoadingSkeleton label="Loading branch appointments" />
       )}
@@ -350,7 +376,6 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
           <TodayAppointments
             items={list.data}
             doctors={doctors}
-            date={viewDate}
             timezone={timezone}
             onOpen={open}
           />
@@ -395,43 +420,42 @@ function BranchSchedule({ branch, today }: { branch: Branch; today: boolean }) {
 
 function Schedule({ today }: { today: boolean }) {
   const { membership, roles } = useClinic();
-  const branches = useBranches(membership.organizationId);
+  const { branches, options } = useAppointmentBranches(membership.organizationId, roles);
   const [selected, select] = useState<string>();
-  const options =
-    branches.data?.filter(
-      ({ id, status }) => status === 'active' && canManageBranch(roles, 'appointment.read', id),
-    ) ?? [];
+  const now = useNow(today);
   const branch = options.find(({ id }) => id === selected) ?? options[0];
+  const todayDate = branch && calendarToday(canonicalTimeZone(branch.timezone), now);
   return (
     <>
-      <Heading title={today ? 'Today' : 'Calendar'} />
+      <Heading
+        title={today ? 'Today' : 'Calendar'}
+        detail={
+          today &&
+          todayDate && (
+            <h2 className="m-0 text-sm font-normal text-muted-foreground">
+              {displayDay(todayDate)}
+            </h2>
+          )
+        }
+        actions={
+          !!options.length && (
+            <div className="flex flex-wrap items-center gap-3">
+              <BranchPicker options={options} value={branch?.id} onChange={select} />
+              {today && branch && <BookingLink branchId={branch.id} />}
+            </div>
+          )
+        }
+      />
       {today && hasPermission(roles, 'clinical.read') && <MyOpenVisits />}
       {branches.isPending && <LoadingSkeleton label="Loading branches" />}
       {branches.isError && <ReadError error={branches.error} />}
-      {!!options.length && (
-        <div className="mb-4 max-w-sm">
-          <FormField label="Branch">
-            {(props) => (
-              <Select
-                {...props}
-                value={branch?.id ?? ''}
-                onChange={(event) => select(event.target.value)}
-              >
-                {options.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </FormField>
-        </div>
-      )}
-      {branch ? (
-        <BranchSchedule key={branch.id} branch={branch} today={today} />
+      {branch && todayDate ? (
+        <BranchSchedule key={branch.id} branch={branch} today={today} todayDate={todayDate} />
       ) : (
         branches.isSuccess && (
-          <p className="text-sm text-muted-foreground">No active branches are available.</p>
+          <Card>
+            <p className="m-0 text-muted-foreground">No active branches are available.</p>
+          </Card>
         )
       )}
     </>

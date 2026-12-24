@@ -3,9 +3,10 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Permission, RoleScope } from '@clinik/shared';
 import { hasScope, rolePermissions } from '@clinik/shared';
+import { useEffect, useState } from 'react';
 import { branchDate, formatMinute, localInstant } from '@/features/doctors/availability-time';
 import { doctorsKey, doctorsPath } from '@/features/doctors/list';
-import { clinicKey } from '@/features/m1/clinic-data';
+import { clinicKey, useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch } from '@/features/m1/permissions';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
@@ -59,8 +60,55 @@ export function calendarRange(date: string, timezone: string, days: number) {
   return from && to ? { from: from.toISOString(), to: to.toISOString() } : undefined;
 }
 
-export function calendarToday(timezone: string) {
-  return branchDate(new Date(), timezone);
+export function calendarToday(timezone: string, now = new Date()) {
+  return branchDate(now, timezone);
+}
+
+// The appointments API refuses a longer range (availabilityRangeMs in the API's slot engine).
+const maxRangeMs = 31 * 86_400_000;
+
+/** A 31-day month that gains an hour is longer than the API accepts, so it is read in two parts. */
+export function appointmentRanges(
+  date: string,
+  timezone: string,
+  days: number,
+): { from: string; to: string }[] {
+  const range = calendarRange(date, timezone, days);
+  if (!range) return [];
+  if (Date.parse(range.to) - Date.parse(range.from) <= maxRangeMs) return [range];
+  const half = Math.ceil(days / 2);
+  return [
+    ...appointmentRanges(date, timezone, half),
+    ...appointmentRanges(branchDay(date, half), timezone, days - half),
+  ];
+}
+
+/** The current time, refreshed every 30 seconds while the page is visible. */
+export function useNow(live = true) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!live) return;
+    const update = () => {
+      if (document.visibilityState === 'visible') setNow(new Date());
+    };
+    const timer = window.setInterval(update, 30_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [live]);
+  return now;
+}
+
+/** Active branches whose appointments these roles may read. */
+export function useAppointmentBranches(orgId: string, roles: readonly RoleScope[], enabled = true) {
+  const branches = useBranches(orgId, enabled);
+  const options =
+    branches.data?.filter(
+      ({ id, status }) => status === 'active' && canManageBranch(roles, 'appointment.read', id),
+    ) ?? [];
+  return { branches, options };
 }
 
 export function displayDay(date: string) {
@@ -70,6 +118,17 @@ export function displayDay(date: string) {
     day: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${date}T00:00:00Z`));
+}
+
+const longDay = new Intl.DateTimeFormat('en-IN', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
+
+export function displayLongDay(date: string) {
+  return longDay.format(new Date(`${date}T00:00:00Z`));
 }
 
 type AppointmentQuery = { branchId?: string; patientId?: string; from: string; to: string };
@@ -86,6 +145,39 @@ export function useAppointments(orgId: string, query?: AppointmentQuery, poll = 
           signal,
         }),
       ),
+  });
+}
+
+/** Appointments across whole branch days, whatever the length of the period. */
+export function useAppointmentDays(
+  orgId: string,
+  {
+    branchId,
+    timezone,
+    date,
+    days,
+  }: { branchId: string; timezone: string; date: string; days: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...appointmentKey(orgId), 'days', branchId, timezone, date, days],
+    enabled,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => {
+      const parts = await Promise.all(
+        appointmentRanges(date, timezone, days).map(async (range) =>
+          resourceData(
+            await apiClient.GET(appointmentsPath, {
+              params: { path: { orgId }, query: { branchId, ...range } },
+              signal,
+            }),
+          ),
+        ),
+      );
+      // A visit that spans two parts is returned by both.
+      return [...new Map(parts.flat().map((item) => [item.id, item])).values()];
+    },
   });
 }
 

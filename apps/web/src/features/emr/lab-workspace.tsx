@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
@@ -317,24 +318,31 @@ export function MyOpenVisits() {
       ),
   });
   return (
-    <Card className="my-4 grid gap-2" aria-label="My open visits">
+    <Card className="mb-4 grid gap-2" aria-label="My open visits">
       <CardTitle>My open visits</CardTitle>
       {visits.isPending && <LoadingSkeleton label="Loading open visits" />}
       {visits.isError && <ReadError error={visits.error} />}
-      {visits.isSuccess && !visits.data.length && <p>No open visits.</p>}
-      <ul className="grid gap-2">
-        {visits.data?.map((visit) => (
-          <li key={visit.id}>
-            <Link
-              className="font-semibold text-primary underline"
-              href={`${clinicPath(membership.organizationSlug)}/encounters/${visit.id}`}
+      {visits.isSuccess && !visits.data.length && (
+        <p className="m-0 text-muted-foreground">No open visits.</p>
+      )}
+      {!!visits.data?.length && (
+        <ul className="m-0 list-none p-0">
+          {visits.data.map((visit) => (
+            <li
+              key={visit.id}
+              className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border last:border-b-0"
             >
-              {visit.mrn} · {clinicalTime(visit.startedAt, visit.timezone)}
-            </Link>
-            {visit.unsigned && <span> · Unsigned note</span>}
-          </li>
-        ))}
-      </ul>
+              <Link
+                className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+                href={`${clinicPath(membership.organizationSlug)}/encounters/${visit.id}`}
+              >
+                {visit.mrn} · {clinicalTime(visit.startedAt, visit.timezone)}
+              </Link>
+              {visit.unsigned && <Badge tone="warning">Unsigned note</Badge>}
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

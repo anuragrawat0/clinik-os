@@ -68,6 +68,26 @@ export function clinicNavigation(roles: readonly RoleScope[], isPlatformAdmin = 
   return [...links.slice(0, 1), ...today, ...registryLinks, ...links.slice(1)];
 }
 
+type ClinicLink = ReturnType<typeof clinicNavigation>[number];
+const clinicPaths: readonly string[] = [
+  '/settings/branches',
+  '/settings/members',
+  '/audit',
+  '/settings',
+];
+
+/** Splits the links for the sidebar without changing their order. Empty groups are left out. */
+export function groupNavigation(links: readonly ClinicLink[]) {
+  const billing = links.filter(({ path }) => path.startsWith('/billing/'));
+  const clinic = links.filter(({ path }) => clinicPaths.includes(path));
+  const daily = links.filter((link) => !billing.includes(link) && !clinic.includes(link));
+  return [
+    { heading: null, links: daily },
+    { heading: 'Billing', links: billing },
+    { heading: 'Clinic', links: clinic },
+  ].filter((group) => group.links.length > 0);
+}
+
 export function canManageBranch(
   roles: readonly RoleScope[],
   permission: Permission,

@@ -6,7 +6,7 @@ import { controlClass } from './input';
 export function Select({ className, children, ...props }: ComponentProps<'select'>) {
   return (
     <span className="relative block min-w-0">
-      <select className={cn(controlClass, 'min-h-10 appearance-none pr-9', className)} {...props}>
+      <select className={cn(controlClass, 'min-h-11 appearance-none pr-9', className)} {...props}>
         {children}
       </select>
       <ChevronDown

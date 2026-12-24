@@ -49,7 +49,7 @@ export function VisitAction({ appointment, own }: { appointment: Appointment; ow
       return null;
     return (
       <a
-        className="font-semibold text-primary underline underline-offset-4"
+        className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
         href={`${clinicPath(membership.organizationSlug)}/appointments/${appointment.id}/room`}
       >
         Consultation room
@@ -58,7 +58,10 @@ export function VisitAction({ appointment, own }: { appointment: Appointment; ow
   }
   if (appointment.status === 'in_progress') {
     return (
-      <Link className="font-semibold text-primary underline underline-offset-4" href={href}>
+      <Link
+        className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+        href={href}
+      >
         Continue visit
       </Link>
     );

@@ -30,8 +30,8 @@ export function Notice({ children, alert = false }: { children: ReactNode; alert
   return (
     <p
       className={cn(
-        'my-2 rounded-md px-3 py-2.5 text-sm leading-5 wrap-anywhere',
-        alert ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-secondary-foreground',
+        'my-2 rounded-md px-3.5 py-3 text-sm leading-5 wrap-anywhere',
+        alert ? 'bg-danger text-danger-foreground' : 'bg-secondary text-secondary-foreground',
       )}
       role={alert ? 'alert' : 'status'}
     >
@@ -48,12 +48,23 @@ export function ReadError({ error }: { error: unknown }) {
   return <Notice alert>{displayReadError(error)}</Notice>;
 }
 
-export function Heading({ title, actions }: { title: string; actions?: ReactNode }) {
+export function Heading({
+  title,
+  detail,
+  actions,
+}: {
+  title: string;
+  detail?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
-    <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-border pb-4">
-      <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight wrap-anywhere sm:text-3xl">
-        {title}
-      </h1>
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5 md:px-2">
+      <div className="min-w-0">
+        <h1 className="m-0 text-[1.625rem] leading-tight font-semibold tracking-[-0.02em] wrap-anywhere sm:text-3xl">
+          {title}
+        </h1>
+        {detail}
+      </div>
       {actions}
     </header>
   );
