@@ -1,11 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { notFound } from '../../core/access/access';
 import { CLOCK, type Clock } from '../../core/clock/clock';
 import { branches } from '../../core/db/schema/m1a';
 import { encounters } from '../../core/db/schema/m3a';
 import { labOrders, labOrderTests, observations } from '../../core/db/schema/m3b';
 import { DomainEventBus } from '../../core/events';
+import {
+  cursorInstant,
+  cursorPageWithPosition,
+  cursorTimestamp,
+  readCursorPosition,
+} from '../../core/pagination/cursor';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import { FilesService } from '../files';
 import { EncounterService, invalidTransition } from './encounter.service';
@@ -14,6 +21,10 @@ import type { LabOrderInput, LabResultInput } from './lab-input';
 type Meta = { requestId?: string };
 type Order = typeof labOrders.$inferSelect;
 type Test = typeof labOrderTests.$inferSelect;
+
+/** How many lab results or visits the chart and each older page hold. */
+export const chartPageSize = 20;
+const labPosition = z.tuple([cursorInstant, cursorInstant, z.guid()]);
 
 const resultFields = {
   id: observations.id,
@@ -130,10 +141,57 @@ export class LabService {
     return this.list(actor, encounter.id, true);
   }
 
-  async chart(actor: TenantOperation, patientId: string) {
+  private chartObservations(
+    { orgId }: TenantOperation,
+    patientId: string,
+    category: 'vital_signs' | 'laboratory',
+  ) {
+    return and(
+      eq(observations.organizationId, orgId),
+      eq(observations.patientId, patientId),
+      eq(observations.category, category),
+      ne(observations.status, 'entered_in_error'),
+    );
+  }
+
+  /** The latest vital sign for each code. */
+  async chartVitals(actor: TenantOperation, patientId: string) {
     const { tx, orgId } = actor;
+    const newestFirst = [
+      desc(observations.effectiveAt),
+      desc(observations.createdAt),
+      asc(observations.id),
+    ];
+    const latest = tx
+      .selectDistinctOn([observations.code], { id: observations.id })
+      .from(observations)
+      .where(this.chartObservations(actor, patientId, 'vital_signs'))
+      .orderBy(asc(observations.code), ...newestFirst);
+    return tx
+      .select({ ...resultFields, timezone: branches.timezone })
+      .from(observations)
+      .leftJoin(
+        encounters,
+        and(eq(encounters.organizationId, orgId), eq(encounters.id, observations.encounterId)),
+      )
+      .leftJoin(
+        branches,
+        and(eq(branches.organizationId, orgId), eq(branches.id, encounters.branchId)),
+      )
+      .where(and(eq(observations.organizationId, orgId), inArray(observations.id, latest)))
+      .orderBy(...newestFirst);
+  }
+
+  /** One page of lab results, newest first. Without a cursor it is the page the chart shows. */
+  async chartLabs(actor: TenantOperation, patientId: string, cursor?: unknown) {
+    const { tx, orgId } = actor;
+    const position = readCursorPosition(cursor, labPosition);
     const rows = await tx
-      .select({ ...resultFields, category: observations.category, timezone: branches.timezone })
+      .select({
+        result: { ...resultFields, timezone: branches.timezone },
+        effectiveAt: cursorTimestamp(observations.effectiveAt),
+        createdAt: cursorTimestamp(observations.createdAt),
+      })
       .from(observations)
       .leftJoin(
         encounters,
@@ -145,21 +203,28 @@ export class LabService {
       )
       .where(
         and(
-          eq(observations.organizationId, orgId),
-          eq(observations.patientId, patientId),
-          inArray(observations.category, ['vital_signs', 'laboratory']),
-          ne(observations.status, 'entered_in_error'),
+          this.chartObservations(actor, patientId, 'laboratory'),
+          position && this.after(position),
         ),
       )
-      .orderBy(desc(observations.effectiveAt), desc(observations.createdAt), asc(observations.id));
-    const vitals = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) {
-      if (row.category === 'vital_signs' && !vitals.has(row.code)) vitals.set(row.code, row);
-    }
-    return {
-      labs: rows.filter((row) => row.category === 'laboratory'),
-      vitals: [...vitals.values()],
-    };
+      .orderBy(desc(observations.effectiveAt), desc(observations.createdAt), asc(observations.id))
+      .limit(chartPageSize + 1);
+    const page = cursorPageWithPosition(rows, chartPageSize, (row) => [
+      row.effectiveAt,
+      row.createdAt,
+      row.result.id,
+    ]);
+    return { items: page.items.map(({ result }) => result), nextCursor: page.nextCursor };
+  }
+
+  /** The first condition lets the patient index skip newer rows. The second breaks ties. */
+  private after([effectiveAt, createdAt, id]: z.infer<typeof labPosition>) {
+    const at = sql`(${effectiveAt}::timestamptz, ${createdAt}::timestamptz)`;
+    const position = sql`(${observations.effectiveAt}, ${observations.createdAt})`;
+    return and(
+      sql`${observations.effectiveAt} <= ${effectiveAt}::timestamptz`,
+      sql`(${position} < ${at} OR (${position} = ${at} AND ${observations.id} > ${id}::uuid))`,
+    );
   }
 
   async create(actor: TenantOperation, encounterId: string, input: LabOrderInput, meta: Meta) {

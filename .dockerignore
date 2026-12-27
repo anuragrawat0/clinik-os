@@ -12,4 +12,5 @@ node_modules
 coverage
 docs
 AGENTS.md
+database/seed
 database/tests

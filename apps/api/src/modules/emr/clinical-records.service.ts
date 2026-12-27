@@ -1,7 +1,8 @@
 import { AuditWriter } from '../../core/audit';
 import { preventSelfAction } from '../../core/access/self-action';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { forbidden, notFound } from '../../core/access/access';
 import { CLOCK, type Clock } from '../../core/clock/clock';
 import { branches, organizations } from '../../core/db/schema/m1a';
@@ -13,11 +14,12 @@ import {
   prescriptionItems,
   prescriptions,
 } from '../../core/db/schema/m3a';
+import { cursorPageWithPosition, cursorTimestamp, readCursor } from '../../core/pagination/cursor';
 import type { TenantOperation } from '../../core/tenancy-context/request-transaction';
 import { OrganizationService } from '../tenancy';
 import type { AllergyInput, DiagnosisUpdate, PrescriptionInput, diagnosisInput } from './emr-input';
 import { EncounterService, encounterFields, invalidTransition } from './encounter.service';
-import { LabService } from './lab.service';
+import { chartPageSize, LabService } from './lab.service';
 
 type RequestMeta = { requestId?: string };
 type Diagnosis = ReturnType<typeof diagnosisInput.parse>;
@@ -141,12 +143,57 @@ export class ClinicalRecordsService {
       )
       .orderBy(desc(diagnoses.createdAt), asc(diagnoses.id));
     const medications = await this.listPrescriptions(actor, patientId, 'patient');
-    const timeline = await tx
+    const labs = await this.labs.chartLabs(actor, patientId);
+    const visits = await this.chartVisits(actor, patientId);
+    // Allergies, problems and medications are always complete. Only labs and visits have pages.
+    return {
+      ...patient,
+      allergies: patientAllergies,
+      medications,
+      labs: labs.items,
+      labsNextCursor: labs.nextCursor,
+      vitals: await this.labs.chartVitals(actor, patientId),
+      timeline: visits.items,
+      timelineNextCursor: visits.nextCursor,
+      problems: problems.map(({ doctorUserId, encounterStatus, ...problem }) => ({
+        ...problem,
+        canCorrect:
+          doctorUserId === actor.userId &&
+          (encounterStatus === 'open' || encounterStatus === 'closed'),
+      })),
+    };
+  }
+
+  async olderLabs(actor: TenantOperation, patientId: string, cursor: unknown) {
+    await this.requirePatient(actor, patientId);
+    return this.labs.chartLabs(actor, patientId, cursor);
+  }
+
+  async olderVisits(actor: TenantOperation, patientId: string, cursor: unknown) {
+    await this.requirePatient(actor, patientId);
+    return this.chartVisits(actor, patientId, cursor);
+  }
+
+  private async requirePatient({ tx, orgId }: TenantOperation, patientId: string) {
+    const [patient] = await tx
+      .select({ id: patients.id })
+      .from(patients)
+      .where(and(eq(patients.organizationId, orgId), eq(patients.id, patientId)));
+    if (!patient) notFound();
+  }
+
+  /** One page of visits, newest first. Without a cursor it is the page the chart shows. */
+  private async chartVisits({ tx, orgId }: TenantOperation, patientId: string, cursor?: unknown) {
+    const position = readCursor(cursor, z.guid());
+    const rows = await tx
       .select({
-        ...encounterFields,
-        timezone: branches.timezone,
-        externalProviderName: encounters.externalProviderName,
-        externalFacilityName: encounters.externalFacilityName,
+        visit: {
+          ...encounterFields,
+          timezone: branches.timezone,
+          externalProviderName: encounters.externalProviderName,
+          externalFacilityName: encounters.externalFacilityName,
+        },
+        cursorAt: cursorTimestamp(encounters.startedAt),
       })
       .from(encounters)
       .leftJoin(
@@ -158,22 +205,18 @@ export class ClinicalRecordsService {
           eq(encounters.organizationId, orgId),
           eq(encounters.patientId, patientId),
           inArray(encounters.status, ['open', 'closed']),
+          // The first condition lets the patient index skip newer rows. The second breaks ties.
+          position &&
+            and(
+              sql`${encounters.startedAt} <= ${position.at}::timestamptz`,
+              sql`(${encounters.startedAt} < ${position.at}::timestamptz OR ${encounters.id} > ${position.id}::uuid)`,
+            ),
         ),
       )
-      .orderBy(desc(encounters.startedAt), asc(encounters.id));
-    return {
-      ...patient,
-      ...(await this.labs.chart(actor, patientId)),
-      allergies: patientAllergies,
-      medications,
-      timeline,
-      problems: problems.map(({ doctorUserId, encounterStatus, ...problem }) => ({
-        ...problem,
-        canCorrect:
-          doctorUserId === actor.userId &&
-          (encounterStatus === 'open' || encounterStatus === 'closed'),
-      })),
-    };
+      .orderBy(desc(encounters.startedAt), asc(encounters.id))
+      .limit(chartPageSize + 1);
+    const page = cursorPageWithPosition(rows, chartPageSize, (row) => [row.cursorAt, row.visit.id]);
+    return { items: page.items.map(({ visit }) => visit), nextCursor: page.nextCursor };
   }
 
   async listDiagnoses(actor: TenantOperation, encounterId: string) {

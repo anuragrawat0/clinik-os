@@ -74,34 +74,36 @@ export class TenantGuard implements CanActivate {
     const orgId = parsed.data;
     const work = new TenantWork(http.getResponse<Response>(), (publish) =>
       withTenantTransaction(this.connection.db, { orgId: '', userId }, async (tx) => {
-        const ownActiveMembership = and(
-          eq(organizationMembers.organizationId, orgId),
-          eq(organizationMembers.userId, userId),
-          eq(organizationMembers.status, 'active'),
-        );
-        const membershipQuery = tx
-          .select({ userId: organizationMembers.userId })
-          .from(organizationMembers)
-          .where(ownActiveMembership);
-        const orgQuery = tx
-          .select({ id: organizations.id })
-          .from(organizations)
-          .where(and(eq(organizations.id, orgId), eq(organizations.status, 'active')));
-        const [membership] = await membershipQuery;
-        if (!membership) notFound();
-        const [org] = await orgQuery;
-        if (!org) notFound();
+        // Read on every request and never cached, so a removed member or role loses access at once.
+        // No row means no active membership or no active organization. A member without roles gets
+        // one row with a null role.
         const rows = await tx
           .select({ role: staffRoleAssignments.role, branchId: staffRoleAssignments.branchId })
-          .from(staffRoleAssignments)
+          .from(organizationMembers)
+          .innerJoin(
+            organizations,
+            and(
+              eq(organizations.id, organizationMembers.organizationId),
+              eq(organizations.status, 'active'),
+            ),
+          )
+          .leftJoin(
+            staffRoleAssignments,
+            and(
+              eq(staffRoleAssignments.organizationId, organizationMembers.organizationId),
+              eq(staffRoleAssignments.userId, organizationMembers.userId),
+            ),
+          )
           .where(
             and(
-              eq(staffRoleAssignments.organizationId, orgId),
-              eq(staffRoleAssignments.userId, userId),
+              eq(organizationMembers.organizationId, orgId),
+              eq(organizationMembers.userId, userId),
+              eq(organizationMembers.status, 'active'),
             ),
           );
+        if (!rows.length) notFound();
         const roles = rows.flatMap(({ role, branchId }) =>
-          isStaffRole(role) ? [{ role, branchId }] : [],
+          role !== null && isStaffRole(role) ? [{ role, branchId }] : [],
         );
         await tx.execute(sql`select set_config('app.current_org_id', ${orgId}, true)`);
         return publish({ orgId, roles, userId, tx });

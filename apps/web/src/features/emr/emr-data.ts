@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { clinicKey } from '@/features/m1/clinic-data';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
@@ -19,6 +19,7 @@ export type Chart = Schemas['ChartDto'];
 export const encounterPath = '/api/v1/orgs/{orgId}/encounters/{id}';
 export const appointmentEncounterPath = '/api/v1/orgs/{orgId}/appointments/{id}/encounter';
 export const patientPath = '/api/v1/orgs/{orgId}/patients/{id}';
+const videoSessionPath = '/api/v1/orgs/{orgId}/video-sessions/{id}';
 export const emrKey = (orgId: string) => [...clinicKey(orgId), 'emr'] as const;
 export const clinicalParams = (orgId: string, id: string) => ({ path: { orgId, id } });
 
@@ -61,5 +62,79 @@ export function useChart(orgId: string, id: string) {
           signal,
         }),
       ),
+  });
+}
+
+/** The chart is read through the patient, or in a call through the video session. */
+export type ChartSource =
+  { patientId: string; sessionId?: undefined } | { sessionId: string; patientId?: undefined };
+type OlderPage<T> = { items: T[]; nextCursor: string | null };
+
+/**
+ * Reads older records only when asked, because every page is an audited clinical read. The key holds
+ * the chart's own cursor: if a refreshed chart ends at another record, the older pages start again
+ * from there, so none is skipped or repeated.
+ */
+function useOlderRecords<T>(
+  orgId: string,
+  { patientId, sessionId }: ChartSource,
+  list: string,
+  firstCursor: string | null,
+  read: (cursor: string, signal: AbortSignal) => Promise<OlderPage<T>>,
+) {
+  const chartKey =
+    sessionId === undefined
+      ? [...emrKey(orgId), 'chart', patientId]
+      : ['video-chart', orgId, sessionId];
+  const query = useInfiniteQuery({
+    queryKey: [...chartKey, list, firstCursor],
+    enabled: false,
+    gcTime: 0,
+    retry: false,
+    initialPageParam: firstCursor ?? '',
+    queryFn: ({ pageParam, signal }) => read(pageParam, signal),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+  return {
+    items: query.data?.pages.flatMap((page) => page.items) ?? [],
+    paged: !!firstCursor,
+    hasMore: query.data ? query.hasNextPage : !!firstCursor,
+    busy: query.isFetching,
+    error: query.error,
+    load: () => void query.fetchNextPage({ cancelRefetch: false }),
+  };
+}
+
+export function useOlderLabs(orgId: string, source: ChartSource, firstCursor: string | null) {
+  return useOlderRecords(orgId, source, 'older-labs', firstCursor, async (cursor, signal) => {
+    const query = { cursor };
+    return resourceData(
+      source.sessionId === undefined
+        ? await apiClient.GET(`${patientPath}/chart/lab-results`, {
+            params: { ...clinicalParams(orgId, source.patientId), query },
+            signal,
+          })
+        : await apiClient.GET(`${videoSessionPath}/chart/lab-results`, {
+            params: { ...clinicalParams(orgId, source.sessionId), query },
+            signal,
+          }),
+    );
+  });
+}
+
+export function useOlderVisits(orgId: string, source: ChartSource, firstCursor: string | null) {
+  return useOlderRecords(orgId, source, 'older-visits', firstCursor, async (cursor, signal) => {
+    const query = { cursor };
+    return resourceData(
+      source.sessionId === undefined
+        ? await apiClient.GET(`${patientPath}/chart/visits`, {
+            params: { ...clinicalParams(orgId, source.patientId), query },
+            signal,
+          })
+        : await apiClient.GET(`${videoSessionPath}/chart/visits`, {
+            params: { ...clinicalParams(orgId, source.sessionId), query },
+            signal,
+          }),
+    );
   });
 }

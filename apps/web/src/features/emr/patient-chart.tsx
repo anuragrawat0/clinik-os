@@ -34,8 +34,11 @@ import {
   emrKey,
   patientPath,
   useChart,
+  useOlderLabs,
+  useOlderVisits,
   type Allergy,
   type Chart,
+  type ChartSource,
 } from './emr-data';
 import { MedicationList } from './encounter-orders';
 import { DiagnosisActions } from './diagnosis-actions';
@@ -435,21 +438,58 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
   );
 }
 
+/** Says whether the list above is complete, and reads the next page of older records. */
+function OlderRecords({
+  older,
+  shown,
+  latest,
+  what,
+  action,
+}: {
+  older: Pick<ReturnType<typeof useOlderLabs>, 'paged' | 'hasMore' | 'busy' | 'error' | 'load'>;
+  shown: number;
+  latest: string;
+  what: string;
+  action: string;
+}) {
+  if (!older.paged) return null;
+  return (
+    <div className="grid justify-items-start gap-2 border-0 border-t border-solid border-border pt-3">
+      <p role="status" className="font-medium">
+        {older.hasMore
+          ? `Showing the latest ${shown} ${latest}. Older ${what} exist.`
+          : `All ${shown} ${latest} are shown.`}
+      </p>
+      {older.error && <ReadError error={older.error} />}
+      {older.hasMore && (
+        <Button type="button" tone="quiet" disabled={older.busy} onClick={older.load}>
+          {older.busy ? 'Loading…' : action}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ChartContent({
   chart,
   orgId,
-  patientId,
+  source,
   reload,
   audit,
 }: {
   chart: Chart;
   orgId: string;
-  patientId?: string;
+  source: ChartSource;
   reload: () => Promise<unknown>;
   audit: boolean;
 }) {
+  const { patientId } = source;
   const { membership, roles } = useClinic();
   const base = clinicPath(membership.organizationSlug);
+  const olderLabs = useOlderLabs(orgId, source, chart.labsNextCursor);
+  const olderVisits = useOlderVisits(orgId, source, chart.timelineNextCursor);
+  const labs = [...(chart.labs ?? []), ...olderLabs.items];
+  const timeline = [...chart.timeline, ...olderVisits.items];
   const systolic = chart.vitals?.find((vital) => vital.code === '8480-6');
   const diastolic = chart.vitals?.find((vital) => vital.code === '8462-4');
   const bloodPressure =
@@ -522,9 +562,9 @@ export function ChartContent({
         </Card>
         <Card className="grid gap-3">
           <CardTitle>Labs</CardTitle>
-          {chart.labs?.length ? (
+          {labs.length ? (
             <ul className="grid divide-y divide-border">
-              {chart.labs.map((result) => (
+              {labs.map((result) => (
                 <li key={result.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
                   <strong>{result.display}</strong>
                   <ResultDetails
@@ -538,6 +578,13 @@ export function ChartContent({
           ) : (
             <p className="text-muted-foreground">No lab results.</p>
           )}
+          <OlderRecords
+            older={olderLabs}
+            shown={labs.length}
+            latest="lab results"
+            what="results"
+            action="Show older results"
+          />
         </Card>
         <Card className="grid gap-3">
           <CardTitle>Vitals</CardTitle>
@@ -569,9 +616,9 @@ export function ChartContent({
         </Card>
         <Card className="grid gap-3">
           <CardTitle>Encounter timeline</CardTitle>
-          {chart.timeline.length ? (
+          {timeline.length ? (
             <ul className="grid divide-y divide-border">
-              {chart.timeline.map((visit) => (
+              {timeline.map((visit) => (
                 <li
                   key={visit.id}
                   className="flex flex-wrap items-center justify-between gap-2 py-2"
@@ -602,6 +649,13 @@ export function ChartContent({
           ) : (
             <p className="text-muted-foreground">No encounters recorded.</p>
           )}
+          <OlderRecords
+            older={olderVisits}
+            shown={timeline.length}
+            latest="visits"
+            what="visits"
+            action="Show older visits"
+          />
         </Card>
         {audit && patientId && (
           <div className="min-w-0 xl:col-span-2">
@@ -630,7 +684,7 @@ function DoctorChart({
       <ChartContent
         chart={chart.data}
         orgId={orgId}
-        patientId={patientId}
+        source={{ patientId }}
         reload={chart.refetch}
         audit={audit}
       />

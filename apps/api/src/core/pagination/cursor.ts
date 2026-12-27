@@ -21,7 +21,8 @@ export function CursorPageQueries(maximum = 100, defaultLimit = 50) {
   );
 }
 
-const timestamp = z.iso
+/** An instant written by `cursorTimestamp`. */
+export const cursorInstant = z.iso
   .datetime()
   .refine((value) => !value.startsWith('0000-') && /T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/.test(value));
 
@@ -47,7 +48,7 @@ export function readCursorPosition<T>(value: unknown, schema: z.ZodType<T>): T |
 }
 
 export function readCursor(value: unknown, idSchema: z.ZodType<string>) {
-  const position = readCursorPosition(value, z.tuple([timestamp, idSchema]));
+  const position = readCursorPosition(value, z.tuple([cursorInstant, idSchema]));
   if (!position) return undefined;
   const [at, id] = position;
   return { at, id };

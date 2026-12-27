@@ -40,7 +40,13 @@ function ChartSummary({ orgId, id }: { orgId: string; id: string }) {
           <summary className="cursor-pointer py-3 font-semibold text-primary">
             View full chart
           </summary>
-          <ChartContent chart={chart.data} orgId={orgId} reload={chart.refetch} audit={false} />
+          <ChartContent
+            chart={chart.data}
+            orgId={orgId}
+            source={{ sessionId: id }}
+            reload={chart.refetch}
+            audit={false}
+          />
         </details>
       )}
     </Card>
