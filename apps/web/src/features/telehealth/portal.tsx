@@ -6,18 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clinicalTime } from '@/features/emr/emr-data';
-import { useLogout } from '@/features/m1/session';
-import { LoadError, ReadError } from '@/features/m1/ui';
-import { linkStyle, PortalHeader, portalMain } from '@/features/portal/common';
+import { ReadError } from '@/features/m1/ui';
+import { BackToPortal, linkStyle, PortalHeader, portalMain } from '@/features/portal/common';
 import { apiClient } from '@/lib/api-client/client';
 import { isProblem, resourceData } from '@/lib/api-client/problems';
-import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { CallPanel, Chat } from './call';
 import { portalParams, portalPath } from './video-data';
 
 export function PortalVisits() {
-  const logout = useLogout();
-  const run = useSingleFlightSubmit();
   const visits = useQuery({
     queryKey: ['portal', 'video-visits'],
     gcTime: 0,
@@ -27,15 +23,12 @@ export function PortalVisits() {
   });
   return (
     <>
-      <PortalHeader
-        title="My video visits"
-        signOut={{ busy: logout.isPending, run: () => void run(() => logout.mutateAsync()) }}
-      />
+      <PortalHeader title="My video visits" signOut />
       <main className={portalMain}>
+        <BackToPortal />
         <a className={linkStyle} href="/portal/invoices">
           My invoices
         </a>
-        {logout.isError && <LoadError error={logout.error} />}
         {visits.isPending && <LoadingSkeleton label="Loading video visits" rows={3} />}
         {visits.isError && <ReadError error={visits.error} />}
         {visits.data?.length === 0 && (
@@ -87,9 +80,7 @@ export function PortalJoin({ clinicId, sessionId }: { clinicId: string; sessionI
     <>
       <PortalHeader title="Join video visit" />
       <main className={portalMain}>
-        <a className={linkStyle} href="/portal">
-          My video visits
-        </a>
+        <BackToPortal />
         {room.isPending && <LoadingSkeleton label="Loading video visit" rows={4} />}
         {room.isError && <ReadError error={room.error} />}
         {visit && (

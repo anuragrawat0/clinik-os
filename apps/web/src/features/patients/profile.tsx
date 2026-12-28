@@ -9,7 +9,7 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { UpcomingAppointments } from '@/features/appointments/upcoming';
 import { hasPermission } from '@/features/m1/permissions';
 import { clinicPath, useClinic } from '@/features/m1/shell';
-import { BackLink, Heading, LoadError, Unavailable } from '@/features/m1/ui';
+import { BackLink, Confirm, Heading, LoadError, Unavailable } from '@/features/m1/ui';
 import { isProblem } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import {
@@ -145,6 +145,8 @@ export function PatientProfileContent({
   const verify = usePatientAction(orgId, patient.id);
   const [editing, setEditing] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  const [reactivating, setReactivating] = useState(false);
+  const reactivate = usePatientAction(orgId, patient.id);
   const active = patient.status === 'active';
   const canVerify = hasPermission(roles, 'patient.verify');
   const canDeactivate = hasPermission(roles, 'patient.deactivate');
@@ -184,6 +186,11 @@ export function PatientProfileContent({
             {canDeactivate && active && (
               <Button type="button" tone="quiet" onClick={() => setDeactivating(true)}>
                 Deactivate
+              </Button>
+            )}
+            {canDeactivate && patient.status === 'inactive' && (
+              <Button type="button" tone="quiet" onClick={() => setReactivating(true)}>
+                Reactivate
               </Button>
             )}
           </div>
@@ -232,6 +239,17 @@ export function PatientProfileContent({
           />
         </div>
       </div>
+      {reactivating && canDeactivate && (
+        <Confirm
+          title="Reactivate patient?"
+          message="This patient can be booked again. Visits that were cancelled are not restored. Book again any that are still needed."
+          submit="Reactivate"
+          onClose={() => setReactivating(false)}
+          action={async () => {
+            await reactivate.mutateAsync({ kind: 'reactivate' });
+          }}
+        />
+      )}
       {deactivating && canDeactivate && (
         <DeactivatePatientDialog
           orgId={orgId}

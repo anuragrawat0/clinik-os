@@ -70,16 +70,19 @@ export type ChartSource =
   { patientId: string; sessionId?: undefined } | { sessionId: string; patientId?: undefined };
 type OlderPage<T> = { items: T[]; nextCursor: string | null };
 
+/** The chart that older records continue. `revision` changes with every successful chart read. */
+type ChartPosition = { firstCursor: string | null; revision: number };
+
 /**
  * Reads older records only when asked, because every page is an audited clinical read. The key holds
- * the chart's own cursor: if a refreshed chart ends at another record, the older pages start again
- * from there, so none is skipped or repeated.
+ * the chart's own cursor and its revision: after every successful chart refresh the older pages are
+ * gone and start again from that chart, so none is stale, skipped or repeated.
  */
 function useOlderRecords<T>(
   orgId: string,
   { patientId, sessionId }: ChartSource,
   list: string,
-  firstCursor: string | null,
+  { firstCursor, revision }: ChartPosition,
   read: (cursor: string, signal: AbortSignal) => Promise<OlderPage<T>>,
 ) {
   const chartKey =
@@ -87,7 +90,7 @@ function useOlderRecords<T>(
       ? [...emrKey(orgId), 'chart', patientId]
       : ['video-chart', orgId, sessionId];
   const query = useInfiniteQuery({
-    queryKey: [...chartKey, list, firstCursor],
+    queryKey: [...chartKey, list, firstCursor, revision],
     enabled: false,
     gcTime: 0,
     retry: false,
@@ -105,8 +108,8 @@ function useOlderRecords<T>(
   };
 }
 
-export function useOlderLabs(orgId: string, source: ChartSource, firstCursor: string | null) {
-  return useOlderRecords(orgId, source, 'older-labs', firstCursor, async (cursor, signal) => {
+export function useOlderLabs(orgId: string, source: ChartSource, position: ChartPosition) {
+  return useOlderRecords(orgId, source, 'older-labs', position, async (cursor, signal) => {
     const query = { cursor };
     return resourceData(
       source.sessionId === undefined
@@ -122,8 +125,8 @@ export function useOlderLabs(orgId: string, source: ChartSource, firstCursor: st
   });
 }
 
-export function useOlderVisits(orgId: string, source: ChartSource, firstCursor: string | null) {
-  return useOlderRecords(orgId, source, 'older-visits', firstCursor, async (cursor, signal) => {
+export function useOlderVisits(orgId: string, source: ChartSource, position: ChartPosition) {
+  return useOlderRecords(orgId, source, 'older-visits', position, async (cursor, signal) => {
     const query = { cursor };
     return resourceData(
       source.sessionId === undefined

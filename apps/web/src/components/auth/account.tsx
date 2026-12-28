@@ -2,20 +2,19 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clinicLanding } from '@/features/m1/permissions';
-import { useMe, useLogout } from '@/features/m1/session';
+import { useMe } from '@/features/m1/session';
 import { clinicPath } from '@/features/m1/shell';
+import { SignOutDialog } from '@/features/m1/sign-out';
 import { displayError, sessionEndedPath } from '@/lib/api-client/problems';
-import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 
 export function Account() {
   const router = useRouter();
   const account = useMe();
-  const logout = useLogout();
-  const runSubmit = useSingleFlightSubmit();
+  const [signingOut, setSigningOut] = useState(false);
   const data = account.data;
   const target =
     data === null
@@ -79,21 +78,12 @@ export function Account() {
             </div>
           </dl>
         ))}
-      {logout.isError && (
-        <p className="text-destructive" role="alert">
-          {displayError(logout.error)}
-        </p>
-      )}
       {data && (
-        <Button
-          type="button"
-          tone="quiet"
-          disabled={logout.isPending}
-          onClick={() => void runSubmit(() => logout.mutateAsync())}
-        >
+        <Button type="button" tone="quiet" onClick={() => setSigningOut(true)}>
           Sign out
         </Button>
       )}
+      {signingOut && <SignOutDialog onClose={() => setSigningOut(false)} />}
     </>
   );
 }

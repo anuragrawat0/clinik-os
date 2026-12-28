@@ -9,12 +9,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useBranches, useMembers } from './clinic-data';
+import { KeptRows } from './kept-rows';
 import {
   canEditRoles,
   canManageBranch,
@@ -24,6 +24,7 @@ import {
   roleOptions,
 } from './permissions';
 import { meKey } from './session';
+import { useRowScope } from './row-scope';
 import { useClinic } from './shell';
 import {
   Confirm,
@@ -76,6 +77,7 @@ function MemberWorkspace() {
   const refresh = () => cache.invalidateQueries({ queryKey: clinicKey(orgId) });
   const close = () => setDialog(undefined);
 
+  const scope = useRowScope();
   const activeRead = tab === 'members' ? members : invitations;
   if (isForbiddenResponse(branches.error) || isForbiddenResponse(activeRead.error)) {
     return <Unavailable />;
@@ -129,96 +131,116 @@ function MemberWorkspace() {
         </Notice>
       )}
       {branches.isError && <ReadError error={branches.error} />}
-      {tab === 'invitations' ? (
-        <InvitationList
-          branchNames={branchNames}
-          invitations={invitations}
-          status={invitationStatus}
-          onStatusChange={setInvitationStatus}
-        />
-      ) : (
-        <>
-          {members.isPending && <LoadingSkeleton label="Loading staff members…" />}
-          {members.isError && <ReadError error={members.error} />}
-          {members.data?.length === 0 && <Empty>There are no staff members in your view.</Empty>}
-          {!!members.data?.length && (
-            <Table stack aria-label="Staff members">
-              <thead>
-                <TableRow>
-                  <TableHead scope="col">Name</TableHead>
-                  <TableHead scope="col">Email</TableHead>
-                  <TableHead scope="col">Roles and branches</TableHead>
-                  <TableHead scope="col">Actions</TableHead>
-                </TableRow>
-              </thead>
-              <tbody>
-                {members.data.map((member) => {
-                  const isSelf = member.userId === user.id;
-                  const targetRoles = isSelf ? ownAssignments : member.roles;
-                  const canEdit =
-                    member.canEditRoles &&
-                    canEditRoles(roles, targetRoles, isSelf) &&
-                    (isSelf ||
-                      options.length > 0 ||
-                      targetRoles.some(({ role, branchId }) =>
-                        canGrant(roles, role, branchId ?? null),
-                      ));
-                  return (
-                    <TableRow key={member.userId}>
-                      <TableCell place="title" className="font-semibold">
-                        {member.fullName}
-                        {isSelf && ' (you)'}
-                      </TableCell>
-                      <TableCell className="wrap-anywhere">{member.email}</TableCell>
-                      <TableCell>
-                        {member.roles.length ? (
-                          <ul className="grid gap-1">
-                            {member.roles.map((assignment) => (
-                              <li key={assignmentKey(assignment)}>
-                                {roleLabel[assignment.role]} ·{' '}
-                                {scopeName(branchNames, assignment.branchId)}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          'No roles'
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-2 stacked:pt-2 stacked:empty:hidden">
-                          {canEdit && (
-                            <Button
-                              type="button"
-                              tone="quiet"
-                              onClick={() =>
-                                setDialog({
-                                  kind: 'roles',
-                                  member: { ...member, roles: targetRoles },
-                                })
-                              }
-                            >
-                              Edit roles
-                            </Button>
-                          )}
-                          {member.canRemove && (
-                            <Button
-                              type="button"
-                              tone="quiet"
-                              onClick={() => setDialog({ kind: 'remove', member })}
-                            >
-                              Remove
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </tbody>
-            </Table>
-          )}
-        </>
+      {tab === 'invitations' && (
+        <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 sm:p-[22px]">
+          <Label className="grid min-w-0 gap-1.5">
+            Invitation status
+            <Select
+              aria-label="Invitation status"
+              value={invitationStatus}
+              onChange={(event) =>
+                setInvitationStatus(event.target.value === 'all' ? 'all' : 'pending')
+              }
+            >
+              <option value="pending">Pending</option>
+              <option value="all">All statuses</option>
+            </Select>
+          </Label>
+        </div>
       )}
+      <KeptRows
+        scope={scope}
+        queries={[activeRead]}
+        loading={tab === 'members' ? 'Loading staff members…' : 'Loading invitations…'}
+      >
+        {tab === 'invitations'
+          ? invitations.data && (
+              <InvitationList branchNames={branchNames} invitations={invitations} />
+            )
+          : members.data && (
+              <>
+                {members.data?.length === 0 && (
+                  <Empty>There are no staff members in your view.</Empty>
+                )}
+                {!!members.data?.length && (
+                  <Table stack aria-label="Staff members">
+                    <thead>
+                      <TableRow>
+                        <TableHead scope="col">Name</TableHead>
+                        <TableHead scope="col">Email</TableHead>
+                        <TableHead scope="col">Roles and branches</TableHead>
+                        <TableHead scope="col">Actions</TableHead>
+                      </TableRow>
+                    </thead>
+                    <tbody>
+                      {members.data.map((member) => {
+                        const isSelf = member.userId === user.id;
+                        const targetRoles = isSelf ? ownAssignments : member.roles;
+                        const canEdit =
+                          member.canEditRoles &&
+                          canEditRoles(roles, targetRoles, isSelf) &&
+                          (isSelf ||
+                            options.length > 0 ||
+                            targetRoles.some(({ role, branchId }) =>
+                              canGrant(roles, role, branchId ?? null),
+                            ));
+                        return (
+                          <TableRow key={member.userId}>
+                            <TableCell place="title" className="font-semibold">
+                              {member.fullName}
+                              {isSelf && ' (you)'}
+                            </TableCell>
+                            <TableCell className="wrap-anywhere">{member.email}</TableCell>
+                            <TableCell>
+                              {member.roles.length ? (
+                                <ul className="grid gap-1">
+                                  {member.roles.map((assignment) => (
+                                    <li key={assignmentKey(assignment)}>
+                                      {roleLabel[assignment.role]} ·{' '}
+                                      {scopeName(branchNames, assignment.branchId)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                'No roles'
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-2 stacked:pt-2 stacked:empty:hidden">
+                                {canEdit && (
+                                  <Button
+                                    type="button"
+                                    tone="quiet"
+                                    onClick={() =>
+                                      setDialog({
+                                        kind: 'roles',
+                                        member: { ...member, roles: targetRoles },
+                                      })
+                                    }
+                                  >
+                                    Edit roles
+                                  </Button>
+                                )}
+                                {member.canRemove && (
+                                  <Button
+                                    type="button"
+                                    tone="quiet"
+                                    onClick={() => setDialog({ kind: 'remove', member })}
+                                  >
+                                    Remove
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </tbody>
+                  </Table>
+                )}
+              </>
+            )}
+      </KeptRows>
       {dialog?.kind === 'invite' && (
         <InviteDialog
           options={options}
@@ -447,13 +469,9 @@ function useInvitations(orgId: string, status: InvitationStatus, enabled: boolea
 function InvitationList({
   branchNames,
   invitations,
-  status,
-  onStatusChange,
 }: {
   branchNames: ReadonlyMap<string, string>;
   invitations: ReturnType<typeof useInvitations>;
-  status: InvitationStatus;
-  onStatusChange: (status: InvitationStatus) => void;
 }) {
   const { membership, roles } = useClinic();
   const orgId = membership.organizationId;
@@ -462,21 +480,6 @@ function InvitationList({
   const items = invitations.data?.pages.flatMap(({ items }) => items) ?? [];
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 sm:p-[22px]">
-        <Label className="grid min-w-0 gap-1.5">
-          Invitation status
-          <Select
-            aria-label="Invitation status"
-            value={status}
-            onChange={(event) => onStatusChange(event.target.value === 'all' ? 'all' : 'pending')}
-          >
-            <option value="pending">Pending</option>
-            <option value="all">All statuses</option>
-          </Select>
-        </Label>
-      </div>
-      {invitations.isPending && <LoadingSkeleton label="Loading invitations…" />}
-      {invitations.isError && !invitations.data && <ReadError error={invitations.error} />}
       {invitations.isSuccess && items.length === 0 && (
         <Empty>No invitations match this status.</Empty>
       )}

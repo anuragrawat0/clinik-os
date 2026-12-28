@@ -87,6 +87,11 @@ export const m2aRouteRows = [
     scopes: { org_owner: 'O', org_admin: 'O' },
   },
   {
+    row: 'POST /patients/:patientId/reactivate',
+    permission: 'patient.deactivate',
+    scopes: { org_owner: 'O', org_admin: 'O' },
+  },
+  {
     row: 'GET /patients/:patientId/insurance-policies',
     permission: 'patient.demographics',
     scopes: { ...staffO, patient: 'Own' },

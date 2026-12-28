@@ -5305,6 +5305,60 @@
         ]
       }
     },
+    "/api/v1/orgs/{orgId}/patients/{patientId}/reactivate": {
+      "post": {
+        "operationId": "PatientController_reactivate",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "description": "The patient is active, or was not deactivated for an ordinary reason"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
     "/api/v1/orgs/{orgId}/patients/{patientId}/insurance-policies": {
       "get": {
         "operationId": "PatientController_listPolicies",

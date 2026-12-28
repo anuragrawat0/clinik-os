@@ -7,10 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { clinicKey, clinicParams, useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Empty, Heading, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
@@ -46,6 +47,7 @@ function DoctorList() {
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
+  const scope = useRowScope();
   const items = doctors.data?.pages.flatMap(({ items }) => items) ?? [];
 
   if (isProblem(doctors.error, 'FORBIDDEN')) return <Unavailable />;
@@ -78,56 +80,56 @@ function DoctorList() {
         </FormField>
       </Card>
       {branches.isError && <ReadError error={branches.error} />}
-      {doctors.isPending && <LoadingSkeleton label="Loading doctors." />}
-      {doctors.isError && !doctors.isFetchNextPageError && <ReadError error={doctors.error} />}
-      {doctors.data && (!doctors.isError || doctors.isFetchNextPageError) && (
-        <>
-          {items.length === 0 ? (
-            doctors.isSuccess && <Empty>No matching doctors.</Empty>
-          ) : (
-            <Table stack aria-label="Doctors">
-              <thead>
-                <TableRow>
-                  <TableHead scope="col">Name</TableHead>
-                  <TableHead scope="col">Specialty</TableHead>
-                  <TableHead scope="col">Status</TableHead>
-                  <TableHead scope="col">Default slot length</TableHead>
-                </TableRow>
-              </thead>
-              <tbody>
-                {items.map((doctor) => (
-                  <TableRow key={doctor.id}>
-                    <TableHead scope="row" place="title">
-                      <Link
-                        className={rowLink}
-                        href={`${clinic}/doctors/${encodeURIComponent(doctor.id)}`}
-                      >
-                        {doctor.displayName}
-                      </Link>
-                    </TableHead>
-                    <TableCell place="detail">{doctor.specialty ?? '—'}</TableCell>
-                    <TableCell place="value">
-                      <Badge tone={doctor.isActive ? 'positive' : 'negative'}>
-                        {doctor.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell label="Default slot length">
-                      {doctor.defaultSlotMinutes} minutes
-                    </TableCell>
+      <KeptRows scope={scope} queries={[doctors]} loading="Loading doctors.">
+        {doctors.data && (!doctors.isError || doctors.isFetchNextPageError) && (
+          <>
+            {items.length === 0 ? (
+              doctors.isSuccess && <Empty>No matching doctors.</Empty>
+            ) : (
+              <Table stack aria-label="Doctors">
+                <thead>
+                  <TableRow>
+                    <TableHead scope="col">Name</TableHead>
+                    <TableHead scope="col">Specialty</TableHead>
+                    <TableHead scope="col">Status</TableHead>
+                    <TableHead scope="col">Default slot length</TableHead>
                   </TableRow>
-                ))}
-              </tbody>
-            </Table>
-          )}
-          {doctors.hasNextPage && (
-            <LoadMore
-              load={() => void doctors.fetchNextPage()}
-              busy={doctors.isFetching}
-              error={doctors.isFetchNextPageError ? doctors.error : null}
-            />
-          )}
-        </>
-      )}
+                </thead>
+                <tbody>
+                  {items.map((doctor) => (
+                    <TableRow key={doctor.id}>
+                      <TableHead scope="row" place="title">
+                        <Link
+                          className={rowLink}
+                          href={`${clinic}/doctors/${encodeURIComponent(doctor.id)}`}
+                        >
+                          {doctor.displayName}
+                        </Link>
+                      </TableHead>
+                      <TableCell place="detail">{doctor.specialty ?? '—'}</TableCell>
+                      <TableCell place="value">
+                        <Badge tone={doctor.isActive ? 'positive' : 'negative'}>
+                          {doctor.isActive ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell label="Default slot length">
+                        {doctor.defaultSlotMinutes} minutes
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+            {doctors.hasNextPage && (
+              <LoadMore
+                load={() => void doctors.fetchNextPage()}
+                busy={doctors.isFetching}
+                error={doctors.isFetchNextPageError ? doctors.error : null}
+              />
+            )}
+          </>
+        )}
+      </KeptRows>
     </>
   );
 }

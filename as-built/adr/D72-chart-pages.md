@@ -56,3 +56,11 @@ Mailpit is pinned to v1.34.0 by version and digest.
 On a pull request, CI runs `scripts/check-migrations.mjs` against the base commit. It fails if a migration in the base commit was edited, deleted, renamed or given another file mode. New migrations must be complete up and down pairs. The check runs from the pull request's own copy of the script, so a reviewer must still look at changes to the script or the workflow.
 
 `pnpm typecheck:test` checks every API and web test file and runs in CI. `m1-ui.spec.ts` is an API test that imports web code, so the web check covers it. Otherwise Next's global types would apply to every API test.
+
+## Amendment · 2026-12-28
+
+These points replace the matching statements above. See [D73](D73-review-fixes-and-reactivation.md) for the rest of that slice.
+
+- **Older pages.** Every successful chart refresh drops the older lab results and visits, on the chart page and in the video side panel, even when the refreshed chart ends at the same record. The doctor asks for them again, so each read is audited. A failed refresh leaves them in place.
+- **End call error.** From 1024 px the message sits in the title row, between the title and **End call**, where the sticky card always shows it. The row keeps its height, so a message of several lines covers the top of the video instead of moving it. On smaller screens it stays below the video.
+- **Migration check.** CI also runs it on pushes to master, against the commit that master had before the push. If that hash is all zeros, it compares with the parent commit. New migration files must sit directly in the migrations folder with a valid name and a number above the latest one. Only one new up and down pair can use a number. Gaps are fine.

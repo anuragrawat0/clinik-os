@@ -413,12 +413,12 @@ test('WF-3 doctors document and complete a visit, then the owner verifies chart 
   await check(panel.getByText('WF3 Reader', { exact: true })).toBeVisible();
   await check(panel.getByText(/Patient chart/).first()).toBeVisible();
   await panel.getByLabel('Clinical access filter').selectOption('all');
-  await check(panel.getByText(/denied\)/).first()).toBeVisible();
+  await check(panel.getByText(/Blocked \d+ times?$/).first()).toBeVisible();
   await check(
     panel
       .getByRole('listitem')
       .filter({ hasText: 'WF3 Reader' })
-      .getByText(/^(?=.*File download)(?=.*Patient chart).*\b(?:[2-9]|\d{2,}) reads$/),
+      .getByText(/^(?=.*File download)(?=.*Patient chart).*Opened (?:[2-9]|\d{2,}) times$/),
   ).toBeVisible();
   await check(owner.getByLabel('Allergy banner')).toHaveCount(0);
 });

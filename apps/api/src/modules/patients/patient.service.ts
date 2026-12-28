@@ -1,5 +1,6 @@
 import { preventSelfAction } from '../../core/access/self-action';
 import {
+  nonDuplicatePatientReasonCode,
   optionalPhoneInput,
   patientMrn,
   type DeactivatePatientInput,
@@ -11,7 +12,7 @@ import { z } from 'zod';
 import { coversBranch, forbidden, notFound } from '../../core/access/access';
 import { AuditWriter } from '../../core/audit';
 import { CLOCK, type Clock } from '../../core/clock/clock';
-import { branches, organizations } from '../../core/db/schema/m1a';
+import { auditLogs, branches, organizations } from '../../core/db/schema/m1a';
 import { patients } from '../../core/db/schema/m2a';
 import { parseInput } from '../../core/errors/http-validation';
 import { AppointmentService } from '../scheduling';
@@ -55,6 +56,9 @@ const storedPhone = sql<string>`regexp_replace(
   regexp_replace(btrim(${patients.phone}, ${' \t\r\n\v\f'}), ${phoneSeparators}, '', 'g'),
   ${phoneGroups.source}, ${'\\1\\2'}, 'g'
 )`;
+
+// Every audited change of a chart's status. The newest one says why the chart is inactive now.
+const dispositions = ['patient.deactivated', 'patient.marked_duplicate', 'patient.reactivated'];
 
 function stateChanged(): never {
   throw new HttpException({ code: 'PATIENT_STATE_CHANGED' }, 409);
@@ -414,6 +418,41 @@ export class PatientService {
       if (patient.status !== 'active') stateChanged();
     }
     return this.inactivate(actor, id, meta, 'patient.deactivated', input);
+  }
+
+  /**
+   * D73: undoes an ordinary deactivation only. The reason is read from the append-only audit trail,
+   * never from the request. A duplicate, a deceased patient, or a missing or unknown reason is
+   * refused. Cancelled visits stay cancelled.
+   */
+  async reactivate(actor: TenantOperation, id: string, meta: RequestMeta) {
+    await lockOrganization(actor.tx, actor.orgId);
+    const patient = await this.find(actor, id, true);
+    await preventSelfAction(actor, id, this.audit, 'patient.reactivated');
+    if (patient.status === 'active') stateChanged();
+    const { tx, orgId } = actor;
+    // The chart is locked, so IDs follow the order of the changes. Transaction times might not.
+    const [last] = await tx
+      .select({ action: auditLogs.action, metadata: auditLogs.metadata })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.organizationId, orgId),
+          eq(auditLogs.patientId, id),
+          eq(auditLogs.outcome, 'success'),
+          inArray(auditLogs.action, dispositions),
+        ),
+      )
+      .orderBy(desc(auditLogs.id))
+      .limit(1);
+    const reason = z
+      .object({ reasonCode: nonDuplicatePatientReasonCode })
+      .safeParse(last?.metadata);
+    if (patient.status !== 'inactive' || last?.action !== 'patient.deactivated' || !reason.success)
+      throw new HttpException({ code: 'PATIENT_NOT_REACTIVATABLE' }, 409);
+    const updated = await this.update(actor, id, { status: 'active' });
+    await this.record(actor, meta, id, 'patient.reactivated', ['status'], reason.data);
+    return patientDto(updated);
   }
 
   private async inactivate(

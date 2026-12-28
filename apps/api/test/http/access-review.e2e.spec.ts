@@ -626,6 +626,7 @@ describe('P3 authorization sweep is driven by router enumeration', () => {
     'POST /api/v1/orgs/:orgId/patients/:patientId/verify',
     'POST /api/v1/orgs/:orgId/patients/:patientId/mark-duplicate',
     'POST /api/v1/orgs/:orgId/patients/:patientId/deactivate',
+    'POST /api/v1/orgs/:orgId/patients/:patientId/reactivate',
     'GET /api/v1/orgs/:orgId/patients/:patientId/insurance-policies',
     'POST /api/v1/orgs/:orgId/patients/:patientId/insurance-policies',
     'PATCH /api/v1/orgs/:orgId/insurance-policies/:policyId',

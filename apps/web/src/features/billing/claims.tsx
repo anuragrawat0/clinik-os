@@ -15,6 +15,8 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { clinicKey } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import {
   Dialog,
@@ -59,6 +61,7 @@ export function Claims() {
   const clinic = clinicPath(membership.organizationSlug);
   const [status, setStatus] = useState<ClaimStatus | ''>('');
   const claims = useClaims(orgId, status || undefined);
+  const scope = useRowScope();
   if (!hasPermission(roles, 'claims.access') || isForbiddenResponse(claims.error))
     return <Unavailable />;
   return (
@@ -84,55 +87,57 @@ export function Claims() {
           )}
         </FormField>
       </Card>
-      {claims.isPending && <LoadingSkeleton label="Loading claims" rows={3} />}
-      {claims.isError && <ReadError error={claims.error} />}
-      {claims.data?.length === 0 && <Empty>No claims.</Empty>}
-      {claims.data && claims.data.length > 0 && (
-        <Table stack aria-label="Insurance claims">
-          <thead>
-            <TableRow>
-              <TableHead scope="col">Claim</TableHead>
-              <TableHead scope="col">Invoice</TableHead>
-              <TableHead scope="col">Patient</TableHead>
-              <TableHead scope="col">Payer</TableHead>
-              <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col" className="text-right">
-                Claimed
-              </TableHead>
-              <TableHead scope="col" className="text-right">
-                Approved
-              </TableHead>
-            </TableRow>
-          </thead>
-          <tbody>
-            {claims.data.map((claim) => (
-              <TableRow key={claim.id}>
-                <TableHead scope="row" place="title">
-                  <Link className={rowLink} prefetch={false} href={claimPath(clinic, claim.id)}>
-                    {claim.claimNumber}
-                  </Link>
-                </TableHead>
-                <TableCell label="Invoice">{claim.invoiceNumber}</TableCell>
-                <TableCell place="detail">{claim.patientName}</TableCell>
-                <TableCell label="Payer">{claim.payerName}</TableCell>
-                <TableCell place="status">
-                  <ClaimStatusBadge status={claim.status} />
-                </TableCell>
-                <TableCell place="value" label="Claimed" className="text-right font-semibold">
-                  <Money minor={claim.amountClaimedMinor} />
-                </TableCell>
-                <TableCell label="Approved" className="text-right">
-                  {claim.amountApprovedMinor === null ? (
-                    '—'
-                  ) : (
-                    <Money minor={claim.amountApprovedMinor} />
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      <KeptRows scope={scope} queries={[claims]} loading="Loading claims">
+        {claims.data &&
+          (claims.data.length === 0 ? (
+            <Empty>No claims.</Empty>
+          ) : (
+            <Table stack aria-label="Insurance claims">
+              <thead>
+                <TableRow>
+                  <TableHead scope="col">Claim</TableHead>
+                  <TableHead scope="col">Invoice</TableHead>
+                  <TableHead scope="col">Patient</TableHead>
+                  <TableHead scope="col">Payer</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Claimed
+                  </TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Approved
+                  </TableHead>
+                </TableRow>
+              </thead>
+              <tbody>
+                {claims.data.map((claim) => (
+                  <TableRow key={claim.id}>
+                    <TableHead scope="row" place="title">
+                      <Link className={rowLink} prefetch={false} href={claimPath(clinic, claim.id)}>
+                        {claim.claimNumber}
+                      </Link>
+                    </TableHead>
+                    <TableCell label="Invoice">{claim.invoiceNumber}</TableCell>
+                    <TableCell place="detail">{claim.patientName}</TableCell>
+                    <TableCell label="Payer">{claim.payerName}</TableCell>
+                    <TableCell place="status">
+                      <ClaimStatusBadge status={claim.status} />
+                    </TableCell>
+                    <TableCell place="value" label="Claimed" className="text-right font-semibold">
+                      <Money minor={claim.amountClaimedMinor} />
+                    </TableCell>
+                    <TableCell label="Approved" className="text-right">
+                      {claim.amountApprovedMinor === null ? (
+                        '—'
+                      ) : (
+                        <Money minor={claim.amountApprovedMinor} />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </tbody>
+            </Table>
+          ))}
+      </KeptRows>
     </>
   );
 }

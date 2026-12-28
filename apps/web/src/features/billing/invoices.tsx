@@ -24,6 +24,8 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch, hasPermission } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import {
   Dialog,
@@ -77,6 +79,7 @@ export function Invoices() {
   const clinic = clinicPath(membership.organizationSlug);
   const [status, setStatus] = useState<InvoiceStatus | ''>('');
   const invoices = useInvoices(orgId, { status: status || undefined });
+  const scope = useRowScope();
   if (!hasPermission(roles, 'invoice.read') || isForbiddenResponse(invoices.error))
     return <Unavailable />;
   const items = invoices.data?.pages.flatMap((page) => page.items) ?? [];
@@ -112,58 +115,66 @@ export function Invoices() {
           )}
         </FormField>
       </Card>
-      {invoices.isPending && <LoadingSkeleton label="Loading invoices" rows={4} />}
-      {invoices.isError && !invoices.isFetchNextPageError && <ReadError error={invoices.error} />}
-      {invoices.isSuccess && items.length === 0 && <Empty>No invoices.</Empty>}
-      {items.length > 0 && (
-        <Table stack aria-label="Invoices">
-          <thead>
-            <TableRow>
-              <TableHead scope="col">Invoice</TableHead>
-              <TableHead scope="col">Patient</TableHead>
-              <TableHead scope="col">Branch</TableHead>
-              <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col" className="text-right">
-                Total
-              </TableHead>
-              <TableHead scope="col" className="text-right">
-                Balance
-              </TableHead>
-            </TableRow>
-          </thead>
-          <tbody>
-            {items.map((invoice) => (
-              <TableRow key={invoice.id}>
-                <TableHead scope="row" place="title">
-                  <Link className={rowLink} prefetch={false} href={invoicePath(clinic, invoice.id)}>
-                    {invoice.invoiceNumber ?? 'Draft'}
-                  </Link>
-                </TableHead>
-                <TableCell place="detail">
-                  {invoice.patientName} · {invoice.mrn}
-                </TableCell>
-                <TableCell>{invoice.branch}</TableCell>
-                <TableCell place="status">
-                  <InvoiceStatusBadge status={invoice.status} />
-                </TableCell>
-                <TableCell label="Total" className="text-right">
-                  <Money minor={invoice.totalMinor} />
-                </TableCell>
-                <TableCell place="value" label="Balance" className="text-right font-semibold">
-                  <Money minor={invoice.balanceMinor} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </tbody>
-        </Table>
-      )}
-      {invoices.hasNextPage && (
-        <LoadMore
-          load={() => void invoices.fetchNextPage()}
-          busy={invoices.isFetching}
-          error={invoices.isFetchNextPageError ? invoices.error : null}
-        />
-      )}
+      <KeptRows scope={scope} queries={[invoices]} loading="Loading invoices" rows={4}>
+        {invoices.data && (
+          <>
+            {invoices.isSuccess && items.length === 0 && <Empty>No invoices.</Empty>}
+            {items.length > 0 && (
+              <Table stack aria-label="Invoices">
+                <thead>
+                  <TableRow>
+                    <TableHead scope="col">Invoice</TableHead>
+                    <TableHead scope="col">Patient</TableHead>
+                    <TableHead scope="col">Branch</TableHead>
+                    <TableHead scope="col">Status</TableHead>
+                    <TableHead scope="col" className="text-right">
+                      Total
+                    </TableHead>
+                    <TableHead scope="col" className="text-right">
+                      Balance
+                    </TableHead>
+                  </TableRow>
+                </thead>
+                <tbody>
+                  {items.map((invoice) => (
+                    <TableRow key={invoice.id}>
+                      <TableHead scope="row" place="title">
+                        <Link
+                          className={rowLink}
+                          prefetch={false}
+                          href={invoicePath(clinic, invoice.id)}
+                        >
+                          {invoice.invoiceNumber ?? 'Draft'}
+                        </Link>
+                      </TableHead>
+                      <TableCell place="detail">
+                        {invoice.patientName} · {invoice.mrn}
+                      </TableCell>
+                      <TableCell>{invoice.branch}</TableCell>
+                      <TableCell place="status">
+                        <InvoiceStatusBadge status={invoice.status} />
+                      </TableCell>
+                      <TableCell label="Total" className="text-right">
+                        <Money minor={invoice.totalMinor} />
+                      </TableCell>
+                      <TableCell place="value" label="Balance" className="text-right font-semibold">
+                        <Money minor={invoice.balanceMinor} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+            {invoices.hasNextPage && (
+              <LoadMore
+                load={() => void invoices.fetchNextPage()}
+                busy={invoices.isFetching}
+                error={invoices.isFetchNextPageError ? invoices.error : null}
+              />
+            )}
+          </>
+        )}
+      </KeptRows>
     </>
   );
 }

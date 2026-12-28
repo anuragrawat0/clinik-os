@@ -760,7 +760,7 @@ describe.skipIf(skipChromiumFixture)('M3b clinical screens in Chromium', () => {
     await expect(panel.getByRole('listitem')).toHaveCount(4);
     const group = panel.getByRole('listitem').first();
     await expect(
-      group.getByText('Patient chart, File download · 2 reads (1 denied)'),
+      group.getByText('Patient chart, File download · Opened 1 time · Blocked 1 time'),
     ).toBeVisible();
     await expect(group.locator('time').first()).toHaveAttribute('datetime', earlier);
     await expect(group.locator('time').last()).toHaveAttribute('datetime', stamp);

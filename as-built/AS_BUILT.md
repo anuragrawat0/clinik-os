@@ -166,6 +166,15 @@ M5 shared changes:
 
 - The visit workspace, patient chart and video side panel show the patient's name beside the MRN. End call stays in view with the video. [D72](adr/D72-chart-pages.md)
 
+## Review and UI fixes
+
+- [D73](adr/D73-review-fixes-and-reactivation.md) adds `POST /patients/:patientId/reactivate` for an ordinarily deactivated patient. It uses the deactivation roles, locks and self-action rule and reads the reason from the audit trail. Duplicates, deceased patients and unclear reasons are refused. Cancelled visits stay cancelled.
+- A changed filter, date, tab or branch keeps the old rows dimmed and out of reach until the new ones arrive. Rows never cross a user, clinic, patient, doctor or portal profile, and a 401, 403 or 404 removes them at once.
+- Every successful chart refresh drops the older lab results and visits. The End call error shows in the title row of the sticky video card. [D72](adr/D72-chart-pages.md)
+- Portal pages without tabs start with Back to portal, except during a payment. Signing out asks first. Every dialog has a visible way out.
+- Bills say Paid in full or Amount due. Lab results show a value with its unit and a label badge, and result entry warns about a label that disagrees with the range. Record access says Opened and Blocked.
+- CI checks merged migrations on pull requests and on pushes to master.
+
 ## Discrepancies requiring a qualifier
 
 - **M7 and D19.** [D67](adr/D67-inactive-charts.md) changes the previous keep-booked behavior to explicit cancellation. The original chart retains the appointment history. No automatic relinking or merge occurs.

@@ -77,6 +77,8 @@ const messages: Readonly<Record<string, string>> = {
   PASSWORD_CONTAINS_EMAIL: 'Choose a password that does not contain your email.',
   POSSIBLE_DUPLICATE: 'Possible duplicate patients were found.',
   PATIENT_STATE_CHANGED: 'This record was already resolved.',
+  PATIENT_NOT_REACTIVATABLE:
+    'This record cannot be reactivated. It is a duplicate, the patient is deceased, or the reason for deactivating it is not clear.',
   PRIMARY_POLICY_EXISTS: 'This patient already has an active primary policy.',
   INVALID_POLICY_DATES: 'The end date must be on or after the start date.',
   SAME_PATIENT: 'Choose a different patient as the existing record.',
@@ -207,6 +209,15 @@ export function isProblem(error: unknown, code: string): boolean {
 
 export function isForbiddenResponse(error: unknown): boolean {
   return error instanceof ApiProblem && error.status === 403;
+}
+
+/** The session ended, or this account may no longer see the record. */
+export function isAccessLost(error: unknown): boolean {
+  return (
+    error instanceof ApiProblem &&
+    ([401, 403, 404].includes(error.status ?? 0) ||
+      ['UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND'].includes(error.code ?? ''))
+  );
 }
 
 export function displayError(error: unknown): string {

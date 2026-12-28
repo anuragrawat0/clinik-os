@@ -8,8 +8,9 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { LoadError, Notice, ReadError } from '@/features/m1/ui';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
+import { LoadError, Notice } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, problemMessage, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
@@ -222,7 +223,10 @@ export function WeeklyHours({
   canEdit: boolean;
   defaultSlotMinutes: number;
 }) {
-  const [on, setOn] = useState(today);
+  // Another branch starts again at its own today.
+  const [chosen, setChosen] = useState({ branchId, on: today });
+  const on = chosen.branchId === branchId ? chosen.on : today;
+  const scope = useRowScope(path.doctorId);
   const rules = useQuery({
     queryKey: [...availabilityKey(path), 'rules', branchId, on],
     enabled: Boolean(on),
@@ -244,34 +248,34 @@ export function WeeklyHours({
             className="max-w-48"
             type="date"
             value={on}
-            onChange={(event) => setOn(event.target.value)}
+            onChange={(event) => setChosen({ branchId, on: event.target.value })}
           />
         )}
       </FormField>
-      {on && rules.isPending && <LoadingSkeleton label="Loading weekly hours." />}
-      {rules.isError && <ReadError error={rules.error} />}
-      {rules.isSuccess &&
-        (canEdit ? (
-          <RuleForm
-            key={on}
-            path={path}
-            branchId={branchId}
-            on={on}
-            initial={rules.data}
-            defaultSlotMinutes={defaultSlotMinutes}
-          />
-        ) : rules.data.length ? (
-          <ul className="divide-y divide-border [&>li]:py-2.5">
-            {rules.data.map((rule) => (
-              <li key={rule.id}>
-                {weekdays[rule.isoWeekday - 1]} {clockTime(rule.startMinute)} –{' '}
-                {clockTime(rule.endMinute)}, {rule.slotMinutes} minutes, {modes[rule.visitMode]}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">No weekly hours on this date.</p>
-        ))}
+      <KeptRows scope={scope} queries={[rules]} loading="Loading weekly hours.">
+        {rules.isSuccess &&
+          (canEdit ? (
+            <RuleForm
+              key={`${branchId}/${on}`}
+              path={path}
+              branchId={branchId}
+              on={on}
+              initial={rules.data}
+              defaultSlotMinutes={defaultSlotMinutes}
+            />
+          ) : rules.data.length ? (
+            <ul className="divide-y divide-border [&>li]:py-2.5">
+              {rules.data.map((rule) => (
+                <li key={rule.id}>
+                  {weekdays[rule.isoWeekday - 1]} {clockTime(rule.startMinute)} –{' '}
+                  {clockTime(rule.endMinute)}, {rule.slotMinutes} minutes, {modes[rule.visitMode]}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No weekly hours on this date.</p>
+          ))}
+      </KeptRows>
     </Card>
   );
 }

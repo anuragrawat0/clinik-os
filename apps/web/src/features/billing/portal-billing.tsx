@@ -1,8 +1,8 @@
 'use client';
-import { linkStyle, PortalHeader, portalMain, when } from '@/features/portal/common';
+import { BackToPortal, linkStyle, PortalHeader, portalMain, when } from '@/features/portal/common';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useMutation, useMutationState, useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
@@ -27,11 +27,22 @@ export function safeCheckoutUrl(value: string, origin: string): string | null {
 
 export const portalInvoicePath = (id: string) => `/portal/invoices/${encodeURIComponent(id)}`;
 
+const payKey = ['portal', 'pay'] as const;
+
+/** From selecting Pay until the browser leaves for the payment page, or the attempt fails. */
+function usePaying() {
+  return useMutationState({
+    filters: { mutationKey: payKey },
+    select: ({ state }) => state.status === 'pending' || state.status === 'success',
+  }).includes(true);
+}
+
 function PayButton({ invoice }: { invoice: PortalInvoice }) {
   const run = useSingleFlightSubmit();
   // One key per attempt: a double click or retry of the same attempt reuses it (D23, D60).
   const [key, setKey] = useState(newIdempotencyKey);
   const pay = useMutation({
+    mutationKey: payKey,
     gcTime: 0,
     mutationFn: async () => {
       const { checkoutUrl } = resourceData(
@@ -50,6 +61,15 @@ function PayButton({ invoice }: { invoice: PortalInvoice }) {
         setKey(newIdempotencyKey());
     },
   });
+  const { reset } = pay;
+  useEffect(() => {
+    // The browser can bring this page back as it was left, after the person returns from Stripe.
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) reset();
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, [reset]);
   return (
     <div className="grid gap-2 max-sm:w-full sm:justify-items-end">
       <Button
@@ -81,10 +101,16 @@ export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; p
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p>
-          <span className="text-muted-foreground">Balance </span>
-          <strong className="block text-[1.375rem] leading-7">
-            <Money minor={invoice.balanceMinor} />
-          </strong>
+          {invoice.status === 'paid' ? (
+            <strong className="text-lg leading-7">Paid in full</strong>
+          ) : (
+            <>
+              <span className="text-muted-foreground">Amount due </span>
+              <strong className="block text-[1.375rem] leading-7">
+                <Money minor={invoice.balanceMinor} />
+              </strong>
+            </>
+          )}
         </p>
         {pay && invoice.payable && <PayButton invoice={invoice} />}
       </div>
@@ -131,6 +157,7 @@ export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; p
 }
 
 export function PortalInvoices() {
+  const paying = usePaying();
   const invoices = useQuery({
     queryKey: portalInvoicesKey,
     gcTime: 0,
@@ -142,9 +169,7 @@ export function PortalInvoices() {
     <>
       <PortalHeader title="My invoices" />
       <main className={portalMain}>
-        <a className={linkStyle} href="/portal">
-          My video visits
-        </a>
+        {!paying && <BackToPortal />}
         {invoices.isPending && <LoadingSkeleton label="Loading invoices" rows={3} />}
         {invoices.isError && <ReadError error={invoices.error} />}
         {invoices.data?.length === 0 && (
@@ -193,13 +218,20 @@ export function PortalPaymentReturn({ invoiceId }: { invoiceId: string }) {
   });
   const data = invoice.data;
   const paid = data?.status === 'paid' || (data !== undefined && data.balanceMinor === 0);
+  // Until the payment is confirmed or the page gives up, nothing here leads away from it.
+  const waiting = invoice.isPending || (!paid && !invoice.isError && polls < pollLimit);
   return (
     <>
       <PortalHeader title="Payment status" />
       <main className={portalMain}>
-        <a className={linkStyle} href="/portal/invoices">
-          My invoices
-        </a>
+        {!waiting && (
+          <>
+            <BackToPortal />
+            <a className={linkStyle} href="/portal/invoices">
+              My invoices
+            </a>
+          </>
+        )}
         {invoice.isPending && <LoadingSkeleton label="Checking payment" rows={2} />}
         {invoice.isError && <ReadError error={invoice.error} />}
         {data && (

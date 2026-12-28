@@ -1,9 +1,18 @@
 // The CI check that keeps merged migrations unchanged, run on a temporary Git repository.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const script = fileURLToPath(new URL('../../../../scripts/check-migrations.mjs', import.meta.url));
@@ -126,6 +135,73 @@ describe('merged migration check', () => {
     expect(output).toContain(`${directory}/notes.sql: a new file must be named`);
   });
 
+  const pair = (name: string) => {
+    for (const direction of ['up', 'down'])
+      writeFileSync(file(`${name}.${direction}.sql`), `SELECT '${name} ${direction}';\n`);
+  };
+
+  it('allows gaps in the numbers and several new pairs', () => {
+    pair('0005_fifth');
+    pair('0009_ninth');
+    commit();
+    expect(check()).toEqual({
+      status: 0,
+      output: '4 existing migration files unchanged, 4 new.\n',
+    });
+  });
+
+  it('refuses a number that is used, or not above the latest one', () => {
+    pair('0005_fifth');
+    base = commit();
+    for (const name of ['0005_other', '0004_gap', '0001_again', '0000_zero']) {
+      pair(name);
+      commit();
+      const { status, output } = check();
+      expect(status, name).toBe(1);
+      for (const direction of ['up', 'down'])
+        expect(output).toContain(
+          `${directory}/${name}.${direction}.sql: the number must be higher than 0005`,
+        );
+      for (const direction of ['up', 'down']) rmSync(file(`${name}.${direction}.sql`));
+    }
+    pair('0006_sixth');
+    pair('0006_also');
+    commit();
+    const { status, output } = check();
+    expect(status).toBe(1);
+    expect(output).toContain('0006_also.up.sql: another new migration also has the number 0006');
+    expect(output).toContain('0006_sixth.up.sql: another new migration also has the number 0006');
+  });
+
+  it('refuses a new pair in a subfolder', () => {
+    mkdirSync(file('nested'));
+    pair('nested/0003_third');
+    commit();
+    const { status, output } = check();
+    expect(status).toBe(1);
+    expect(output).toContain(`${directory}/nested/0003_third.up.sql: a new file must be named`);
+    expect(output).toContain(`directly in ${directory}`);
+  });
+
+  it('reads a name with a tab in full and refuses it', () => {
+    // Windows cannot hold these names on disk, so they are added to the index only.
+    const hash = git('rev-parse', `HEAD:${directory}/0001_first.up.sql`);
+    const add = (name: string) =>
+      execFileSync('git', ['-c', 'core.protectNTFS=false', 'update-index', '--index-info'], {
+        cwd: repository,
+        env,
+        input: `100644 ${hash}\t${JSON.stringify(`${directory}/${name}`)}\n`,
+      });
+    // Cut at the second tab, both would look like a valid pair.
+    add('0003_third.up.sql\tx');
+    add('0003_third.down.sql\tx');
+    git('commit', '--quiet', '--message', 'Synthetic tab');
+    const { status, output } = check();
+    expect(status).toBe(1);
+    expect(output).toContain(`${directory}/0003_third.up.sql\\tx: a new file must be named`);
+    expect(output).toContain(`${directory}/0003_third.down.sql\\tx: a new file must be named`);
+  });
+
   it('fails instead of passing when the base commit is missing or unknown', () => {
     for (const unknown of ['', 'HEAD', '0'.repeat(40)])
       expect(check(unknown).status, unknown).not.toBe(0);
@@ -138,5 +214,75 @@ describe('merged migration check', () => {
     expect(step).toBeLessThan(steps.indexOf('pnpm install'));
     expect(steps).toContain('BASE_SHA: ${{ github.event.pull_request.base.sha }}');
     expect(steps).toContain('git fetch --no-tags --depth=1 origin "$BASE_SHA"');
+  });
+
+  describe('on a push', () => {
+    const lines = readFileSync(workflow, 'utf8').replaceAll('\r\n', '\n').split('\n');
+    const start = lines.indexOf('      - name: Check that pushed migrations are unchanged');
+    const length = lines.slice(start).indexOf('');
+    const step = lines.slice(start, start + length);
+    const run = step.slice(step.indexOf('        run: |') + 1).join('\n');
+    // On Windows, plain `bash` can be the one from WSL. Git brings its own.
+    const gitBash = () =>
+      resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin');
+    const bash = process.platform === 'win32' ? join(gitBash(), 'bash.exe') : 'bash';
+    let runner: string;
+
+    /** Runs the step's own script in a shallow clone, as actions/checkout leaves one. */
+    const push = (before: string) => {
+      rmSync(runner, { recursive: true, force: true });
+      const head = git('rev-parse', 'HEAD');
+      const url = pathToFileURL(repository).href;
+      execFileSync('git', ['clone', '--quiet', '--depth=1', url, runner], { env });
+      mkdirSync(join(runner, 'scripts'));
+      cpSync(script, join(runner, 'scripts/check-migrations.mjs'));
+      const { status, stdout, stderr } = spawnSync(bash, ['-e', '-c', run], {
+        cwd: runner,
+        env: { ...env, BEFORE_SHA: before, GITHUB_SHA: head },
+        encoding: 'utf8',
+      });
+      return { status, output: stdout + stderr };
+    };
+    beforeEach(() => {
+      runner = `${repository}-runner`;
+    });
+    afterEach(() => rmSync(runner, { recursive: true, force: true }));
+
+    it('runs before anything is installed, with the commit before the push', () => {
+      expect(start).toBeGreaterThan(-1);
+      expect(start).toBeLessThan(lines.findIndex((line) => line.includes('pnpm install')));
+      expect(step).toContain("        if: github.event_name == 'push'");
+      expect(step).toContain('          BEFORE_SHA: ${{ github.event.before }}');
+      if (process.platform === 'win32') expect(existsSync(bash)).toBe(true);
+    });
+
+    it('compares with the commit before the push, over several commits', () => {
+      writeFileSync(file('0001_first.up.sql'), 'SELECT 9;\n');
+      commit();
+      writeFileSync(join(repository, 'other.txt'), 'two\n');
+      commit();
+      const { status, output } = push(base);
+      expect(status).not.toBe(0);
+      expect(output).toContain(`${directory}/0001_first.up.sql: edited`);
+      git('checkout', '--quiet', base, '--', directory);
+      commit();
+      expect(push(base)).toMatchObject({ status: 0 });
+    });
+
+    it('compares with the parent commit when the hash is all zero', () => {
+      writeFileSync(file('0002_second.down.sql'), 'SELECT 9;\n');
+      commit();
+      const { status, output } = push('0'.repeat(40));
+      expect(status).not.toBe(0);
+      expect(output).toContain(`${directory}/0002_second.down.sql: edited`);
+      writeFileSync(join(repository, 'other.txt'), 'two\n');
+      commit();
+      expect(push('0'.repeat(40)).output).toContain('4 existing migration files unchanged, 0 new.');
+    });
+
+    it('passes for the first commit and fails for a hash that is not there', () => {
+      expect(push('0'.repeat(40))).toMatchObject({ status: 0 });
+      expect(push('1'.repeat(40)).status).not.toBe(0);
+    });
   });
 });

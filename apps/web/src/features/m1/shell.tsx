@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useId,
@@ -51,8 +52,9 @@ import { sessionEndedPath } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { useBranches } from './clinic-data';
 import { clinicNavigation, groupNavigation, roleLabel } from './permissions';
-import { useLogout, useMe } from './session';
-import { BackLink, LoadError, ReadError, Unavailable, useSingleFlightSubmit } from './ui';
+import { useMe } from './session';
+import { SignOutDialog } from './sign-out';
+import { BackLink, LoadError, ReadError, Unavailable } from './ui';
 
 type Account = components['schemas']['MeResponseDto'];
 type Membership = Account['memberships'][number];
@@ -276,10 +278,9 @@ function initials(name: string) {
 }
 
 function AccountMenu({ account, showRoles }: { account: Account; showRoles: boolean }) {
-  const logout = useLogout();
-  const runSubmit = useSingleFlightSubmit();
   const menu = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => {
@@ -290,57 +291,63 @@ function AccountMenu({ account, showRoles }: { account: Account; showRoles: bool
     return () => document.removeEventListener('pointerdown', close);
   }, [open]);
   return (
-    <details
-      ref={menu}
-      className="relative ml-auto"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !event.currentTarget.open) return;
-        event.preventDefault();
-        event.currentTarget.open = false;
-        event.currentTarget.querySelector('summary')?.focus();
-      }}
-    >
-      <summary className="grid size-11 cursor-pointer list-none place-items-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true">{initials(account.user.fullName)}</span>
-        <span className="sr-only">Your account, {account.user.fullName}</span>
-      </summary>
-      <div className="absolute right-0 z-20 mt-2 grid max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-2 text-sm shadow-lg">
-        <p className="m-0 px-3 py-1 wrap-anywhere">
-          <strong className="block font-semibold">{account.user.fullName}</strong>
-          <span className="text-muted-foreground">{account.user.email}</span>
-        </p>
-        <Separator />
-        {showRoles && open && (
-          <>
-            <AssignedRoles />
-            <Separator />
-          </>
-        )}
-        {account.user.isPlatformAdmin && (
-          <Link className={menuItem} href="/admin/organizations">
-            <Building2 aria-hidden="true" />
-            Platform administration
-          </Link>
-        )}
-        {!account.user.isPlatformAdmin && !!account.patientProfiles?.length && (
-          <Link className={menuItem} href="/portal">
-            <Video aria-hidden="true" />
-            My video visits
-          </Link>
-        )}
-        <Button
-          type="button"
-          tone="ghost"
-          className="justify-start gap-2.5 px-3"
-          disabled={logout.isPending}
-          onClick={() => void runSubmit(() => logout.mutateAsync())}
-        >
-          <LogOut aria-hidden="true" /> Sign out
-        </Button>
-        {logout.isError && <LoadError error={logout.error} />}
-      </div>
-    </details>
+    <>
+      <details
+        ref={menu}
+        className="relative ml-auto"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return;
+          event.preventDefault();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }}
+      >
+        <summary className="grid size-11 cursor-pointer list-none place-items-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true">{initials(account.user.fullName)}</span>
+          <span className="sr-only">Your account, {account.user.fullName}</span>
+        </summary>
+        <div className="absolute right-0 z-20 mt-2 grid max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-2 text-sm shadow-lg">
+          <p className="m-0 px-3 py-1 wrap-anywhere">
+            <strong className="block font-semibold">{account.user.fullName}</strong>
+            <span className="text-muted-foreground">{account.user.email}</span>
+          </p>
+          <Separator />
+          {showRoles && open && (
+            <>
+              <AssignedRoles />
+              <Separator />
+            </>
+          )}
+          {account.user.isPlatformAdmin && (
+            <Link className={menuItem} href="/admin/organizations">
+              <Building2 aria-hidden="true" />
+              Platform administration
+            </Link>
+          )}
+          {!account.user.isPlatformAdmin && !!account.patientProfiles?.length && (
+            <Link className={menuItem} href="/portal">
+              <Video aria-hidden="true" />
+              My video visits
+            </Link>
+          )}
+          <Button
+            type="button"
+            tone="ghost"
+            className="justify-start gap-2.5 px-3"
+            onClick={() => {
+              // The menu closes, so the dialog gives focus back to the button that opened it.
+              menu.current?.querySelector('summary')?.focus();
+              if (menu.current) menu.current.open = false;
+              setSigningOut(true);
+            }}
+          >
+            <LogOut aria-hidden="true" /> Sign out
+          </Button>
+        </div>
+      </details>
+      {signingOut && <SignOutDialog onClose={() => setSigningOut(false)} />}
+    </>
   );
 }
 
@@ -394,7 +401,8 @@ function SignedIn({ children }: { children: (account: Account) => ReactNode }) {
   return (
     <div className="min-h-svh bg-background text-foreground">
       {account.data ? (
-        children(account.data)
+        // Another person can sign in from another tab. Nothing on this page carries over to them.
+        <Fragment key={account.data.user.id}>{children(account.data)}</Fragment>
       ) : (
         <main className={`${mainClass} mx-auto max-w-6xl`}>
           {account.isError ? (
