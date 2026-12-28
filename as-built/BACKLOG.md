@@ -6,8 +6,10 @@
 - **D71 · Counts on platform pages.** The design has no statistics there because the API provides none. Counts need a reviewed endpoint first.
 - **D71 · Real-phone check.** Open the portal and the video room on a phone with a home indicator. Automated tests use Chromium at phone sizes, where the safe-area insets are zero.
 - **R6-14 · Pending signup at another clinic.** Repeating an unverified signup at B rotates the password but retains clinic A's chart, details and link. Consider offering B after verification or naming A in the email. Keep R6-V9 as recorded.
-- **Done in the performance slice · Merged migration CI guard.** CI compares existing migrations with the pull request base commit. [D72](adr/D72-chart-pages.md#docker-and-ci)
+- **Done in the performance slice · Merged migration CI guard.** CI compares existing migrations with the pull request base commit, and since D73 with the commit before a push to master. [D72](adr/D72-chart-pages.md#docker-and-ci)
 - **D67 · Branch name in the cancellation preview.** Show the branch name for each visit before deactivation or duplicate marking. The preview covers every branch but shows only the time, zone and visit mode. [D67](adr/D67-inactive-charts.md)
+- **D73 · Reactivating a duplicate.** A chart marked as a duplicate by mistake cannot be reactivated in the app. Undoing it also has to consider a portal link that moved to the surviving chart. [D73](adr/D73-review-fixes-and-reactivation.md)
+- **D73 · Browser cache of doctor schedules, members and the audit log.** These reads never had `gcTime: 0` and stay in memory for up to five minutes after leaving a screen. They are removed at sign-out and when the user changes. Consider the same setting there.
 - **Two `demo:setup` runs started together.** On a slow machine the waiting run can reach the 10 s statement timeout while the first holds the setup lock. It fails before it writes anything and can be repeated. Consider a longer wait or a clear "already running" message. [M7 verification](M7_VERIFICATION.md#full-test-runs)
 - **A46-F04 · Appointment picker and cancelled-visit badge.** Add both when the invoice builder supports appointment links under D62.
 

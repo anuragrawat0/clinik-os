@@ -4,6 +4,7 @@ import { deactivatePatientInput, markDuplicateInput, patientReasonCode } from '@
 import { useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
+import { DialogClose } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { Dialog, LoadError, Notice } from '@/features/m1/ui';
@@ -127,16 +128,23 @@ export function MarkDuplicateForm({
       {confirm && (
         <Dialog title="Mark duplicate" busy={disabled} onClose={() => setConfirm(false)}>
           <CancellationWarning preview={preview} />
-          <Button
-            type="button"
-            disabled={disabled || !preview.data || preview.isFetching || preview.isError}
-            onClick={() => {
-              setConfirm(false);
-              onMark({ existingPatientId });
-            }}
-          >
-            Confirm cancellation and mark duplicate
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <DialogClose asChild>
+              <Button type="button" tone="quiet" disabled={disabled}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button
+              type="button"
+              disabled={disabled || !preview.data || preview.isFetching || preview.isError}
+              onClick={() => {
+                setConfirm(false);
+                onMark({ existingPatientId });
+              }}
+            >
+              Confirm cancellation and mark duplicate
+            </Button>
+          </div>
         </Dialog>
       )}
     </form>

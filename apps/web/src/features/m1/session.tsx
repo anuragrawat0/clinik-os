@@ -8,6 +8,7 @@ import { checkResponse, responseData } from '@/lib/api-client/problems';
 export const meKey = ['auth', 'me'] as const;
 
 export function useMe() {
+  const cache = useQueryClient();
   return useQuery({
     queryKey: meKey,
     gcTime: 0,
@@ -15,7 +16,11 @@ export function useMe() {
     staleTime: 0,
     queryFn: async ({ signal }) => {
       const result = await apiClient.GET('/api/v1/auth/me', { signal });
-      return result.response.status === 401 ? null : responseData(result);
+      const account = result.response.status === 401 ? null : responseData(result);
+      const previous = cache.getQueryData<typeof account>(meKey);
+      if (previous && previous.user.id !== account?.user.id)
+        cache.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== meKey[0] });
+      return account;
     },
   });
 }

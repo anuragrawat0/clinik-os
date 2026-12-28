@@ -2,6 +2,7 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
+import { ResultLabel, resultValue } from '@/features/emr/result-value';
 import { LoadError, useSingleFlightSubmit } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
@@ -201,11 +202,10 @@ export function Labs({
                   {when(lab.effectiveAt, timezone)}
                 </p>
               </div>
-              <p className="max-w-[40vw] text-right text-lg font-semibold">
-                {[lab.valueNumeric, lab.valueText, lab.unit, lab.interpretation]
-                  .filter(Boolean)
-                  .join(' ')}
-              </p>
+              <div className="grid max-w-[40vw] justify-items-end gap-1">
+                <p className="text-right text-lg font-semibold">{resultValue(lab)}</p>
+                <ResultLabel value={lab.interpretation} />
+              </div>
               {(lab.referenceLow || lab.referenceHigh) && (
                 <p className="col-span-2 text-sm text-muted-foreground">
                   Reference range {lab.referenceLow ?? '—'} to {lab.referenceHigh ?? '—'}

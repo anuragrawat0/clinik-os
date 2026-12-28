@@ -6,8 +6,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { symbols, type DestinationStream } from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
+import { logger } from '../../src/core/logging/logger';
 import { seedDirectory } from '../../src/modules/fhir-import/seed';
 import { S3Storage } from '../../src/modules/files/storage';
 import { organizationA, organizationB } from '../db/harness';
@@ -602,11 +604,13 @@ describe('M3 audit probes', () => {
     );
 
     const output: string[] = [];
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((data: unknown) => {
-      output.push(String(data));
-      return true;
+    // The logger writes to its own stream, not through process.stdout.
+    const stream = Reflect.get(logger, symbols.streamSym) as DestinationStream;
+    const write = vi.spyOn(stream, 'write').mockImplementation((line) => {
+      output.push(line);
     });
     const problems: unknown[] = [];
+    let known = '';
     try {
       const labOrder = await order(visit.path);
       const resultPath = `${visit.path}/lab-orders/${labOrder.id}/tests/${labOrder.tests[0].id}/results`;
@@ -651,13 +655,18 @@ describe('M3 audit probes', () => {
         .call('patch', `${visit.path}/patient-summary`, author.cookie)
         .send({ text: sentinel.summary })
         .expect(200);
-      await http.call('get', `${org}/patients/${patientId}/chart`, colleague.cookie).expect(200);
+      const read = await http
+        .call('get', `${org}/patients/${patientId}/chart`, colleague.cookie)
+        .expect(200);
+      known = read.headers['x-request-id'];
     } finally {
-      stdout.mockRestore();
+      write.mockRestore();
     }
     const { rows } = await http.harness.adminPool.query(
       'SELECT action, metadata, resource_type FROM audit_logs',
     );
+    expect(known).not.toBe('');
+    expect(output.join('')).toContain(`"id":"${known}","method":"GET"`);
     const captured = JSON.stringify([output, problems, rows]);
     for (const secret of Object.values(sentinel))
       expect(captured.includes(secret), secret).toBe(false);

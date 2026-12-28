@@ -7,15 +7,16 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client/client';
 import { isForbiddenResponse, responseData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
 import { clinicKey, clinicParams, useMembers } from './clinic-data';
 import { hasPermission } from './permissions';
+import { KeptRows } from './kept-rows';
+import { useRowScope } from './row-scope';
 import { useClinic } from './shell';
-import { Empty, Heading, LoadMore, ReadError, Unavailable, textField } from './ui';
+import { Empty, Heading, LoadMore, Unavailable, textField } from './ui';
 
 type Filters = { actorId?: string; action?: string; from?: string; to?: string };
 const asInstant = (value: string) => (value ? new Date(value).toISOString() : undefined);
@@ -57,6 +58,7 @@ function Events() {
   const orgId = useClinic().membership.organizationId;
   const [filters, setFilters] = useState<Filters>({});
   const members = useMembers(orgId);
+  const scope = useRowScope();
   const audit = useInfiniteQuery({
     queryKey: [...clinicKey(orgId), 'audit', filters],
     initialPageParam: undefined as string | undefined,
@@ -120,59 +122,71 @@ function Events() {
           Clear
         </Button>
       </form>
-      {audit.isPending && <LoadingSkeleton label="Loading audit events…" />}
-      {audit.isError && !audit.data && <ReadError error={audit.error} />}
-      {audit.isSuccess && !items.length && <Empty>No audit events match these filters.</Empty>}
-      {items.length > 0 && (
-        <Table stack aria-label="Audit events">
-          <thead>
-            <TableRow>
-              {['Time', 'Action', 'Actor', 'Resource', 'Outcome', 'Changed fields'].map((name) => (
-                <TableHead key={name} scope="col">
-                  {name}
-                </TableHead>
-              ))}
-            </TableRow>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell place="detail">
-                  <time dateTime={item.occurredAt}>
-                    {eventTime
-                      .formatToParts(new Date(item.occurredAt))
-                      .map(({ type, value }) => (type === 'timeZoneName' ? eventTimeZone : value))
-                      .join('')}
-                  </time>
-                </TableCell>
-                <TableCell place="title" className="font-semibold wrap-anywhere">
-                  {item.action}
-                </TableCell>
-                <TableCell label="Actor">{actorDisplay(item)}</TableCell>
-                <TableCell label="Resource">
-                  {item.resourceType}
-                  {item.resourceId && (
-                    <div className="text-muted-foreground wrap-anywhere">{item.resourceId}</div>
-                  )}
-                </TableCell>
-                <TableCell place="value">
-                  <Badge className="capitalize">{item.outcome}</Badge>
-                </TableCell>
-                <TableCell label="Changed fields" className="wrap-anywhere">
-                  {item.changedFields?.join(', ') || '—'}
-                </TableCell>
-              </TableRow>
-            ))}
-          </tbody>
-        </Table>
-      )}
-      {audit.hasNextPage && (
-        <LoadMore
-          load={() => void audit.fetchNextPage()}
-          busy={audit.isFetchingNextPage}
-          error={audit.isFetchNextPageError ? audit.error : null}
-        />
-      )}
+      <KeptRows scope={scope} queries={[audit]} loading="Loading audit events…">
+        {audit.data && (
+          <>
+            {audit.isSuccess && !items.length && (
+              <Empty>No audit events match these filters.</Empty>
+            )}
+            {items.length > 0 && (
+              <Table stack aria-label="Audit events">
+                <thead>
+                  <TableRow>
+                    {['Time', 'Action', 'Actor', 'Resource', 'Outcome', 'Changed fields'].map(
+                      (name) => (
+                        <TableHead key={name} scope="col">
+                          {name}
+                        </TableHead>
+                      ),
+                    )}
+                  </TableRow>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell place="detail">
+                        <time dateTime={item.occurredAt}>
+                          {eventTime
+                            .formatToParts(new Date(item.occurredAt))
+                            .map(({ type, value }) =>
+                              type === 'timeZoneName' ? eventTimeZone : value,
+                            )
+                            .join('')}
+                        </time>
+                      </TableCell>
+                      <TableCell place="title" className="font-semibold wrap-anywhere">
+                        {item.action}
+                      </TableCell>
+                      <TableCell label="Actor">{actorDisplay(item)}</TableCell>
+                      <TableCell label="Resource">
+                        {item.resourceType}
+                        {item.resourceId && (
+                          <div className="text-muted-foreground wrap-anywhere">
+                            {item.resourceId}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell place="value">
+                        <Badge className="capitalize">{item.outcome}</Badge>
+                      </TableCell>
+                      <TableCell label="Changed fields" className="wrap-anywhere">
+                        {item.changedFields?.join(', ') || '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+            {audit.hasNextPage && (
+              <LoadMore
+                load={() => void audit.fetchNextPage()}
+                busy={audit.isFetchingNextPage}
+                error={audit.isFetchNextPageError ? audit.error : null}
+              />
+            )}
+          </>
+        )}
+      </KeptRows>
     </>
   );
 }

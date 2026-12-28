@@ -11,6 +11,8 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useBranches } from '@/features/m1/clinic-data';
 import { canManageBranch } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { useClinic } from '@/features/m1/shell';
 import { FormDialog, ReadError, textField } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
@@ -252,6 +254,7 @@ function SlotPreview({ path, branch, now }: { path: DoctorPath; branch: Branch; 
   const timezone = canonicalTimeZone(branch.timezone);
   const from = now.toISOString();
   const to = weekEnd(now, timezone).toISOString();
+  const scope = useRowScope(path.doctorId);
   const slots = useQuery({
     queryKey: [...availabilityKey(path), 'slots', branch.id, from, to],
     queryFn: async ({ signal }) =>
@@ -276,40 +279,40 @@ function SlotPreview({ path, branch, now }: { path: DoctorPath; branch: Branch; 
     <Card className="grid gap-3" aria-label="Free slots">
       <CardTitle>Free slots for the next 7 days</CardTitle>
       <p className="m-0 text-sm text-muted-foreground">{timezone}</p>
-      {slots.isPending && <LoadingSkeleton label="Loading free slots." />}
-      {slots.isError && <ReadError error={slots.error} />}
-      {slots.isSuccess &&
-        (slots.data.items.length ? (
-          <div className="grid gap-3">
-            {groupSlots(slots.data.items, timezone).map(([date, items]) => (
-              <div key={date}>
-                <h3 className="m-0 text-sm font-semibold">
-                  {day.format(new Date(`${date}T12:00:00Z`))}
-                </h3>
-                <ul className="divide-y divide-border pt-1">
-                  {mergeFreeSlots(items).map(({ start, end, slotMinutes, visitMode, slots }) => (
-                    <li key={start}>
-                      <details>
-                        <summary className="cursor-pointer py-3">
-                          {time(start)} – {time(end)} · {slotMinutes}-min slots · {slots.length}{' '}
-                          free
-                          {visitMode !== 'both' &&
-                            (visitMode === 'video' ? ' · Video' : ' · In person')}{' '}
-                          <span className="ml-1 font-medium text-primary">Show slots</span>
-                        </summary>
-                        <p className="pb-3 pl-4 text-muted-foreground">
-                          {slots.map((start) => time(start)).join(' · ')}
-                        </p>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">No free slots in this period.</p>
-        ))}
+      <KeptRows scope={scope} queries={[slots]} loading="Loading free slots.">
+        {slots.isSuccess &&
+          (slots.data.items.length ? (
+            <div className="grid gap-3">
+              {groupSlots(slots.data.items, timezone).map(([date, items]) => (
+                <div key={date}>
+                  <h3 className="m-0 text-sm font-semibold">
+                    {day.format(new Date(`${date}T12:00:00Z`))}
+                  </h3>
+                  <ul className="divide-y divide-border pt-1">
+                    {mergeFreeSlots(items).map(({ start, end, slotMinutes, visitMode, slots }) => (
+                      <li key={start}>
+                        <details>
+                          <summary className="cursor-pointer py-3">
+                            {time(start)} – {time(end)} · {slotMinutes}-min slots · {slots.length}{' '}
+                            free
+                            {visitMode !== 'both' &&
+                              (visitMode === 'video' ? ' · Video' : ' · In person')}{' '}
+                            <span className="ml-1 font-medium text-primary">Show slots</span>
+                          </summary>
+                          <p className="pb-3 pl-4 text-muted-foreground">
+                            {slots.map((start) => time(start)).join(' · ')}
+                          </p>
+                        </details>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No free slots in this period.</p>
+          ))}
+      </KeptRows>
     </Card>
   );
 }
@@ -353,7 +356,6 @@ export function DoctorAvailability({ orgId, doctor }: { orgId: string; doctor: D
               )}
             </FormField>
             <WeeklyHours
-              key={branch.id}
               path={path}
               branchId={branch.id}
               today={branchDate(now, branch.timezone)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { labDecimal, labReferenceRangeInverted } from '@clinik/shared';
+import { labDecimal, labInterpretationConflict, labReferenceRangeInverted } from '@clinik/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
@@ -14,6 +14,7 @@ import { problemFieldErrors, problemMessage, resourceData } from '@/lib/api-clie
 import type { components } from '@/lib/api-client/schema';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
 import { clinicalParams, clinicalTime, encounterPath } from './emr-data';
+import { ResultLabel, resultValue } from './result-value';
 
 type Observation = components['schemas']['ObservationDto'];
 type LabResultInput = components['schemas']['LabResultInputDto'];
@@ -56,6 +57,21 @@ function validateResult(data: FormData, hasReport: boolean): FieldErrors {
   if (labReferenceRangeInverted(textField(data, 'referenceLow'), textField(data, 'referenceHigh')))
     errors.referenceHigh = invalidResultMessages.INVALID_REFERENCE_RANGE;
   return errors;
+}
+
+const conflictMessages = {
+  below: 'below the reference range',
+  within: 'within the reference range',
+  above: 'above the reference range',
+} as const;
+
+/** What to say when the numbers and the chosen label disagree. It never blocks saving. */
+function labelWarning(value: string, low: string, high: string, label: string) {
+  const conflict = labInterpretationConflict(value, low, high, label);
+  return (
+    conflict &&
+    `Check the interpretation: this result is ${conflictMessages[conflict]}, but “${label}” is selected. You can still save it.`
+  );
 }
 
 function resultFieldErrors(error: unknown): FieldErrors {
@@ -189,6 +205,14 @@ function ResultForm({
   const hydrated = useHydrated();
   const [progress, setProgress] = useState<number>();
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [warning, setWarning] = useState(() =>
+    labelWarning(
+      result?.valueNumeric ?? '',
+      result?.referenceLow ?? '',
+      result?.referenceHigh ?? '',
+      result?.interpretation ?? '',
+    ),
+  );
   const uploaded = useRef<string>(undefined);
   const save = useMutation({
     gcTime: 0,
@@ -254,6 +278,13 @@ function ResultForm({
       method="post"
       autoComplete="off"
       className="grid gap-3 rounded-lg bg-card p-4"
+      onChange={(event) => {
+        const data = new FormData(event.currentTarget);
+        const [value, low, high, label] = [...numericFields, 'interpretation'].map((name) =>
+          textField(data, name),
+        ) as [string, string, string, string];
+        setWarning(labelWarning(value, low, high, label));
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (!hydrated) return;
@@ -299,22 +330,31 @@ function ResultForm({
           )}
         </FormField>
       ))}
-      <FormField label="Interpretation" error={fieldErrors.interpretation}>
-        {(props) => (
-          <Select
-            {...props}
-            name="interpretation"
-            defaultValue={result?.interpretation ?? ''}
-            disabled={save.isPending}
-            onChange={() => clearFieldError('interpretation')}
-          >
-            <option value="">Select interpretation</option>
-            {interpretations.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </Select>
-        )}
-      </FormField>
+      <div>
+        <FormField label="Interpretation" error={fieldErrors.interpretation}>
+          {(props) => (
+            <Select
+              {...props}
+              name="interpretation"
+              defaultValue={result?.interpretation ?? ''}
+              disabled={save.isPending}
+              onChange={() => clearFieldError('interpretation')}
+            >
+              <option value="">Select interpretation</option>
+              {interpretations.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </Select>
+          )}
+        </FormField>
+        <div role="status">
+          {warning && (
+            <p className="mt-3 rounded-md bg-warning px-3.5 py-3 text-sm leading-5 text-warning-foreground">
+              {warning}
+            </p>
+          )}
+        </div>
+      </div>
       <FormField label="Lab report (PDF, PNG or JPEG)" error={fieldErrors.fileId}>
         {(props) => (
           <Input
@@ -382,11 +422,10 @@ export function ResultDetails({
 }) {
   return (
     <div className="grid gap-1">
-      <p className="font-medium wrap-anywhere">
-        {[result.valueNumeric, result.valueText].filter((value) => value !== null).join(' · ')}{' '}
-        {result.unit}
-        {result.interpretation && <> · {result.interpretation}</>}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <p className="min-w-0 font-medium wrap-anywhere">{resultValue(result)}</p>
+        <ResultLabel value={result.interpretation} />
+      </div>
       {(result.referenceLow !== null || result.referenceHigh !== null) && (
         <p className="text-muted-foreground">
           Reference range {result.referenceLow ?? '—'} to {result.referenceHigh ?? '—'}

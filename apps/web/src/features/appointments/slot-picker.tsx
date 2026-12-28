@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
 import {
   branchDate,
   clockFormatter,
   groupSlots,
   mergeFreeSlots,
 } from '@/features/doctors/availability-time';
-import { ReadError } from '@/features/m1/ui';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { calendarToday, displayDay, type Mode, useBookableSlots } from './appointment-data';
 
 export type SlotSelection = { date: string; mode: Mode; startsAt: string };
@@ -40,6 +40,7 @@ export function SlotPicker({
   doctorId: string;
 }) {
   const clock = clockFormatter(timezone);
+  const scope = useRowScope(doctorId);
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -72,53 +73,51 @@ export function SlotPicker({
           )}
         </FormField>
       </div>
-      {doctorId && selection.date && slots.isPending && (
-        <LoadingSkeleton label="Loading available times" />
-      )}
-      {slots.isError && <ReadError error={slots.error} />}
-      {slots.data && (
-        <div className="grid gap-2" aria-label="Available times">
-          {slots.data.items.length === 0 && (
-            <p className="text-muted-foreground">No available times on this date.</p>
-          )}
-          {groupSlots(slots.data.items, timezone)
-            .filter(([day]) => day === selection.date)
-            .map(([day, items]) => (
-              <section key={day} aria-label={displayDay(day)} className="grid gap-2">
-                <strong>{displayDay(day)}</strong>
-                {mergeFreeSlots(items).map((range) => (
-                  <div
-                    key={`${range.start}/${range.end}`}
-                    className="grid gap-2 rounded-lg bg-panel p-3.5"
-                  >
-                    <span className="text-muted-foreground">
-                      {clock(range.start)} to {clock(range.end)} · {range.slotMinutes} min
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {[...new Set(range.slots)].map((time) => {
-                        const selected =
-                          selection.startsAt && Date.parse(selection.startsAt) === time;
-                        return (
-                          <Button
-                            key={time}
-                            type="button"
-                            tone={selected ? 'primary' : 'quiet'}
-                            aria-pressed={!!selected}
-                            onClick={() =>
-                              onChange({ ...selection, startsAt: new Date(time).toISOString() })
-                            }
-                          >
-                            {clock(time)}
-                          </Button>
-                        );
-                      })}
+      <KeptRows scope={scope} queries={[slots]} loading="Loading available times">
+        {slots.data && (
+          <div className="grid gap-2" aria-label="Available times">
+            {slots.data.items.length === 0 && (
+              <p className="text-muted-foreground">No available times on this date.</p>
+            )}
+            {groupSlots(slots.data.items, timezone)
+              .filter(([day]) => day === selection.date)
+              .map(([day, items]) => (
+                <section key={day} aria-label={displayDay(day)} className="grid gap-2">
+                  <strong>{displayDay(day)}</strong>
+                  {mergeFreeSlots(items).map((range) => (
+                    <div
+                      key={`${range.start}/${range.end}`}
+                      className="grid gap-2 rounded-lg bg-panel p-3.5"
+                    >
+                      <span className="text-muted-foreground">
+                        {clock(range.start)} to {clock(range.end)} · {range.slotMinutes} min
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {[...new Set(range.slots)].map((time) => {
+                          const selected =
+                            selection.startsAt && Date.parse(selection.startsAt) === time;
+                          return (
+                            <Button
+                              key={time}
+                              type="button"
+                              tone={selected ? 'primary' : 'quiet'}
+                              aria-pressed={!!selected}
+                              onClick={() =>
+                                onChange({ ...selection, startsAt: new Date(time).toISOString() })
+                              }
+                            >
+                              {clock(time)}
+                            </Button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </section>
-            ))}
-        </div>
-      )}
+                  ))}
+                </section>
+              ))}
+          </div>
+        )}
+      </KeptRows>
     </>
   );
 }

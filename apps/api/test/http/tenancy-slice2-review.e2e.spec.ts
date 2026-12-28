@@ -1384,6 +1384,7 @@ interface RouteFixture {
   pendingVerificationId: string;
   pendingDuplicateId: string;
   deactivatePatientId: string;
+  reactivatePatientId: string;
   policyId: string;
   appointments: Record<string, string>;
   appointmentSeriesId: string;
@@ -1797,6 +1798,11 @@ const routeCases: Record<string, RouteCase> = {
     resourceKeys: ['deactivatePatientId'],
     body: () => ({ reasonCode: 'registered_in_error' }),
   },
+  [`POST ${orgPrefix}/patients/:patientId/reactivate`]: {
+    permission: 'patient.deactivate',
+    status: 200,
+    resourceKeys: ['reactivatePatientId'],
+  },
   [`GET ${orgPrefix}/patients/:patientId/insurance-policies`]: {
     permission: 'patient.demographics',
     status: 200,
@@ -2126,6 +2132,7 @@ async function makeRouteFixture(
   const pendingVerificationId = randomUUID();
   const pendingDuplicateId = randomUUID();
   const deactivatePatientId = randomUUID();
+  const reactivatePatientId = randomUUID();
   const policyId = randomUUID();
   await harness.adminPool.query(
     `INSERT INTO doctors (id, organization_id, user_id, display_name)
@@ -2142,6 +2149,7 @@ async function makeRouteFixture(
     pendingVerificationId,
     pendingDuplicateId,
     deactivatePatientId,
+    reactivatePatientId,
   ]) {
     await harness.adminPool.query(
       `INSERT INTO patients (id, organization_id, mrn, first_name, last_name, date_of_birth)
@@ -2149,6 +2157,14 @@ async function makeRouteFixture(
       [id, orgId],
     );
   }
+  await harness.adminPool.query("UPDATE patients SET status = 'inactive' WHERE id = $1", [
+    reactivatePatientId,
+  ]);
+  await harness.adminPool.query(
+    `INSERT INTO audit_logs (organization_id, actor_type, action, resource_type, resource_id, patient_id, outcome, metadata)
+     VALUES ($1, 'system', 'patient.deactivated', 'patient', $2::text, $2::uuid, 'success', '{"reasonCode":"other"}')`,
+    [orgId, reactivatePatientId],
+  );
   await harness.adminPool.query(
     `INSERT INTO insurance_policies (id, organization_id, patient_id, payer_name, member_id)
      VALUES ($1, $2, $3, 'Fixture Payer', 'FIXTURE')`,
@@ -2334,6 +2350,7 @@ async function makeRouteFixture(
     pendingVerificationId,
     pendingDuplicateId,
     deactivatePatientId,
+    reactivatePatientId,
     policyId,
     appointments: appointmentIds,
     appointmentSeriesId,
@@ -2482,7 +2499,9 @@ function exerciseRoute(key: string, cookie: string, fixture: RouteFixture) {
           ? fixture.pendingDuplicateId
           : pattern.endsWith('/deactivate')
             ? fixture.deactivatePatientId
-            : fixture.registryPatientId,
+            : pattern.endsWith('/reactivate')
+              ? fixture.reactivatePatientId
+              : fixture.registryPatientId,
     )
     .replace(
       ':id',

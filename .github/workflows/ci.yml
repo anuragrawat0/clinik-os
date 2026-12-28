@@ -24,6 +24,23 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node scripts/check-migrations.mjs "$BASE_SHA"
 
+      - name: Check that pushed migrations are unchanged
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          # An all-zero hash means the push created the branch. Compare with the parent commit.
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            git fetch --no-tags --deepen=1 origin "$GITHUB_SHA"
+            if ! BEFORE_SHA="$(git rev-parse --verify --quiet HEAD^)"; then
+              echo "The first commit has no earlier migrations."
+              exit 0
+            fi
+          else
+            git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
+          fi
+          node scripts/check-migrations.mjs "$BEFORE_SHA"
+
       - name: Install pinned pnpm before enabling the setup-node cache
         uses: pnpm/action-setup@v4
         with:

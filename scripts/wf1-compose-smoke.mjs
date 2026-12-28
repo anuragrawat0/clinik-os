@@ -83,6 +83,10 @@ async function signOut(page, person) {
   }
   await page.locator('summary').filter({ hasText: person.name }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Sign out?' })
+    .getByRole('button', { name: 'Sign out', exact: true })
+    .click();
   await check(page).toHaveURL(`${web}/login`);
 }
 

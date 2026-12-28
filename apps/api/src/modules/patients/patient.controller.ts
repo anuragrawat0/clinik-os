@@ -212,6 +212,26 @@ export class PatientController {
     );
   }
 
+  @Post('patients/:patientId/reactivate')
+  @HttpCode(200)
+  @Require('patient.deactivate')
+  @patientParam()
+  @ApiOkResponse({ type: PatientDto })
+  @ApiConflictResponse({
+    description: 'The patient is active, or was not deactivated for an ordinary reason',
+  })
+  reactivate(
+    @CurrentTenant() actor: TenantOperation,
+    @Param('patientId') id: string,
+    @Req() req: Request,
+  ) {
+    return this.patients.reactivate(
+      actor,
+      tenantResourceId(id),
+      requestMetaFrom(req, this.ipResolver),
+    );
+  }
+
   @Get('patients/:patientId/insurance-policies')
   @Require('patient.demographics')
   @patientParam()

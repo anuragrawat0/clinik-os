@@ -3,9 +3,9 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Card, CardTitle } from '@/components/ui/card';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clockFormatter } from '@/features/doctors/availability-time';
-import { ReadError } from '@/features/m1/ui';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import {
@@ -45,15 +45,18 @@ function Section({
   rows?: number;
   children: (items: Appointment[]) => ReactNode;
 }) {
-  if (query.data)
-    return (
-      <>
-        {query.isError && <ReadError error={query.error} />}
-        {children(query.data)}
-      </>
-    );
-  if (query.isError) return <ReadError error={query.error} />;
-  return <LoadingSkeleton label={loading} rows={rows} />;
+  const scope = useRowScope();
+  return (
+    <KeptRows
+      scope={scope}
+      queries={[query]}
+      loading={loading}
+      rows={rows}
+      className="grid grid-cols-[minmax(0,1fr)] gap-4"
+    >
+      {query.data && children(query.data)}
+    </KeptRows>
+  );
 }
 
 function Tiles({ visits, showModes }: { visits: Appointment[]; showModes: boolean }) {

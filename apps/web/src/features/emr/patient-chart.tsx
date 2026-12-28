@@ -12,6 +12,8 @@ import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useOrganization } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import {
   BackLink,
@@ -319,6 +321,8 @@ const resources: Record<string, string> = {
 
 type AccessItem = components['schemas']['AuditLogPageDto']['items'][number];
 
+const times = (count: number) => `${count} ${count === 1 ? 'time' : 'times'}`;
+
 function groupAccess(items: AccessItem[]) {
   const groups: {
     first: AccessItem;
@@ -379,61 +383,86 @@ function AccessPanel({ orgId, patientId }: { orgId: string; patientId: string })
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
   const items = audit.data?.pages.flatMap((page) => page.items) ?? [];
-  const empty = isProblem(audit.error, 'NOT_FOUND') || (audit.isSuccess && !items.length);
+  const missing = isProblem(audit.error, 'NOT_FOUND');
+  const scope = useRowScope(patientId);
+  const none = (
+    <p className="text-muted-foreground">
+      {filter === 'clinical.read.denied'
+        ? 'No denied clinical reads recorded.'
+        : 'No clinical reads recorded.'}
+    </p>
+  );
   return (
     <Card className="grid gap-3" aria-label="Who accessed this record">
       <FormField label="Clinical access filter">
         {(props) => (
           <Select {...props} value={filter} onChange={(event) => setFilter(event.target.value)}>
             <option value="all">All</option>
-            <option value="clinical.read">Allowed reads</option>
-            <option value="clinical.read.denied">Denied reads</option>
+            <option value="clinical.read">Opened</option>
+            <option value="clinical.read.denied">Blocked</option>
           </Select>
         )}
       </FormField>
       <p className="text-muted-foreground">Clinic time zone · {timezone}</p>
-      {audit.isPending && <LoadingSkeleton label="Loading clinical access history" />}
-      {audit.isError && !empty && <ReadError error={audit.error} />}
-      {empty && (
-        <p className="text-muted-foreground">
-          {filter === 'clinical.read.denied'
-            ? 'No denied clinical reads recorded.'
-            : 'No clinical reads recorded.'}
-        </p>
-      )}
-      <ul className="grid divide-y divide-border">
-        {groupAccess(items).map(({ first, last, resources, count, denied }) => (
-          <li key={first.id} className="grid gap-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-3">
-            <strong>
-              {first.actorLabel === 'Patient (self)'
-                ? first.actorLabel
-                : (first.actorName ?? 'Clinic member')}
-            </strong>
-            <span>
-              {[...resources].join(', ')} · {count} {count === 1 ? 'read' : 'reads'}
-              {denied > 0 && ` (${denied} denied)`}
-            </span>
-            <span>
-              <time dateTime={last.occurredAt}>{clinicalTime(last.occurredAt, timezone)}</time>
-              {last.occurredAt !== first.occurredAt && (
-                <>
-                  {' '}
-                  –{' '}
-                  <time dateTime={first.occurredAt}>
-                    {clinicalTime(first.occurredAt, timezone)}
-                  </time>
-                </>
+      {missing ? (
+        none
+      ) : (
+        <KeptRows
+          scope={scope}
+          queries={[audit]}
+          loading="Loading clinical access history"
+          className="grid gap-3"
+        >
+          {audit.data && (
+            <>
+              {audit.isSuccess && !items.length && none}
+              <ul className="grid divide-y divide-border">
+                {groupAccess(items).map(({ first, last, resources, count, denied }) => (
+                  <li
+                    key={first.id}
+                    className="grid gap-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-3"
+                  >
+                    <strong>
+                      {first.actorLabel === 'Patient (self)'
+                        ? first.actorLabel
+                        : (first.actorName ?? 'Clinic member')}
+                    </strong>
+                    <span>
+                      {[
+                        [...resources].join(', '),
+                        count > denied && `Opened ${times(count - denied)}`,
+                        denied > 0 && `Blocked ${times(denied)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    <span>
+                      <time dateTime={last.occurredAt}>
+                        {clinicalTime(last.occurredAt, timezone)}
+                      </time>
+                      {last.occurredAt !== first.occurredAt && (
+                        <>
+                          {' '}
+                          –{' '}
+                          <time dateTime={first.occurredAt}>
+                            {clinicalTime(first.occurredAt, timezone)}
+                          </time>
+                        </>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {audit.hasNextPage && (
+                <LoadMore
+                  busy={audit.isFetchingNextPage}
+                  error={audit.isFetchNextPageError ? audit.error : undefined}
+                  load={() => void audit.fetchNextPage()}
+                />
               )}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {audit.hasNextPage && (
-        <LoadMore
-          busy={audit.isFetchingNextPage}
-          error={audit.isFetchNextPageError ? audit.error : undefined}
-          load={() => void audit.fetchNextPage()}
-        />
+            </>
+          )}
+        </KeptRows>
       )}
     </Card>
   );
@@ -473,12 +502,15 @@ function OlderRecords({
 
 export function ChartContent({
   chart,
+  revision,
   orgId,
   source,
   reload,
   audit,
 }: {
   chart: Chart;
+  /** When this chart was read. Older records loaded for an earlier read are dropped. */
+  revision: number;
   orgId: string;
   source: ChartSource;
   reload: () => Promise<unknown>;
@@ -487,8 +519,14 @@ export function ChartContent({
   const { patientId } = source;
   const { membership, roles } = useClinic();
   const base = clinicPath(membership.organizationSlug);
-  const olderLabs = useOlderLabs(orgId, source, chart.labsNextCursor);
-  const olderVisits = useOlderVisits(orgId, source, chart.timelineNextCursor);
+  const olderLabs = useOlderLabs(orgId, source, {
+    firstCursor: chart.labsNextCursor,
+    revision,
+  });
+  const olderVisits = useOlderVisits(orgId, source, {
+    firstCursor: chart.timelineNextCursor,
+    revision,
+  });
   const labs = [...(chart.labs ?? []), ...olderLabs.items];
   const timeline = [...chart.timeline, ...olderVisits.items];
   const systolic = chart.vitals?.find((vital) => vital.code === '8480-6');
@@ -679,6 +717,7 @@ function DoctorChart({
     chart.data && (
       <ChartContent
         chart={chart.data}
+        revision={chart.dataUpdatedAt}
         orgId={orgId}
         source={{ patientId }}
         reload={chart.refetch}

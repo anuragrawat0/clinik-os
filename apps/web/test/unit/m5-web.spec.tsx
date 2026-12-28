@@ -479,7 +479,7 @@ describe.skipIf(skipChromiumFixture)('M5 Chromium billing and portal payment', (
       calls,
     );
     const card = page.getByRole('region', { name: 'Invoice INV-000007' });
-    await check(card).toContainText('Balance ₹1,234.50');
+    await check(card).toContainText('Amount due ₹1,234.50');
     await card.getByRole('button', { name: 'Pay' }).dblclick();
     await check.poll(() => new URL(page.url()).pathname).toBe(`/portal/invoices/${invoiceId}/paid`);
     const checkouts = calls.filter(({ path }) => path.endsWith('/checkout'));

@@ -11,3 +11,7 @@ A checked-in or in-progress visit, open encounter, issued invoice or partially p
 An inactive chart cannot start a visit or issue a draft invoice (`422 PATIENT_INACTIVE`). Drafts do not block deactivation and may be deleted. Existing open bills on legacy inactive charts remain payable at the desk. Portal billing still requires an active chart. The [owner count](../LOCAL_DEV_NOTES.md#inactive-chart-counts) is read-only.
 
 Cancelling an appointment does not alter a linked invoice. Staff decide whether to void it where permitted or keep it. The appointment picker and cancellation badge remain together in the [backlog](../BACKLOG.md).
+
+## Amendment · 2026-12-28
+
+An ordinary deactivation can be undone. `POST /patients/:patientId/reactivate` has the same roles, self-action rule and locks as deactivation. Duplicates, deceased patients and charts without a clear recorded reason stay inactive. The visits cancelled at deactivation are not restored, so staff book again what is still needed. See [D73](D73-review-fixes-and-reactivation.md).

@@ -10,10 +10,11 @@ import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { rowLink, Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useOrganization } from '@/features/m1/clinic-data';
 import { hasPermission } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import {
   Empty,
@@ -100,6 +101,7 @@ export function PatientSearch({
     `${searchId}:${submission?.revision ?? 0}`,
     submission?.filters ?? (picker ? null : {}),
   );
+  const scope = useRowScope(picker?.excludedId ?? '');
   const patients =
     search.data?.pages.flatMap(({ items }) =>
       items.filter(({ id }) => id !== picker?.excludedId),
@@ -188,78 +190,76 @@ export function PatientSearch({
         {validation && <Notice alert>{validation}</Notice>}
         {org.isError && <ReadError error={org.error} />}
       </Card>
-      {(!picker || submission) && search.isPending && (
-        <LoadingSkeleton label="Searching patients." />
-      )}
-      {search.isError && !search.isFetchNextPageError && <ReadError error={search.error} />}
-      {search.data && (!search.isError || search.isFetchNextPageError) && (
-        <>
-          {patients.length > 0 ? (
-            <Table stack flush={Boolean(picker)} aria-label="Patient search results">
-              <thead>
-                <TableRow>
-                  <TableHead scope="col">MRN</TableHead>
-                  <TableHead scope="col">Name</TableHead>
-                  <TableHead scope="col">Date of birth</TableHead>
-                  <TableHead scope="col">Status</TableHead>
-                  <TableHead scope="col">Verification</TableHead>
-                  {picker && <TableHead scope="col">Selection</TableHead>}
-                </TableRow>
-              </thead>
-              <tbody>
-                {patients.map((patient) => (
-                  <TableRow key={patient.id}>
-                    <TableHead scope="row" place="title">
-                      {picker ? (
-                        patient.mrn
-                      ) : (
-                        <Link
-                          className={rowLink}
-                          prefetch={false}
-                          href={patientHref(clinic, patient.id)}
-                        >
-                          {patient.mrn}
-                        </Link>
-                      )}
-                    </TableHead>
-                    <TableCell place="detail">{patientName(patient)}</TableCell>
-                    <TableCell label="Date of birth">{patient.dateOfBirth}</TableCell>
-                    <TableCell place={picker ? undefined : 'value'}>
-                      <RegistryBadge value={patient.status} />
-                    </TableCell>
-                    <TableCell place="status">
-                      <RegistryBadge value={patient.verificationStatus} />
-                    </TableCell>
-                    {picker && (
-                      <TableCell place="value">
-                        <Button
-                          type="button"
-                          tone="quiet"
-                          aria-label={`Select ${patient.mrn}`}
-                          aria-pressed={picker.selectedId === patient.id}
-                          disabled={disabled}
-                          onClick={() => picker.onSelect(patient)}
-                        >
-                          {picker.selectedId === patient.id ? 'Selected' : 'Select'}
-                        </Button>
-                      </TableCell>
-                    )}
+      <KeptRows scope={scope} queries={[search]} loading="Searching patients.">
+        {search.data && (!search.isError || search.isFetchNextPageError) && (
+          <>
+            {patients.length > 0 ? (
+              <Table stack flush={Boolean(picker)} aria-label="Patient search results">
+                <thead>
+                  <TableRow>
+                    <TableHead scope="col">MRN</TableHead>
+                    <TableHead scope="col">Name</TableHead>
+                    <TableHead scope="col">Date of birth</TableHead>
+                    <TableHead scope="col">Status</TableHead>
+                    <TableHead scope="col">Verification</TableHead>
+                    {picker && <TableHead scope="col">Selection</TableHead>}
                   </TableRow>
-                ))}
-              </tbody>
-            </Table>
-          ) : search.isSuccess ? (
-            <Empty>No matching patients.</Empty>
-          ) : null}
-          {search.hasNextPage && (
-            <LoadMore
-              load={() => void search.fetchNextPage()}
-              busy={disabled || search.isFetching}
-              error={search.isFetchNextPageError ? search.error : null}
-            />
-          )}
-        </>
-      )}
+                </thead>
+                <tbody>
+                  {patients.map((patient) => (
+                    <TableRow key={patient.id}>
+                      <TableHead scope="row" place="title">
+                        {picker ? (
+                          patient.mrn
+                        ) : (
+                          <Link
+                            className={rowLink}
+                            prefetch={false}
+                            href={patientHref(clinic, patient.id)}
+                          >
+                            {patient.mrn}
+                          </Link>
+                        )}
+                      </TableHead>
+                      <TableCell place="detail">{patientName(patient)}</TableCell>
+                      <TableCell label="Date of birth">{patient.dateOfBirth}</TableCell>
+                      <TableCell place={picker ? undefined : 'value'}>
+                        <RegistryBadge value={patient.status} />
+                      </TableCell>
+                      <TableCell place="status">
+                        <RegistryBadge value={patient.verificationStatus} />
+                      </TableCell>
+                      {picker && (
+                        <TableCell place="value">
+                          <Button
+                            type="button"
+                            tone="quiet"
+                            aria-label={`Select ${patient.mrn}`}
+                            aria-pressed={picker.selectedId === patient.id}
+                            disabled={disabled}
+                            onClick={() => picker.onSelect(patient)}
+                          >
+                            {picker.selectedId === patient.id ? 'Selected' : 'Select'}
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            ) : search.isSuccess ? (
+              <Empty>No matching patients.</Empty>
+            ) : null}
+            {search.hasNextPage && (
+              <LoadMore
+                load={() => void search.fetchNextPage()}
+                busy={disabled || search.isFetching}
+                error={search.isFetchNextPageError ? search.error : null}
+              />
+            )}
+          </>
+        )}
+      </KeptRows>
     </>
   );
 }

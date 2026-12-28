@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { symbols, type DestinationStream } from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HIDE_FROM_PLATFORM_ADMIN } from '../../src/core/access/access';
 import { CLINICAL_READ_RESOURCE } from '../../src/core/access/clinical-read-access';
@@ -602,9 +603,10 @@ describe('M3b HTTP and MinIO', () => {
 
   it('keeps clinical content and fixture identifiers out of logs, problem bodies and audit metadata', async () => {
     const output: string[] = [];
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((data: unknown) => {
-      output.push(String(data));
-      return true;
+    // The logger writes to its own stream, not through process.stdout.
+    const stream = Reflect.get(logger, symbols.streamSym) as DestinationStream;
+    const write = vi.spyOn(stream, 'write').mockImplementation((line) => {
+      output.push(line);
     });
     const db = http.app.get<DatabaseConnection>(DATABASE);
     try {
@@ -633,6 +635,7 @@ describe('M3b HTTP and MinIO', () => {
       const person = sample.entry.find(
         (item: { resource: { resourceType: string } }) => item.resource.resourceType === 'Patient',
       ).resource;
+      expect(output.join('')).toContain(`"id":"${invalid.headers['x-request-id']}","method":"GET"`);
       const captured = JSON.stringify([output, invalid.body, rows]);
       for (const secret of [
         privateName,
@@ -646,7 +649,7 @@ describe('M3b HTTP and MinIO', () => {
         expect(captured.includes(secret)).toBe(false);
       }
     } finally {
-      stdout.mockRestore();
+      write.mockRestore();
     }
   });
 });

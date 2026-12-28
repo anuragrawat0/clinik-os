@@ -502,4 +502,121 @@ describe.skipIf(skipChromiumFixture)('chart pages in Chromium', { timeout: 20_00
       range(40, (n) => `Synthetic result ${n - 2}`),
     );
   });
+
+  /** Reads the chart again, as the browser does when it is back online. The frozen clock moves on. */
+  async function refresh(page: Page, minutes: number) {
+    await page.clock.setFixedTime(new Date(Date.parse(now) + minutes * 60_000));
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('offline'));
+      window.dispatchEvent(new Event('online'));
+    });
+  }
+
+  it.each(places)(
+    'drops older pages after a refresh that ends at the same record in the %s',
+    async (...place) => {
+      const server = chartServer(range(45, lab), range(45, pastVisit));
+      const { page, reads, failures } = await show(place, server);
+      const base = place[2];
+      const labs = card(page, 'Labs');
+      const visits = card(page, 'Encounter timeline');
+      await labs.getByRole('button', { name: 'Show older results' }).click();
+      await visits.getByRole('button', { name: 'Show older visits' }).click();
+      await expect(labs.getByRole('listitem')).toHaveCount(40);
+      await expect(visits.getByRole('listitem')).toHaveCount(40);
+      check(reads).toHaveLength(3);
+
+      // Older records change. The first page and its cursor do not.
+      server.labs = server.labs.map((row, index) =>
+        index === 24 ? { ...row, display: 'Corrected result' } : row,
+      );
+      server.visits = server.visits.filter((_, index) => index !== 24);
+      // Until a refresh succeeds, the older pages still belong to the chart on screen.
+      failures.push('/chart', '/chart');
+      await refresh(page, 1);
+      await expect.poll(() => failures.length, { timeout: 5_000 }).toBeLessThan(2);
+      failures.length = 0;
+      await expect(labs.getByRole('listitem')).toHaveCount(40);
+
+      reads.length = 0;
+      await refresh(page, 2);
+      await expect(labs.getByRole('listitem')).toHaveCount(20);
+      await expect(visits.getByRole('listitem')).toHaveCount(20);
+      await expect(labs.getByRole('status')).toHaveText(
+        'Showing the latest 20 lab results. Older results exist.',
+      );
+      // Nothing older is read, and audited, until the doctor asks again.
+      await page.waitForTimeout(300);
+      check([...new Set(reads)]).toEqual([base]);
+
+      await labs.getByRole('button', { name: 'Show older results' }).click();
+      await visits.getByRole('button', { name: 'Show older visits' }).click();
+      await expect(labs.getByText('Corrected result')).toBeVisible();
+      await expect(labs.getByText('Synthetic result 25', { exact: true })).toHaveCount(0);
+      await expect(visits.getByText('Synthetic facility 25')).toHaveCount(0);
+      check(reads.slice(-2)).toEqual([`${base}/lab-results?cursor=20`, `${base}/visits?cursor=20`]);
+    },
+  );
+
+  it.each([
+    [1440, 400],
+    [1024, 400],
+    [1024, 768],
+  ])('shows the whole End call error in the sticky card at %i by %i px', async (w, h) => {
+    const { page, end, place, failures, untouched } = await joinCall(w, h);
+    const max = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    check(max).toBeGreaterThan(400);
+    await page.evaluate((to) => window.scrollTo(0, to), max / 2);
+    const before = await place();
+    failures.push('end');
+    await end.click();
+    const alert = page.getByRole('alert').filter({ hasText: 'The provider could not close' });
+    await expect(alert).toBeVisible();
+    /** Space left around the message, and whether each line is on top of what is behind it. */
+    const measure = () =>
+      alert.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        const lines = [...text.getClientRects()];
+        return {
+          room: Math.min(
+            box.top,
+            box.left,
+            window.innerWidth - box.right,
+            window.innerHeight - box.bottom,
+          ),
+          inside: Math.min(
+            ...lines.flatMap((line) => [
+              line.top - box.top,
+              line.left - box.left,
+              box.right - line.right,
+              box.bottom - line.bottom,
+            ]),
+          ),
+          covered: lines.filter((line) =>
+            [line.left + 1, line.right - 1].some((x) => {
+              const hit = document.elementFromPoint(x, line.top + line.height / 2);
+              return !hit || !element.contains(hit);
+            }),
+          ).length,
+        };
+      });
+    const visible = async () => {
+      const { room, inside, covered } = await measure();
+      check(room).toBeGreaterThanOrEqual(4);
+      check(inside).toBeGreaterThanOrEqual(0);
+      check(covered).toBe(0);
+      check(await place()).toEqual(before);
+      await expect(end).toBeInViewport({ ratio: 1 });
+      await end.click({ trial: true });
+    };
+    await visible();
+    // Fonts are wider on some systems. The message then takes another line, still in view.
+    await page.addStyleTag({ content: '[role="alert"] { letter-spacing: 1.5px }' });
+    await visible();
+    await untouched();
+  });
 });

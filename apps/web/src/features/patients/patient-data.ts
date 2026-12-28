@@ -83,7 +83,8 @@ export type PatientAction =
   | { kind: 'edit'; body: Schemas['PatientPatchDto'] }
   | { kind: 'verify' }
   | { kind: 'markDuplicate'; body: MarkDuplicateInput }
-  | { kind: 'deactivate'; body: DeactivatePatientInput };
+  | { kind: 'deactivate'; body: DeactivatePatientInput }
+  | { kind: 'reactivate' };
 
 export async function updatePatient(orgId: string, patientId: string, action: PatientAction) {
   const params = patientParams(orgId, patientId);
@@ -107,6 +108,10 @@ export async function updatePatient(orgId: string, patientId: string, action: Pa
           params,
           body: action.body,
         }),
+      );
+    case 'reactivate':
+      return resourceData(
+        await apiClient.POST('/api/v1/orgs/{orgId}/patients/{patientId}/reactivate', { params }),
       );
   }
 }

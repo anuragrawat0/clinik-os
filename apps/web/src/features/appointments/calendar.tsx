@@ -14,6 +14,8 @@ import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { clockFormatter, groupSlots } from '@/features/doctors/availability-time';
 import { MyOpenVisits } from '@/features/emr/lab-workspace';
 import { canManageBranch, hasPermission, hasTodayRole } from '@/features/m1/permissions';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { useRowScope } from '@/features/m1/row-scope';
 import { clinicPath, useClinic } from '@/features/m1/shell';
 import { Empty, Heading, LoadError, LoadMore, ReadError, Unavailable } from '@/features/m1/ui';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
@@ -315,10 +317,20 @@ function BranchSchedule({
   const { membership, roles, user } = useClinic();
   const orgId = membership.organizationId;
   const timezone = canonicalTimeZone(branch.timezone);
-  const [date, setDate] = useState(() => calendarToday(timezone));
-  const [days, setDays] = useState(1);
-  const [booking, setBooking] = useState(false);
-  const [detail, setDetail] = useState<string>();
+  // Another branch starts again at its own today, but this list stays mounted to keep its rows.
+  const initial = {
+    branchId: branch.id,
+    date: calendarToday(timezone),
+    days: 1,
+    booking: false,
+    detail: undefined as string | undefined,
+  };
+  const [chosen, choose] = useState(initial);
+  const view = chosen.branchId === branch.id ? chosen : initial;
+  const { date, days, booking, detail } = view;
+  const change = (next: Partial<typeof initial>) => choose({ ...view, ...next });
+  const setDate = (date: string) => change({ date });
+  const scope = useRowScope(today ? 'today' : 'calendar');
   const opener = useRef<HTMLElement>(null);
   const viewDate = today ? todayDate : date;
   const range = calendarRange(viewDate, timezone, days);
@@ -329,7 +341,7 @@ function BranchSchedule({
   );
   const open = (item: Appointment, element: HTMLElement) => {
     opener.current = element;
-    setDetail(item.id);
+    change({ detail: item.id });
   };
 
   return (
@@ -353,7 +365,7 @@ function BranchSchedule({
                 <Select
                   {...props}
                   value={days}
-                  onChange={(event) => setDays(Number(event.target.value))}
+                  onChange={(event) => change({ days: Number(event.target.value) })}
                 >
                   <option value={1}>Day</option>
                   <option value={7}>Week</option>
@@ -384,7 +396,7 @@ function BranchSchedule({
               disabled={!bookable.length || !date}
               onClick={(event) => {
                 opener.current = event.currentTarget;
-                setBooking(true);
+                change({ booking: true });
               }}
             >
               Book appointment
@@ -392,31 +404,32 @@ function BranchSchedule({
           </div>
         </Card>
       )}
-      {range && (list.isPending || (!today && doctorQuery.isPending)) && (
-        <LoadingSkeleton label="Loading branch appointments" />
-      )}
-      {list.isError && <ReadError error={list.error} />}
-      {!today && doctorQuery.isError && !doctorQuery.isFetchNextPageError && (
-        <ReadError error={doctorQuery.error} />
-      )}
-      {list.data &&
-        (today ? (
-          <TodayAppointments
-            items={list.data}
-            doctors={doctors}
-            timezone={timezone}
-            onOpen={open}
-          />
-        ) : (
-          <CalendarGrid
-            doctors={doctors}
-            items={list.data}
-            date={viewDate}
-            days={days}
-            timezone={timezone}
-            onOpen={open}
-          />
-        ))}
+      <KeptRows
+        scope={scope}
+        queries={today ? [list] : [list, doctorQuery]}
+        loading="Loading branch appointments"
+        className="grid grid-cols-[minmax(0,1fr)] gap-4"
+      >
+        {list.data &&
+          (today || !doctorQuery.isPending) &&
+          (today ? (
+            <TodayAppointments
+              items={list.data}
+              doctors={doctors}
+              timezone={timezone}
+              onOpen={open}
+            />
+          ) : (
+            <CalendarGrid
+              doctors={doctors}
+              items={list.data}
+              date={viewDate}
+              days={days}
+              timezone={timezone}
+              onOpen={open}
+            />
+          ))}
+      </KeptRows>
       {!today && doctorQuery.hasNextPage && (
         <LoadMore
           load={() => void doctorQuery.fetchNextPage()}
@@ -429,7 +442,7 @@ function BranchSchedule({
           branch={{ ...branch, timezone }}
           doctors={bookable}
           date={date < calendarToday(timezone) ? calendarToday(timezone) : date}
-          onClose={() => setBooking(false)}
+          onClose={() => change({ booking: false })}
           returnFocus={opener}
         />
       )}
@@ -438,7 +451,7 @@ function BranchSchedule({
           id={detail}
           doctors={doctors}
           readOnly={today}
-          onClose={() => setDetail(undefined)}
+          onClose={() => change({ detail: undefined })}
           returnFocus={opener}
         />
       )}
@@ -478,7 +491,7 @@ function Schedule({ today }: { today: boolean }) {
       {branches.isPending && <LoadingSkeleton label="Loading branches" />}
       {branches.isError && <ReadError error={branches.error} />}
       {branch && todayDate ? (
-        <BranchSchedule key={branch.id} branch={branch} today={today} todayDate={todayDate} />
+        <BranchSchedule branch={branch} today={today} todayDate={todayDate} />
       ) : (
         branches.isSuccess && (
           <Card>

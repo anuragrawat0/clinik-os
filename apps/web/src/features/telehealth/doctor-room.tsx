@@ -11,7 +11,7 @@ import { EncounterWorkspace } from '@/features/emr/encounter-workspace';
 import { ChartContent } from '@/features/emr/patient-chart';
 import { PatientIdentity } from '@/features/emr/patient-identity';
 import { useClinic } from '@/features/m1/shell';
-import { Heading, LoadError, ReadError } from '@/features/m1/ui';
+import { Heading, LoadError, Notice, ReadError } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { checkResponse, isProblem, resourceData } from '@/lib/api-client/problems';
 import { useSingleFlightSubmit } from '@/lib/use-single-flight-submit';
@@ -44,6 +44,7 @@ function ChartSummary({ orgId, id }: { orgId: string; id: string }) {
           </summary>
           <ChartContent
             chart={chart.data}
+            revision={chart.dataUpdatedAt}
             orgId={orgId}
             source={{ sessionId: id }}
             reload={chart.refetch}
@@ -151,9 +152,9 @@ function Room({
           notice={
             end.isError &&
             (isProblem(end.error, 'DAILY_UNAVAILABLE') ? (
-              <p role="alert" className="rounded-md bg-danger px-3.5 py-3 text-danger-foreground">
+              <Notice alert>
                 The provider could not close the room. Select End call again to retry.
-              </p>
+              </Notice>
             ) : (
               <LoadError error={end.error} />
             ))

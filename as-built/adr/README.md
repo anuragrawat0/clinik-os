@@ -50,3 +50,4 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D70](D70-demo-gate.md)                      | Pre-commit gate and provider evidence               | Accepted              | DEVELOPMENT_ROADMAP §0, D24, D25                         |
 | [D71](D71-ui-redesign.md)                    | Web redesign                                        | Accepted, implemented | D36                                                      |
 | [D72](D72-chart-pages.md)                    | Chart pages and the tenant access query             | Accepted, implemented | D46, D59                                                 |
+| [D73](D73-review-fixes-and-reactivation.md)  | Reactivating a patient, kept rows and ways out      | Accepted, implemented | D35, D67, D72                                            |

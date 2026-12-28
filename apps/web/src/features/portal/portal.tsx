@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { statusTone } from '@/features/appointments/appointment-ui';
 import { InvoiceCard } from '@/features/billing/portal-billing';
-import { useLogout } from '@/features/m1/session';
 import { Dialog, LoadError, Notice, useSingleFlightSubmit } from '@/features/m1/ui';
 import { portalPath } from '@/features/telehealth/video-data';
 import { apiClient } from '@/lib/api-client/client';
@@ -35,6 +34,7 @@ import {
   type Schema,
 } from './common';
 import { Labs, Records } from './records';
+import { TabPanel } from './tab-panel';
 
 const pages = [
   ['Overview', House],
@@ -46,8 +46,6 @@ const pages = [
 type View = (typeof pages)[number][0];
 
 export function Portal() {
-  const logout = useLogout();
-  const run = useSingleFlightSubmit();
   const [selected, select] = useState('');
   const profiles = useQuery({
     ...options,
@@ -63,21 +61,13 @@ export function Portal() {
     <>
       <PortalHeader
         title={active?.clinic ?? portalName}
-        signOut={{
-          busy: logout.isPending,
-          run: () => void run(() => logout.mutateAsync()),
-        }}
+        signOut
         action={
           active && rows.length > 1 ? { label: 'Switch clinic', run: () => select('') } : undefined
         }
       >
         {active && !active.verified && <p>Your details will be confirmed at your first visit.</p>}
       </PortalHeader>
-      {logout.error && (
-        <div className="mx-auto max-w-3xl px-4 pt-3">
-          <LoadError error={logout.error} />
-        </div>
-      )}
       {active ? (
         <Workspace key={active.patientId} profile={active} />
       ) : (
@@ -132,10 +122,11 @@ function Tabs({ page, show }: { page: View; show: (view: View) => void }) {
 
 function Workspace({ profile }: { profile: Profile }) {
   const [page, show] = useState<View>('Overview');
+  // The tab on screen. It follows the chosen one as soon as that has loaded.
+  const [shown, setShown] = useState<View>('Overview');
   const [message, setMessage] = useState('');
   // The bar is at the bottom of a phone, so it also comes last for the keyboard.
   const phone = useMediaQuery('(width < 48rem)');
-  const home = page === 'Overview';
   const patientId = profile.patientId;
   const tabs = (
     <Tabs
@@ -151,26 +142,46 @@ function Workspace({ profile }: { profile: Profile }) {
       {!phone && tabs}
       <main className={cn(portalMain, 'max-md:pb-[calc(var(--tab-bar)+1.5rem)]')}>
         {message && <Notice>{message}</Notice>}
-        {page === 'Book' && (
-          <>
-            <CardTitle className={sectionTitle}>Book an appointment</CardTitle>
-            <BookingForm
-              profile={profile}
-              done={() => {
-                setMessage('Appointment booked.');
-                show('Appointments');
-              }}
-            />
-          </>
-        )}
-        {(home || page === 'Appointments') && (
-          <Appointments key={page} patientId={patientId} upcoming={home} />
-        )}
-        {(home || page === 'Bills') && <Bills patientId={patientId} unpaid={home} />}
-        {page === 'Records' && <Records patientId={patientId} timezone={profile.timezone} />}
-        {(home || page === 'Records') && (
-          <Labs patientId={patientId} timezone={profile.timezone} latest={home} />
-        )}
+        <div aria-busy={shown !== page} className="relative min-w-0">
+          {shown !== page && (
+            <span role="status" className="sr-only">
+              Loading
+            </span>
+          )}
+          {(shown === page ? [page] : [shown, page]).map((view) => {
+            const home = view === 'Overview';
+            return (
+              <TabPanel
+                key={view}
+                state={shown === page ? 'current' : view === page ? 'arriving' : 'leaving'}
+                onReady={() => setShown(page)}
+              >
+                {view === 'Book' && (
+                  <>
+                    <CardTitle className={sectionTitle}>Book an appointment</CardTitle>
+                    <BookingForm
+                      profile={profile}
+                      done={() => {
+                        setMessage('Appointment booked.');
+                        show('Appointments');
+                      }}
+                    />
+                  </>
+                )}
+                {(home || view === 'Appointments') && (
+                  <Appointments patientId={patientId} upcoming={home} />
+                )}
+                {(home || view === 'Bills') && <Bills patientId={patientId} unpaid={home} />}
+                {view === 'Records' && (
+                  <Records patientId={patientId} timezone={profile.timezone} />
+                )}
+                {(home || view === 'Records') && (
+                  <Labs patientId={patientId} timezone={profile.timezone} latest={home} />
+                )}
+              </TabPanel>
+            );
+          })}
+        </div>
         <a href="/portal/video-visits" className={cn(linkStyle, 'mx-1')}>
           My video visits
         </a>

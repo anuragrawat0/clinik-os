@@ -1,12 +1,14 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { LoadingSkeleton } from '@/components/ui/skeleton';
-import { ReadError } from '@/features/m1/ui';
+import { KeptRows } from '@/features/m1/kept-rows';
+import { SignOutDialog } from '@/features/m1/sign-out';
+import { BackLink } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { resourceData } from '@/lib/api-client/problems';
 import type { components } from '@/lib/api-client/schema';
+import { useReportLoad } from './tab-panel';
 
 export type Schema = components['schemas'];
 export type Profile = Schema['LinkedProfileDto'];
@@ -23,15 +25,16 @@ export const options = { gcTime: 0, retry: false, refetchOnWindowFocus: false } 
 /** The coloured band at the top of every portal page. */
 export function PortalHeader({
   title,
-  signOut,
+  signOut = false,
   action,
   children,
 }: {
   title: string;
-  signOut?: { busy: boolean; run: () => void };
+  signOut?: boolean;
   action?: { label: string; run: () => void };
   children?: ReactNode;
 }) {
+  const [asking, setAsking] = useState(false);
   return (
     <header className="bg-primary text-primary-foreground [--ring:var(--primary-foreground)]">
       <div className={`${column} grid gap-3 pt-3 pb-5`}>
@@ -41,8 +44,7 @@ export function PortalHeader({
             <Button
               tone="ghost"
               className="-mr-4 text-base text-primary-foreground hover:bg-primary-hover"
-              disabled={signOut.busy}
-              onClick={signOut.run}
+              onClick={() => setAsking(true)}
             >
               Sign out
             </Button>
@@ -64,7 +66,17 @@ export function PortalHeader({
         </div>
         {children}
       </div>
+      {asking && <SignOutDialog onClose={() => setAsking(false)} />}
     </header>
+  );
+}
+
+/** The way back from a portal page that has no tabs. It leaves through a full page load. */
+export function BackToPortal() {
+  return (
+    <BackLink reload href="/portal">
+      Back to portal
+    </BackLink>
   );
 }
 
@@ -93,17 +105,34 @@ export function when(iso: string, timeZone = 'UTC') {
 export function Results<T>({
   query,
   empty,
+  scope = '',
   children,
 }: {
-  query: { data?: T[]; error: unknown; isPending: boolean };
+  query: Pick<
+    UseQueryResult<T[]>,
+    'data' | 'error' | 'isError' | 'isPending' | 'fetchStatus' | 'failureReason'
+  >;
   empty: string;
+  /** Whose rows these are. Old rows stay, dimmed, only while this stays the same. */
+  scope?: string;
   children: (rows: T[]) => ReactNode;
 }) {
-  if (query.isPending) return <LoadingSkeleton label="Loading" rows={2} />;
-  if (query.error) return <ReadError error={query.error} />;
-  return query.data?.length ? (
-    <>{children(query.data)}</>
-  ) : (
-    <p className="m-0 text-muted-foreground">{empty}</p>
+  useReportLoad(query);
+  return (
+    <KeptRows
+      scope={scope}
+      queries={[query]}
+      loading="Loading"
+      rows={2}
+      className="grid grid-cols-[minmax(0,1fr)] gap-3"
+    >
+      {!query.error &&
+        query.data &&
+        (query.data.length ? (
+          children(query.data)
+        ) : (
+          <p className="m-0 text-muted-foreground">{empty}</p>
+        ))}
+    </KeptRows>
   );
 }

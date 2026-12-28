@@ -149,32 +149,60 @@ export function CallPanel({
   endedMessage?: string;
   /** Sits beside the title. The row keeps its height, so the video does not move with it. */
   action?: ReactNode;
-  /** Sits below the video for the same reason. */
+  /**
+   * Sits below the video, or on a wide screen between the title and the action, where the sticky
+   * card always shows it. That row does not grow: a long message covers the top of the video.
+   */
   notice?: ReactNode;
   className?: string;
 }) {
   const active = visit.state === 'ready' || visit.state === 'live';
   return (
-    <Card className={cn('grid justify-items-start gap-3', className)} aria-label="Video call">
-      <div className={cn('flex w-full items-center justify-between gap-3', !patient && 'min-h-11')}>
-        <CardTitle>Video call</CardTitle>
-        {action}
+    <Card
+      className={cn(
+        'grid justify-items-start gap-3',
+        !patient && 'lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-rows-[2.75rem_auto]',
+        className,
+      )}
+      aria-label="Video call"
+    >
+      <div
+        className={cn(
+          'flex w-full items-center justify-between gap-3',
+          !patient && 'min-h-11 lg:contents',
+        )}
+      >
+        <CardTitle className={cn(!patient && 'lg:row-start-1 lg:self-center')}>
+          Video call
+        </CardTitle>
+        {action && <div className="lg:col-start-3 lg:row-start-1">{action}</div>}
       </div>
-      {visit.state === 'waiting' && <Waiting visit={visit} />}
-      {visit.state === 'ended' && (
-        <p role="status">{closeConfirmed ? endedMessage : 'New joins are closed.'}</p>
+      <div
+        className={cn(
+          'grid w-full grid-cols-[minmax(0,1fr)] justify-items-start gap-3',
+          !patient && 'lg:col-span-3 lg:row-start-2',
+        )}
+      >
+        {visit.state === 'waiting' && <Waiting visit={visit} />}
+        {visit.state === 'ended' && (
+          <p role="status">{closeConfirmed ? endedMessage : 'New joins are closed.'}</p>
+        )}
+        {visit.state === 'expired' && <p role="status">The video visit window has expired.</p>}
+        {visit.state === 'unavailable' && <p role="status">This video visit is unavailable.</p>}
+        {patient && (active || visit.state === 'waiting') && <DeviceCheck />}
+        {active && (
+          <JoinVideo
+            key={visit.videoMode}
+            videoMode={visit.videoMode}
+            target={{ orgId: visit.organizationId, id: visit.id, patient }}
+          />
+        )}
+      </div>
+      {notice && (
+        <div className="w-full lg:relative lg:z-10 lg:col-start-2 lg:row-start-1 lg:h-11 lg:[&>*]:my-0 lg:[&>*]:flex lg:[&>*]:min-h-11 lg:[&>*]:items-center lg:[&>*]:px-3 lg:[&>*]:py-0.5">
+          {notice}
+        </div>
       )}
-      {visit.state === 'expired' && <p role="status">The video visit window has expired.</p>}
-      {visit.state === 'unavailable' && <p role="status">This video visit is unavailable.</p>}
-      {patient && (active || visit.state === 'waiting') && <DeviceCheck />}
-      {active && (
-        <JoinVideo
-          key={visit.videoMode}
-          videoMode={visit.videoMode}
-          target={{ orgId: visit.organizationId, id: visit.id, patient }}
-        />
-      )}
-      {notice}
     </Card>
   );
 }

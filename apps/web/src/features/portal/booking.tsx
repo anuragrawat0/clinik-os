@@ -3,12 +3,14 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DialogClose } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { newIdempotencyKey } from '@/features/billing/billing-data';
 import { Dialog, LoadError, ReadError, useSingleFlightSubmit } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
 import { isProblem, resourceData } from '@/lib/api-client/problems';
+import { useReportLoad } from './tab-panel';
 import { options, Results, useDirectory, when, type Profile, type Schema } from './common';
 
 type Booking = Schema['PortalBookingDto'];
@@ -41,6 +43,7 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
         }),
       ).items,
   });
+  useReportLoad(directory);
   const available = slots.data?.filter((slot) => !lost.includes(slotKey(slot.startsAt)));
   if (directory.isPending) return <LoadingSkeleton label="Loading doctors" rows={3} />;
   if (directory.error) return <ReadError error={directory.error} />;
@@ -114,7 +117,11 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
               Next week
             </Button>
           </div>
-          <Results query={{ ...slots, data: available }} empty="No available times this week.">
+          <Results
+            query={{ ...slots, data: available }}
+            empty="No available times this week."
+            scope={[profile.patientId, branchId, doctorId].join('/')}
+          >
             {(rows) => (
               <div className="grid gap-2 sm:grid-cols-2">
                 {rows.map((slot) => (
@@ -141,7 +148,10 @@ export function BookingForm({ profile, done }: { profile: Profile; done: () => v
                 when(selected, location.timezone),
                 location.timezone,
               ].join(' · ')}
-              done={done}
+              done={() => {
+                select('');
+                done();
+              }}
               close={(taken) => {
                 if (taken) {
                   setLost((current) => [...current, slotKey(selected)]);
@@ -191,13 +201,26 @@ function Confirm({
     >
       <p className="rounded-lg bg-panel p-4 text-base wrap-anywhere">{summary}</p>
       {book.error && <LoadError error={book.error} />}
-      <Button
-        className="min-h-12 rounded-lg text-base"
-        disabled={book.isPending}
-        onClick={() => void run(() => book.mutateAsync())}
-      >
-        Confirm booking
-      </Button>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <DialogClose asChild>
+          <Button
+            type="button"
+            tone="quiet"
+            className="min-h-12 rounded-lg text-base"
+            disabled={book.isPending}
+          >
+            Cancel
+          </Button>
+        </DialogClose>
+        <Button
+          type="button"
+          className="min-h-12 rounded-lg text-base max-sm:-order-1"
+          disabled={book.isPending}
+          onClick={() => void run(() => book.mutateAsync())}
+        >
+          Confirm booking
+        </Button>
+      </div>
     </Dialog>
   );
 }

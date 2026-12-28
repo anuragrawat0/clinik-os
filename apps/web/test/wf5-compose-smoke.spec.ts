@@ -215,7 +215,7 @@ test('WF-5 bill a visit, take a partial payment, and settle the rest through Str
   const patient = await accept(browser, 'patient', `${web}/portal`);
   await patient.goto(`${web}/portal/invoices`);
   const card = patient.getByRole('region', { name: /^Invoice INV-/ });
-  await check(card).toContainText('Balance ₹2,000.00');
+  await check(card).toContainText('Amount due ₹2,000.00');
   await card.getByRole('button', { name: 'Pay' }).click();
   await check(patient).toHaveURL(`${web}/portal/invoices/${invoiceId}/paid`);
   await check(patient.getByText('Waiting for payment confirmation')).toBeVisible();
