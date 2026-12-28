@@ -27,6 +27,7 @@ import {
   useFakeStripe,
   verifiedPatient,
 } from '../helpers/m5-billing';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const start = new Date('2031-09-01T09:00:00.000Z');
 const clock = new FakeClock(start);
@@ -67,7 +68,7 @@ async function doctorRow(member: Member, orgId = organizationA) {
 async function cookieFor(userId: string) {
   const token = await http.app
     .get(SessionService)
-    .create(userId, { ip: null, userAgent: null, requestId: 'a46-fixture' });
+    .create(userId, { ip: null, userAgent: null, requestId: 'a46-fixture' } as FixtureMeta);
   return `__Host-session=${token.rawToken}`;
 }
 
@@ -670,6 +671,14 @@ describe('A46 · M4–M6 full audit probes', () => {
         permission: 'telehealth.consult',
         roles: ['doctor'],
       },
+      'GET /orgs/:orgId/video-sessions/:id/chart/lab-results': {
+        permission: 'telehealth.consult',
+        roles: ['doctor'],
+      },
+      'GET /orgs/:orgId/video-sessions/:id/chart/visits': {
+        permission: 'telehealth.consult',
+        roles: ['doctor'],
+      },
       'GET /orgs/:orgId/video-sessions/:id/messages': {
         permission: 'telehealth.participate',
         roles: ['doctor'],
@@ -704,7 +713,7 @@ describe('A46 · M4–M6 full audit probes', () => {
 
     it('A46-D1 every M4–M6 route is public only by design, carries @Require from the matrix, hides from platform admins, and only the webhook skips CSRF', async () => {
       const routes = inventory();
-      expect(routes.length).toBe(48);
+      expect(routes.length).toBe(50);
       const declaredPublic = routes.filter((r) => r.isPublic).map((r) => r.key);
       expect(declaredPublic.sort()).toEqual([...publicRoutes].sort());
       for (const route of routes.filter((r) => !r.isPublic))

@@ -2515,6 +2515,7 @@ export interface components {
             /** Format: date-time */
             closedAt: string | null;
             timezone: string | null;
+            patientName: string;
             mrn: string;
             canAuthor: boolean;
             draft: components["schemas"]["SoapNoteDto"] | null;
@@ -2708,6 +2709,7 @@ export interface components {
             timezone: string | null;
         };
         ChartDto: {
+            patientName: string;
             mrn: string;
             timezone: string;
             allergies: components["schemas"]["AllergyDto"][];

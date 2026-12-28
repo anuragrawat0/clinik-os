@@ -407,7 +407,7 @@ describe('M3a clinical HTTP workflows', () => {
     const routes = collectControllerRoutes(http.app).filter(
       ({ method, controller }) => method === 'GET' && controllers.has(controller),
     );
-    expect(routes).toHaveLength(10);
+    expect(routes).toHaveLength(12);
     for (const { controller, path } of routes) {
       expect(Reflect.getMetadata(INTERCEPTORS_METADATA, controller), path).toContain(
         ClinicalReadInterceptor,

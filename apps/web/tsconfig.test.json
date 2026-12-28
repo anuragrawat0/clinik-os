@@ -1,0 +1,13 @@
+// Type-checks the web tests, and the one API test that imports web code.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": false },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "test/**/*.ts",
+    "test/**/*.tsx",
+    "../api/test/unit/m1-ui.spec.ts"
+  ]
+}

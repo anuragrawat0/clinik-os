@@ -24,7 +24,8 @@ const fallback = 'Something went wrong. Please try again.';
 // Long unbroken words are the usual cause of sideways scrolling on a phone.
 const long = 'Synthetischerfachkrankenhausverbundname'.repeat(2);
 
-const profile = (index: number, verified = true): Schema['LinkedProfileDto'] => ({
+// These leave out the clinic's time zone. The test that depends on it adds one.
+const profile = (index: number, verified = true): Omit<Schema['LinkedProfileDto'], 'timezone'> => ({
   patientId: `profile-${index}`,
   clinic: index === 1 ? long : 'Second Clinic',
   slug: `clinic-${index}`,
@@ -98,7 +99,7 @@ const lab: Schema['PortalLabDto'] = {
   referenceHigh: '6',
   reportId: id(20),
 };
-const invoice: Schema['PortalInvoiceDto'] = {
+const invoice: Omit<Schema['PortalInvoiceDto'], 'timezone'> = {
   id: invoiceId,
   organizationId: org,
   clinic: long,

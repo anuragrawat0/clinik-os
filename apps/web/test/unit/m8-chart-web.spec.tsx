@@ -1,4 +1,4 @@
-// Chart pages (D72) with the real stylesheet. Synthetic data only.
+// Chart pages, the patient's name and End call (D72) with the real stylesheet. Synthetic data only.
 import { expect, type Browser, type Page } from '@playwright/test';
 import { afterAll, afterEach, beforeAll, describe, expect as check, it } from 'vitest';
 import type { components } from '@/lib/api-client/schema';
@@ -10,8 +10,8 @@ type ChartVisit = Schema['ChartEncounterDto'];
 
 const origin = 'http://clinik.test';
 const id = (value: number) => `07200000-0000-4000-8000-${String(value).padStart(12, '0')}`;
-const [org, branchId, userId, patientId, appointmentId, sessionId] = Array.from(
-  { length: 6 },
+const [org, branchId, userId, patientId, appointmentId, sessionId, encounterId] = Array.from(
+  { length: 7 },
   (_, index) => id(index + 1),
 );
 const api = `/api/v1/orgs/${org}`;
@@ -52,6 +52,7 @@ const pastVisit = (n: number): ChartVisit => ({
   externalProviderName: null,
   externalFacilityName: `Synthetic facility ${n}`,
 });
+const roomUrl = 'https://synthetic.daily.co/room';
 const range = <T,>(count: number, make: (n: number) => T) =>
   Array.from({ length: count }, (_, index) => make(index + 1));
 
@@ -72,6 +73,26 @@ const videoVisit: Schema['VideoVisitDto'] = {
   visitStarted: false,
 };
 
+const patientName = 'Synthetic Marigold';
+const visitWorkspace = (name: string): Schema['WorkspaceDto'] => ({
+  id: encounterId!,
+  patientId: patientId!,
+  doctorId: null,
+  branchId: branchId!,
+  appointmentId: appointmentId!,
+  encounterType: 'video',
+  status: 'open',
+  startedAt: now,
+  endedAt: null,
+  closedAt: null,
+  timezone: 'Asia/Kolkata',
+  patientName: name,
+  mrn: 'MRN-000214',
+  canAuthor: false,
+  draft: null,
+  currentNote: null,
+});
+
 /** Serves a chart in pages of 20. A cursor is the number of records before the page. */
 function chartServer(labs: Lab[], visits: ChartVisit[]) {
   const page = <T,>(rows: T[], from: number) => ({
@@ -81,9 +102,12 @@ function chartServer(labs: Lab[], visits: ChartVisit[]) {
   return {
     labs,
     visits,
+    patientName,
+    video: { ...videoVisit },
     chart(): Schema['ChartDto'] {
       const [firstLabs, firstVisits] = [page(this.labs, 0), page(this.visits, 0)];
       return {
+        patientName: this.patientName,
         mrn: 'MRN-000214',
         timezone: 'Asia/Kolkata',
         allergies: range(30, (n) => ({
@@ -148,6 +172,7 @@ describe.skipIf(skipChromiumFixture)('chart pages in Chromium', { timeout: 20_00
   ) {
     const reads: string[] = [];
     const failures: string[] = [];
+    const frames: string[] = [];
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     pages.push(page);
     page.setDefaultTimeout(5_000);
@@ -155,6 +180,10 @@ describe.skipIf(skipChromiumFixture)('chart pages in Chromium', { timeout: 20_00
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
+      if (url.href === roomUrl) {
+        frames.push(url.href);
+        return route.fulfill({ contentType: 'text/html', body: '<title>Synthetic call</title>' });
+      }
       if (url.origin !== origin) return route.abort();
       if (url.pathname === '/fixture.js')
         return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: bundle });
@@ -186,7 +215,15 @@ describe.skipIf(skipChromiumFixture)('chart pages in Chromium', { timeout: 20_00
           ],
           patientProfiles: [],
         });
-      if (url.pathname.endsWith('/video-session')) return reply(videoVisit);
+      if (url.pathname.endsWith('/video-session')) return reply(server.video);
+      if (url.pathname.endsWith('/token')) return reply({ roomUrl });
+      if (url.pathname.endsWith('/end')) {
+        if (failures.shift()) return reply({ code: 'DAILY_UNAVAILABLE' }, 503);
+        server.video = { ...server.video, state: 'ended', canChat: false };
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname === `${api}/encounters/${encounterId}`)
+        return reply(visitWorkspace(server.patientName));
       if (url.pathname.endsWith('/messages'))
         return reply({ items: [], nextCursor: null, hasMore: false });
       if (url.pathname.includes('/chart')) {
@@ -203,7 +240,7 @@ describe.skipIf(skipChromiumFixture)('chart pages in Chromium', { timeout: 20_00
       return reply({ code: 'NOT_FOUND' }, 404);
     });
     await page.goto(origin + path);
-    return { page, reads, failures };
+    return { page, reads, failures, frames };
   }
 
   type Place = readonly [name: string, path: string, reads: string];
@@ -307,6 +344,141 @@ describe.skipIf(skipChromiumFixture)('chart pages in Chromium', { timeout: 20_00
       `/patients/${patientId}/chart/lab-results?cursor=40`,
       `/patients/${patientId}/chart/lab-results?cursor=40`,
     ]);
+  });
+
+  const identities: [name: string, path: string][] = [
+    ['patient chart', places[0]![1]],
+    ['visit workspace', `/o/lotus/encounters/${encounterId}`],
+    ['video side panel', places[1]![1]],
+  ];
+
+  it.each(identities)('shows the name beside the MRN in the %s only', async (_name, path) => {
+    const logs: string[] = [];
+    const { page } = await open(path, chartServer([], []));
+    page.on('console', (message) => logs.push(message.text()));
+    const name = page.getByText(patientName, { exact: true });
+    // The side panel shows it without opening the full chart.
+    await expect(name).toBeVisible();
+    await expect(name.locator('..')).toContainText(`${patientName} · MRN-000214`);
+    await page.reload();
+    await expect(name).toBeVisible();
+    const elsewhere = await page.evaluate(async () =>
+      JSON.stringify([
+        document.title,
+        location.href,
+        document.cookie,
+        { ...localStorage },
+        { ...sessionStorage },
+        history.state,
+        await indexedDB.databases(),
+      ]),
+    );
+    check(elsewhere).toContain('Clinik OS');
+    check(elsewhere + logs.join()).not.toMatch(/Marigold/);
+  });
+
+  it.each(identities)('wraps a long name at 360 px in the %s', async (_name, path) => {
+    const server = chartServer([], []);
+    const long = `Synthetic${'marigold'.repeat(12)} Fernsby${'worthington'.repeat(9)}`;
+    server.patientName = long;
+    const { page } = await open(path, server, { width: 360, height: 740 });
+    const name = page.getByText(long, { exact: true });
+    await expect(name).toBeVisible();
+    const box = await name.evaluate((element) => {
+      const lines = [...element.getClientRects()];
+      const clipped = [];
+      for (let node: Element | null = element; node; node = node.parentElement)
+        if (node.scrollWidth > node.clientWidth && getComputedStyle(node).display !== 'inline')
+          clipped.push(node.tagName);
+      return {
+        lines: lines.length,
+        left: Math.min(...lines.map((line) => line.left)),
+        right: Math.max(...lines.map((line) => line.right)),
+        clipped,
+      };
+    });
+    check(box.lines).toBeGreaterThan(2);
+    check(box.left).toBeGreaterThanOrEqual(0);
+    check(box.right).toBeLessThanOrEqual(360);
+    check(box.clipped).toEqual([]);
+  });
+
+  async function joinCall(width: number, height: number) {
+    const server = chartServer(range(20, lab), range(20, pastVisit));
+    const opened = await open(places[1]![1], server, { width, height });
+    const { page } = opened;
+    await page.getByRole('button', { name: 'Join video' }).click();
+    const frame = page.locator('iframe');
+    await expect(frame).toHaveAttribute('src', roomUrl);
+    await page.getByText('View full chart').click();
+    await expect(card(page, 'Labs')).toBeVisible();
+    const first = (await frame.elementHandle())!;
+    await first.evaluate((element) => {
+      const seen = Object.assign(window, { moves: 0 });
+      new MutationObserver((changes) => {
+        for (const { addedNodes, removedNodes } of changes)
+          for (const node of [...addedNodes, ...removedNodes])
+            if (node.contains(element)) seen.moves++;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    return {
+      ...opened,
+      server,
+      end: page.getByRole('button', { name: 'End call' }),
+      place: () => frame.boundingBox(),
+      async untouched() {
+        check(await frame.evaluate((element, old) => element === old, first)).toBe(true);
+        check(await page.evaluate(() => Reflect.get(window, 'moves'))).toBe(0);
+        check(opened.frames).toEqual([roomUrl]);
+      },
+    };
+  }
+
+  it.each([
+    [1440, 900],
+    [1024, 768],
+    [1440, 480],
+  ])('keeps End call in view while the side panel scrolls at %i by %i px', async (w, h) => {
+    const { page, end, untouched } = await joinCall(w, h);
+    const max = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    check(max).toBeGreaterThan(400);
+    for (const top of [0, max / 2, max]) {
+      await page.evaluate((to) => window.scrollTo(0, to), top);
+      await expect(end).toBeInViewport({ ratio: 1 });
+      // Nothing covers it.
+      await end.click({ trial: true });
+    }
+    await untouched();
+  });
+
+  it('never moves the video when End call fails, disappears or returns', async () => {
+    const { page, server, end, place, failures, untouched } = await joinCall(1440, 900);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const before = await place();
+    failures.push('end');
+    await end.click();
+    const alert = page.getByText(
+      'The provider could not close the room. Select End call again to retry.',
+    );
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    check(await place()).toEqual(before);
+    await expect(end).toBeEnabled();
+    await untouched();
+    await end.click();
+    await expect(page.getByText('The call has ended.')).toBeVisible();
+    await expect(end).toHaveCount(0);
+    check(server.video.state).toBe('ended');
+  });
+
+  it('keeps the video in place when the room stops offering End call', async () => {
+    const { server, end, place, untouched } = await joinCall(1440, 900);
+    const before = await place();
+    server.video = { ...server.video, canChat: false };
+    await expect(end).toHaveCount(0);
+    check(await place()).toEqual(before);
+    await untouched();
   });
 
   it('starts older pages again when a refreshed chart ends at another record', async () => {

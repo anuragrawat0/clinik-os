@@ -14,6 +14,7 @@ import {
   organizationB,
   startDatabaseHarness,
 } from '../db/harness';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 /**
  * Audit 2026-11-28 (master c32e772). Each test states the behaviour the audit expects.
@@ -51,7 +52,7 @@ async function member(roles: readonly { role: string; branchId: string | null }[
     );
   const { rawToken } = await app
     .get(SessionService)
-    .create(user.id, { ip: null, userAgent: null, requestId: null });
+    .create(user.id, { ip: null, userAgent: null, requestId: null } as FixtureMeta);
   return { id: user.id, email, cookie: `__Host-session=${rawToken}` };
 }
 

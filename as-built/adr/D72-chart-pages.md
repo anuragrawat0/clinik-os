@@ -26,6 +26,10 @@ Requested by the owner to close M3-F07. It bounds the chart approved in [D59](D5
 
 The chart page and the video side panel say how many records are shown and whether older ones exist. **Show older results** and **Show older visits** read one page each. Nothing is read ahead, because every page is an audited read. If a refreshed chart ends at a different record, the older pages start again from there.
 
+The patient's name stands beside the MRN on the visit workspace, the patient chart and the video side panel. The owner approved this change to the MRN-only header in [D71](D71-ui-redesign.md). `patientName` is returned only by the chart and visit reads, which are permission-checked and audited. It is never put in the tab title, URL, logs, audit metadata or browser storage. A long name wraps.
+
+**End call** sits in the title row of the Video call card, which stays in view beside the side panel from 1024 px. The row keeps its height and the End call error appears below the video, so the Daily frame does not move, remount or reload. The permission, wording and conditions are unchanged.
+
 ## Tenant access query
 
 `TenantGuard` reads the membership, the active clinic and the roles in one query under the same RLS context as before. A missing membership and an inactive clinic both still return 404. Nothing is cached, so removing a member or a role takes effect on the next request.
@@ -43,6 +47,12 @@ Largest seeded chart (1,057 lab results, 109 visits, 91 problems, 13 medications
 
 The statement counts include the session check, `BEGIN` and `COMMIT`.
 
-## Docker
+## Docker and CI
 
 `database/seed` is in `.dockerignore`. The final images copy only `/out/api` and `/out/web`, and neither build step reads the folder. The seed commands run from the repository checkout.
+
+Mailpit is pinned to v1.34.0 by version and digest.
+
+On a pull request, CI runs `scripts/check-migrations.mjs` against the base commit. It fails if a migration in the base commit was edited, deleted, renamed or given another file mode. New migrations must be complete up and down pairs. The check runs from the pull request's own copy of the script, so a reviewer must still look at changes to the script or the workflow.
+
+`pnpm typecheck:test` checks every API and web test file and runs in CI. `m1-ui.spec.ts` is an API test that imports web code, so the web check covers it. Otherwise Next's global types would apply to every API test.

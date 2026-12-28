@@ -121,13 +121,16 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
         if (resource.endsWith('/chart')) {
           readPaths.push(resource);
           return reply({
+            patientName: 'Synthetic Fixture',
             mrn: 'M4-FIXTURE',
             timezone: 'Asia/Kolkata',
             allergies: [],
             problems: [],
             medications: [],
             timeline: [],
+            timelineNextCursor: null,
             labs: [],
+            labsNextCursor: null,
             vitals: [],
           } satisfies Schema['ChartDto']);
         }
@@ -184,6 +187,7 @@ describe.skipIf(skipChromiumFixture)('M4 Chromium room and portal', () => {
             endedAt: closed ? stamp : null,
             closedAt: closed ? stamp : null,
             timezone: 'Asia/Kolkata',
+            patientName: 'Synthetic Fixture',
             mrn: 'M4-FIXTURE',
             canAuthor: true,
             draft: note.status === 'draft' ? note : null,

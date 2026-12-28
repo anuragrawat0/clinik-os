@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { symbols, type DestinationStream } from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATABASE, type DatabaseConnection } from '../../src/core/db/database.module';
+import { logger } from '../../src/core/logging/logger';
 import { organizationA, organizationB } from '../db/harness';
 import {
   foreignBranch,
@@ -20,6 +22,8 @@ let colleague: Staff;
 let owner: Staff;
 let foreignDoctor: Staff;
 let patientId: string;
+let appointmentId: string;
+let doctorId: string;
 let sessionId: string;
 
 const query = (text: string, values: unknown[] = []) =>
@@ -145,11 +149,11 @@ describe('chart pages', () => {
     colleague = await http.member([{ role: 'doctor', branchId: primaryBranch }]);
     foreignDoctor = await http.member([{ role: 'doctor', branchId: foreignBranch }], organizationB);
     patientId = await pendingPatient(http.harness);
-    const [{ id: doctorId }] = await query(
+    [{ id: doctorId }] = await query(
       "INSERT INTO doctors (organization_id, user_id, display_name) VALUES ($1, $2, 'Synthetic Doctor') RETURNING id",
       [organizationA, doctor.id],
     );
-    const appointmentId = randomUUID();
+    appointmentId = randomUUID();
     await query(
       `INSERT INTO appointments (id, organization_id, branch_id, patient_id, doctor_id, booked_by, booking_channel, status, visit_mode, starts_at, ends_at)
        VALUES ($1, $2, $3, $4, $5, $6, 'staff', 'confirmed', 'video', now(), now() + interval '30 minutes')`,
@@ -395,6 +399,68 @@ describe('chart pages', () => {
     ]);
     const returned = statements.flatMap(({ rows }) => rows);
     expect(returned.filter((row) => row.includes('Synthetic vital'))).toHaveLength(3);
+  });
+
+  it('returns the patient name from audited chart and visit reads only, and never records it', async () => {
+    const [firstName, lastName] = ['Sentinel-Aurelia', 'Sentinel-Fernsby'];
+    await query(
+      "UPDATE patients SET first_name = $2, last_name = $3, verification_status = 'verified', verified_at = now() WHERE id = $1",
+      [patientId, firstName, lastName],
+    );
+    const [{ id: encounterId }] = await query(
+      `INSERT INTO encounters (organization_id, patient_id, branch_id, doctor_id, appointment_id, encounter_type, started_at)
+       VALUES ($1, $2, $3, $4, $5, 'video', now()) RETURNING id`,
+      [organizationA, patientId, primaryBranch, doctorId, appointmentId],
+    );
+    await addLabs(21);
+    await addVisits(21);
+    const output: string[] = [];
+    // The logger writes to its own stream, not through process.stdout.
+    const stream = Reflect.get(logger, symbols.streamSym) as DestinationStream;
+    const write = vi.spyOn(stream, 'write').mockImplementation((line) => {
+      output.push(line);
+    });
+    try {
+      const named = [
+        patientChart(),
+        sessionChart(),
+        `${org}/encounters/${encounterId}`,
+        `${org}/appointments/${appointmentId}/encounter`,
+      ];
+      for (const path of named) {
+        const { body, headers } = await http.call('get', path, doctor.cookie).expect(200);
+        expect(body.patientName, path).toBe(`${firstName} ${lastName}`);
+        expect(body.mrn, path).toMatch(/^MRN-/);
+        expect(Object.keys(body), path).not.toContain('firstName');
+        expect(
+          await query('SELECT action, patient_id FROM audit_logs WHERE request_id = $1', [
+            headers['x-request-id'],
+          ]),
+          path,
+        ).toEqual([{ action: 'clinical.read', patient_id: patientId }]);
+        const denied = await http.call('get', path, owner.cookie).expect(403);
+        const hidden = await http
+          .call('get', path.replace(organizationA, organizationB), foreignDoctor.cookie)
+          .expect(404);
+        expect(JSON.stringify([denied.body, hidden.body]), path).not.toContain('Sentinel');
+      }
+      // Older pages and the room are not reads of the patient's identity.
+      const { body: chart } = await http.call('get', patientChart(), doctor.cookie).expect(200);
+      for (const path of [
+        `${patientChart()}/lab-results?cursor=${chart.labsNextCursor}`,
+        `${sessionChart()}/visits?cursor=${chart.timelineNextCursor}`,
+        `${org}/appointments/${appointmentId}/video-session`,
+      ]) {
+        const { text } = await http.call('get', path, doctor.cookie).expect(200);
+        expect(text, path).not.toContain('Sentinel');
+      }
+    } finally {
+      write.mockRestore();
+    }
+    expect(output.length).toBeGreaterThanOrEqual(12);
+    expect(output.join('')).toContain('"method":"GET"');
+    expect(output.join('')).not.toContain('Sentinel');
+    expect(JSON.stringify(await query('SELECT * FROM audit_logs'))).not.toContain('Sentinel');
   });
 
   describe('membership and roles', () => {

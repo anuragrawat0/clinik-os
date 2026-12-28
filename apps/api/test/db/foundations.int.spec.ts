@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../src/core/db/migrate';
 import { runInTenant } from '../../src/core/jobs/run-in-tenant';
+import type { DrizzleDatabase } from '../../src/core/db/database.module';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
 import {
@@ -17,8 +18,8 @@ import {
 } from './harness';
 
 let harness: DatabaseHarness;
-let appDatabase: ReturnType<typeof drizzle>;
-let workerDatabase: ReturnType<typeof drizzle>;
+let appDatabase: DrizzleDatabase;
+let workerDatabase: DrizzleDatabase;
 
 describe('M0 PostgreSQL foundation', () => {
   beforeAll(async () => {

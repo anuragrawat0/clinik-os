@@ -27,6 +27,7 @@ import {
   startDatabaseHarness,
 } from '../db/harness';
 import { FakeClock, HOUR, MINUTE } from '../helpers/fake-clock';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const prefix = '/api/v1/auth';
 const writeHeaders = {
@@ -77,7 +78,10 @@ function get(path: string) {
 }
 
 function cookieFrom(res: Response): string {
-  const header = (res.headers['set-cookie'] as string[] | undefined)?.[0];
+  const header = (
+    (res.headers as Record<string, string | string[] | undefined>)['set-cookie'] as
+      string[] | undefined
+  )?.[0];
   const cookie = header?.split(';')[0];
   if (!cookie) throw new Error('Expected a session cookie');
   exposedSecrets.add(cookie.slice('__Host-session='.length));
@@ -275,7 +279,9 @@ describe('auth HTTP', () => {
       emailVerifiedAt: null,
     });
     const cookie = cookieFrom(login);
-    const headers = login.headers['set-cookie'] as string[];
+    const headers = (login.headers as Record<string, string | string[] | undefined>)[
+      'set-cookie'
+    ] as string[];
     expect(headers).toHaveLength(1);
     const attributes = headers[0].split('; ').slice(1);
     expect(attributes.find((value) => value.startsWith('Expires='))).toBeDefined();
@@ -927,7 +933,7 @@ async function accessUser(
     ip: null,
     userAgent: null,
     requestId: null,
-  });
+  } as FixtureMeta);
   exposedSecrets.add(rawToken);
   return { ...user, cookie: `__Host-session=${rawToken}` };
 }

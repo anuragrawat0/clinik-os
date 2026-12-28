@@ -36,6 +36,7 @@ import {
   verifiedPatient,
   webhookSecret,
 } from '../helpers/m5-billing';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const start = new Date('2031-07-01T09:00:00.000Z');
 const clock = new FakeClock(start);
@@ -52,7 +53,7 @@ const portal = (id: string) => `${api}/portal/invoices/${id}`;
 function checkout(
   invoiceId: string,
   amountMinor: number,
-  key = randomUUID(),
+  key: string = randomUUID(),
   cookie = patient.cookie,
 ) {
   return http
@@ -549,7 +550,7 @@ describe('Opus M5 review probes', () => {
     // The portal session idles out after 60 minutes: sign the same user in again.
     const token = await http.app
       .get(SessionService)
-      .create(patient.id, { ip: null, userAgent: null, requestId: 'r5-c2' });
+      .create(patient.id, { ip: null, userAgent: null, requestId: 'r5-c2' } as FixtureMeta);
     patient = { ...patient, cookie: `__Host-session=${token.rawToken}` };
     // Stripe keeps idempotency keys for about 24 hours: model that expiry in the fake.
     (provider as unknown as { sessions: Map<string, unknown> }).sessions.clear();

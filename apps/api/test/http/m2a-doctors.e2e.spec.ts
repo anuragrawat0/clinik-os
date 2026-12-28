@@ -12,6 +12,7 @@ import {
   type Assignment,
   type M2aHttp,
 } from '../helpers/m2a-http';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const owner: Assignment = { role: 'org_owner', branchId: null };
 const doctor: Assignment = { role: 'doctor', branchId: primaryBranch };
@@ -345,7 +346,7 @@ describe('M2a doctor profile lifecycle and authorization', () => {
       ip: null,
       userAgent: null,
       requestId: 'm2a-reinvite',
-    });
+    } as FixtureMeta);
     await http
       .call(
         'post',

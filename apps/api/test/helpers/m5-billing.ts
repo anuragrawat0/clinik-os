@@ -4,6 +4,7 @@ import { SessionService } from '../../src/modules/identity/core';
 import { signStripePayload } from '../../src/modules/billing/stripe';
 import { organizationA } from '../db/harness';
 import { orgPath, pendingPatient, primaryBranch, type M2aHttp } from './m2a-http';
+import type { FixtureMeta } from './request-meta';
 
 /** Test-only signing secret. Never a real Stripe secret. */
 export const webhookSecret = 'whsec_m5_synthetic_fixture_secret';
@@ -48,7 +49,7 @@ export async function portalUser(http: M2aHttp, patientId: string, orgId = organ
   );
   const token = await http.app
     .get(SessionService)
-    .create(id, { ip: null, userAgent: null, requestId: 'm5-fixture' });
+    .create(id, { ip: null, userAgent: null, requestId: 'm5-fixture' } as FixtureMeta);
   return { id, cookie: `__Host-session=${token.rawToken}` };
 }
 

@@ -42,6 +42,7 @@ import {
 } from './emr-data';
 import { MedicationList } from './encounter-orders';
 import { DiagnosisActions } from './diagnosis-actions';
+import { PatientIdentity } from './patient-identity';
 import { ResultDetails } from './lab-results';
 
 const categoryOptions = {
@@ -501,16 +502,11 @@ export function ChartContent({
   );
   return (
     <>
-      {patientId ? (
+      {patientId && (
         <>
           <BackLink href={`${base}/patients/${patientId}`}>Patient profile</BackLink>
-          <Heading
-            title="Patient chart"
-            detail={<p className="text-muted-foreground">{chart.mrn}</p>}
-          />
+          <Heading title="Patient chart" detail={<PatientIdentity patient={chart} />} />
         </>
-      ) : (
-        <p className="mb-3 text-muted-foreground">{chart.mrn}</p>
       )}
       <div
         className={cn(

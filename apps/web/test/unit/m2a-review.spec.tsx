@@ -812,18 +812,18 @@ describe('mutation guards and error messages', () => {
   });
 
   it('maps a 403 and a 404 to the messages in problems.ts', () => {
-    const denied = (() => {
+    const denied = ((): Error | void => {
       try {
         resourceData({ response: new Response(null, { status: 403 }) });
       } catch (error) {
-        return error;
+        return error as Error;
       }
     })();
-    const missing = (() => {
+    const missing = ((): Error | void => {
       try {
         resourceData({ response: new Response(null, { status: 404 }) });
       } catch (error) {
-        return error;
+        return error as Error;
       }
     })();
     expect(displayError(denied)).toBe(problemMessage({ code: 'FORBIDDEN' }));

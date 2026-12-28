@@ -15,6 +15,7 @@ import {
   FakeDailyClient,
   type DailyRoom,
   type DailyToken,
+  type VideoProvider,
 } from '../../src/modules/telehealth/daily';
 import { AuthMailer } from '../../src/modules/notifications/auth-mailer';
 import { organizationA } from '../db/harness';
@@ -122,7 +123,9 @@ function useSim() {
   vi.spyOn(provider, 'ensureRoom').mockImplementation((room) => client.ensureRoom(room));
   vi.spyOn(provider, 'updateRoom').mockImplementation((room) => client.updateRoom(room));
   vi.spyOn(provider, 'deleteRoom').mockImplementation((name) => client.deleteRoom(name));
-  vi.spyOn(provider, 'issueToken').mockImplementation((input) => client.issueToken(input));
+  vi.spyOn(provider as VideoProvider, 'issueToken').mockImplementation((input) =>
+    client.issueToken(input),
+  );
   return { sim, client };
 }
 
@@ -368,10 +371,12 @@ describe('Opus M4 browser-check fixes review probes', () => {
           deletedByTransition = !sim.rooms.has(visit.name) && !sim.joinable(earlier);
           await client.ensureRoom(stale);
         });
-        vi.spyOn(provider, 'issueToken').mockImplementationOnce(async (input: DailyToken) => {
-          earlierAdmittedDuringMint = sim.joinable(earlier);
-          return client.issueToken(input);
-        });
+        vi.spyOn(provider as VideoProvider, 'issueToken').mockImplementationOnce(
+          async (input: DailyToken) => {
+            earlierAdmittedDuringMint = sim.joinable(earlier);
+            return client.issueToken(input);
+          },
+        );
         await http
           .call('post', `${visit.staff}/token`, doctor.cookie)
           .expect(transition === 'End' ? 409 : 404);

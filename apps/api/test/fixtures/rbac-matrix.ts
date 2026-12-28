@@ -262,6 +262,12 @@ export const m3aRouteRows = [
   },
   { row: 'GET /patients/:id/chart', permission: 'clinical.read', scopes: { doctor: 'O' } },
   {
+    row: 'GET /patients/:id/chart/lab-results',
+    permission: 'clinical.read',
+    scopes: { doctor: 'O' },
+  },
+  { row: 'GET /patients/:id/chart/visits', permission: 'clinical.read', scopes: { doctor: 'O' } },
+  {
     row: 'POST /patients/:id/allergies',
     permission: 'clinical.allergy.write',
     scopes: { doctor: 'O' },
@@ -799,7 +805,13 @@ export const m4RouteRows = [
     'GET /video-sessions/:id/messages',
     'POST /video-sessions/:id/messages',
   ),
-  ...routes('telehealth.consult', 'POST /video-sessions/:id/end', 'GET /video-sessions/:id/chart'),
+  ...routes(
+    'telehealth.consult',
+    'POST /video-sessions/:id/end',
+    'GET /video-sessions/:id/chart',
+    'GET /video-sessions/:id/chart/lab-results',
+    'GET /video-sessions/:id/chart/visits',
+  ),
   ...routes(
     'portal.video.read',
     'GET /portal/video-visits',

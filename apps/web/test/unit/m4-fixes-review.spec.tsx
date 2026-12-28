@@ -107,13 +107,16 @@ describe.skipIf(skipChromiumFixture)('M4 browser-check fixes review (Chromium)',
       }
       if (resource.endsWith('/chart'))
         return reply({
+          patientName: 'Synthetic Fixture',
           mrn: 'F4-FIXTURE',
           timezone: 'Asia/Kolkata',
           allergies: [],
           problems: [],
           medications: [],
           timeline: [],
+          timelineNextCursor: null,
           labs: [],
+          labsNextCursor: null,
           vitals: [],
         } satisfies Schema['ChartDto']);
       if (resource.endsWith('/messages'))

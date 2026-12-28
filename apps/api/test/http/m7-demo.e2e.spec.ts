@@ -16,7 +16,7 @@ const password = randomUUID();
 const directory = resolve('../../database/seed/synthea');
 let http: M2aHttp;
 let db: DatabaseConnection;
-const seed = (at: Date, pass = password, slugs?: string[]) =>
+const seed = (at: Date, pass: string = password, slugs?: string[]) =>
   demoSetup(db, directory, pass, at, slugs);
 const query = async (text: string) => (await http.harness.adminPool.query(text)).rows;
 describe('D69 disposable demo', () => {

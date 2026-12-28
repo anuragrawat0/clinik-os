@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { DrizzleDatabase } from '../../src/core/db/database.module';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import { findRuntimeRoleViolations, readRuntimeRoleState } from '../../src/core/db/role-self-check';
 import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
@@ -17,8 +18,8 @@ import {
 const runtimeRoles = ['clinic_migrator', 'clinic_app', 'clinic_worker'];
 
 let harness: DatabaseHarness;
-let appDatabase: ReturnType<typeof drizzle>;
-let workerDatabase: ReturnType<typeof drizzle>;
+let appDatabase: DrizzleDatabase;
+let workerDatabase: DrizzleDatabase;
 
 async function expectSqlState(operation: Promise<unknown>, acceptedCodes: string[]): Promise<void> {
   try {

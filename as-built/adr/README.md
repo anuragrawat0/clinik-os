@@ -49,3 +49,4 @@ The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE
 | [D69](D69-demo-seed.md)                      | CLI-only synthetic demo fixtures                    | Accepted, implemented | D18, D24, D40                                            |
 | [D70](D70-demo-gate.md)                      | Pre-commit gate and provider evidence               | Accepted              | DEVELOPMENT_ROADMAP §0, D24, D25                         |
 | [D71](D71-ui-redesign.md)                    | Web redesign                                        | Accepted, implemented | D36                                                      |
+| [D72](D72-chart-pages.md)                    | Chart pages and the tenant access query             | Accepted, implemented | D46, D59                                                 |

@@ -60,6 +60,7 @@ const workspace: S['WorkspaceDto'] = {
   endedAt: null,
   closedAt: null,
   timezone,
+  patientName: 'Synthetic Fixture',
   mrn: 'MRN-000001',
   canAuthor: true,
   draft: null,
@@ -117,13 +118,16 @@ const observation: S['ObservationDto'] = {
   fileId: null,
 };
 const emptyChart: S['ChartDto'] = {
+  patientName: workspace.patientName,
   mrn: workspace.mrn,
   timezone,
   allergies: [],
   problems: [],
   medications: [],
   timeline: [],
+  timelineNextCursor: null,
   labs: [],
+  labsNextCursor: null,
   vitals: [],
 };
 

@@ -224,6 +224,8 @@ export class EncounterService implements OnModuleInit {
     const [row] = await actor.tx
       .select({
         ...encounterFields,
+        firstName: patients.firstName,
+        lastName: patients.lastName,
         mrn: patients.mrn,
         timezone: branches.timezone,
         doctorUserId: doctors.userId,
@@ -250,10 +252,11 @@ export class EncounterService implements OnModuleInit {
         ),
       );
     if (!row) notFound();
-    const { doctorUserId, ...encounter } = row;
+    const { doctorUserId, firstName, lastName, ...encounter } = row;
     const [draft, current] = await this.noteHeads(actor, encounter.id);
     return {
       ...encounter,
+      patientName: `${firstName} ${lastName}`,
       canAuthor: doctorUserId === actor.userId,
       draft: draft ? soapView(draft) : null,
       currentNote: current ? soapView(current) : null,

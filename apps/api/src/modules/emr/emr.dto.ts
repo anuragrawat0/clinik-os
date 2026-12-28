@@ -78,6 +78,8 @@ export class SoapNoteDto extends SoapFieldsDto {
 
 export class WorkspaceDto extends EncounterDto {
   @ApiProperty({ type: String })
+  patientName!: string;
+  @ApiProperty({ type: String })
   mrn!: string;
   @ApiProperty({ type: Boolean })
   canAuthor!: boolean;
@@ -240,6 +242,8 @@ export class ChartLabPageDto {
 }
 
 export class ChartDto {
+  @ApiProperty({ type: String })
+  patientName!: string;
   @ApiProperty({ type: String })
   mrn!: string;
   @ApiProperty({ type: String })

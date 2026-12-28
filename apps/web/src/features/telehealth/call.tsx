@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useHydrated } from '@/components/auth/use-hydrated';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -139,18 +139,27 @@ export function CallPanel({
   patient,
   closeConfirmed = true,
   endedMessage = 'The call has ended.',
+  action,
+  notice,
   className,
 }: {
   visit: Visit;
   patient: boolean;
   closeConfirmed?: boolean;
   endedMessage?: string;
+  /** Sits beside the title. The row keeps its height, so the video does not move with it. */
+  action?: ReactNode;
+  /** Sits below the video for the same reason. */
+  notice?: ReactNode;
   className?: string;
 }) {
   const active = visit.state === 'ready' || visit.state === 'live';
   return (
     <Card className={cn('grid justify-items-start gap-3', className)} aria-label="Video call">
-      <CardTitle>Video call</CardTitle>
+      <div className={cn('flex w-full items-center justify-between gap-3', !patient && 'min-h-11')}>
+        <CardTitle>Video call</CardTitle>
+        {action}
+      </div>
       {visit.state === 'waiting' && <Waiting visit={visit} />}
       {visit.state === 'ended' && (
         <p role="status">{closeConfirmed ? endedMessage : 'New joins are closed.'}</p>
@@ -165,6 +174,7 @@ export function CallPanel({
           target={{ orgId: visit.organizationId, id: visit.id, patient }}
         />
       )}
+      {notice}
     </Card>
   );
 }

@@ -105,7 +105,12 @@ export class ClinicalRecordsService {
   async chart(actor: TenantOperation, patientId: string) {
     const { tx, orgId } = actor;
     const [patient] = await tx
-      .select({ mrn: patients.mrn, timezone: organizations.defaultTimezone })
+      .select({
+        firstName: patients.firstName,
+        lastName: patients.lastName,
+        mrn: patients.mrn,
+        timezone: organizations.defaultTimezone,
+      })
       .from(patients)
       .innerJoin(organizations, eq(organizations.id, patients.organizationId))
       .where(and(eq(patients.organizationId, orgId), eq(patients.id, patientId)));
@@ -147,7 +152,9 @@ export class ClinicalRecordsService {
     const visits = await this.chartVisits(actor, patientId);
     // Allergies, problems and medications are always complete. Only labs and visits have pages.
     return {
-      ...patient,
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      mrn: patient.mrn,
+      timezone: patient.timezone,
       allergies: patientAllergies,
       medications,
       labs: labs.items,

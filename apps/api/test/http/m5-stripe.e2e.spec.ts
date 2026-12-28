@@ -16,6 +16,7 @@ import {
   verifiedPatient,
   webhookSecret,
 } from '../helpers/m5-billing';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const start = new Date('2031-07-01T09:00:00.000Z');
 const clock = new FakeClock(start);
@@ -31,7 +32,7 @@ const portal = (id: string) => `${api}/portal/invoices/${id}`;
 function checkout(
   invoiceId: string,
   amountMinor: number,
-  key = randomUUID(),
+  key: string = randomUUID(),
   cookie = patient.cookie,
 ) {
   return http
@@ -401,9 +402,11 @@ describe('M5 Stripe Checkout and webhooks', () => {
       const [original] = await pendingPayment(invoice.id);
       provider.setStatus(original!.session, 'expired');
       clock.advance(25 * HOUR);
-      const token = await http.app
-        .get(SessionService)
-        .create(patient.id, { ip: null, userAgent: null, requestId: 'm5-key-expiry' });
+      const token = await http.app.get(SessionService).create(patient.id, {
+        ip: null,
+        userAgent: null,
+        requestId: 'm5-key-expiry',
+      } as FixtureMeta);
       patient = { ...patient, cookie: `__Host-session=${token.rawToken}` };
       await checkout(invoice.id, 100_000, key).expect(201);
       const [old, fresh] = await pendingPayment(invoice.id);
