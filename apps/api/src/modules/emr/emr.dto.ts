@@ -78,6 +78,8 @@ export class SoapNoteDto extends SoapFieldsDto {
 
 export class WorkspaceDto extends EncounterDto {
   @ApiProperty({ type: String })
+  patientName!: string;
+  @ApiProperty({ type: String })
   mrn!: string;
   @ApiProperty({ type: Boolean })
   canAuthor!: boolean;
@@ -225,7 +227,23 @@ class ChartEncounterDto extends EncounterDto {
   @ApiProperty({ type: String, nullable: true }) externalFacilityName!: string | null;
 }
 
+export class ChartVisitPageDto {
+  @ApiProperty({ type: [ChartEncounterDto] })
+  items!: ChartEncounterDto[];
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+}
+
+export class ChartLabPageDto {
+  @ApiProperty({ type: [ChartObservationDto] })
+  items!: ChartObservationDto[];
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+}
+
 export class ChartDto {
+  @ApiProperty({ type: String })
+  patientName!: string;
   @ApiProperty({ type: String })
   mrn!: string;
   @ApiProperty({ type: String })
@@ -238,8 +256,16 @@ export class ChartDto {
   medications!: PrescriptionDto[];
   @ApiProperty({ type: [ChartEncounterDto] })
   timeline!: ChartEncounterDto[];
+  @ApiProperty({ type: String, nullable: true, description: 'Null when no older visits exist' })
+  timelineNextCursor!: string | null;
   @ApiProperty({ type: [ChartObservationDto] })
   labs!: ChartObservationDto[];
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null when no older lab results exist',
+  })
+  labsNextCursor!: string | null;
   @ApiProperty({ type: [ChartObservationDto] })
   vitals!: ChartObservationDto[];
 }

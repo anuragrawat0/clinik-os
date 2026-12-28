@@ -40,7 +40,7 @@ The redesign changes layout and appearance only. Permissions, API requests other
 - **Check in and Cancel in Today's panel.** The design draws them, but Today's drawer is read-only.
 - **Counts on platform pages.** The API does not provide them.
 - **Opening a day from the month calendar.** This was out of scope.
-- **Patient name in the visit header and tab title.** The [D53](D53-visit-list-and-audit-display.md) privacy rule keeps tab titles generic, and the header keeps the MRN and start time.
+- **Patient name in the tab title.** The [D53](D53-visit-list-and-audit-display.md) privacy rule keeps tab titles generic. The redesign also kept the name out of the visit header. The owner later approved it there, see [D72](D72-chart-pages.md).
 - **Moving the prescription and lab order forms.** The design places them differently. The order of steps had to stay the same.
 - **Clinic list, testimonials, customer counts and logos on the landing page.** The product previews are static, use fictional names and are hidden from screen readers.
 

@@ -3771,6 +3771,110 @@
         ]
       }
     },
+    "/api/v1/orgs/{orgId}/patients/{id}/chart/lab-results": {
+      "get": {
+        "operationId": "EmrController_chartLabs",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque page cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartLabPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURSOR"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/patients/{id}/chart/visits": {
+      "get": {
+        "operationId": "EmrController_chartVisits",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque page cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartVisitPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURSOR"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE"
+          }
+        },
+        "tags": [
+          "Emr"
+        ]
+      }
+    },
     "/api/v1/orgs/{orgId}/patients/{id}/allergies": {
       "post": {
         "operationId": "EmrController_addAllergy",
@@ -5571,6 +5675,122 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/video-sessions/{id}/chart/lab-results": {
+      "get": {
+        "operationId": "TelehealthController_chartLabs",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque page cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartLabPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURSOR"
+          },
+          "403": {
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "description": "NOT_FOUND"
+          }
+        },
+        "tags": [
+          "telehealth"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/video-sessions/{id}/chart/visits": {
+      "get": {
+        "operationId": "TelehealthController_chartVisits",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque page cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartVisitPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CURSOR"
           },
           "403": {
             "description": "FORBIDDEN"
@@ -9767,6 +9987,9 @@
             "type": "string",
             "nullable": true
           },
+          "patientName": {
+            "type": "string"
+          },
           "mrn": {
             "type": "string"
           },
@@ -9804,6 +10027,7 @@
           "endedAt",
           "closedAt",
           "timezone",
+          "patientName",
           "mrn",
           "canAuthor",
           "draft",
@@ -10488,6 +10712,9 @@
       "ChartDto": {
         "type": "object",
         "properties": {
+          "patientName": {
+            "type": "string"
+          },
           "mrn": {
             "type": "string"
           },
@@ -10518,11 +10745,21 @@
               "$ref": "#/components/schemas/ChartEncounterDto"
             }
           },
+          "timelineNextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when no older visits exist"
+          },
           "labs": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ChartObservationDto"
             }
+          },
+          "labsNextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when no older lab results exist"
           },
           "vitals": {
             "type": "array",
@@ -10532,14 +10769,55 @@
           }
         },
         "required": [
+          "patientName",
           "mrn",
           "timezone",
           "allergies",
           "problems",
           "medications",
           "timeline",
+          "timelineNextCursor",
           "labs",
+          "labsNextCursor",
           "vitals"
+        ]
+      },
+      "ChartLabPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartObservationDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "ChartVisitPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartEncounterDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ]
       },
       "AllergyInputDto": {

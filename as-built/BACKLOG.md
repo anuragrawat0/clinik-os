@@ -6,7 +6,7 @@
 - **D71 · Counts on platform pages.** The design has no statistics there because the API provides none. Counts need a reviewed endpoint first.
 - **D71 · Real-phone check.** Open the portal and the video room on a phone with a home indicator. Automated tests use Chromium at phone sizes, where the safe-area insets are zero.
 - **R6-14 · Pending signup at another clinic.** Repeating an unverified signup at B rotates the password but retains clinic A's chart, details and link. Consider offering B after verification or naming A in the email. Keep R6-V9 as recorded.
-- **Merged migration CI guard.** Compare existing migrations with the trusted PR base SHA. Reject edits, deletions and type changes while allowing new pairs. See [local notes](LOCAL_DEV_NOTES.md).
+- **Done in the performance slice · Merged migration CI guard.** CI compares existing migrations with the pull request base commit. [D72](adr/D72-chart-pages.md#docker-and-ci)
 - **D67 · Branch name in the cancellation preview.** Show the branch name for each visit before deactivation or duplicate marking. The preview covers every branch but shows only the time, zone and visit mode. [D67](adr/D67-inactive-charts.md)
 - **Two `demo:setup` runs started together.** On a slow machine the waiting run can reach the 10 s statement timeout while the first holds the setup lock. It fails before it writes anything and can be repeated. Consider a longer wait or a clear "already running" message. [M7 verification](M7_VERIFICATION.md#full-test-runs)
 - **A46-F04 · Appointment picker and cancelled-visit badge.** Add both when the invoice builder supports appointment links under D62.
@@ -19,7 +19,7 @@
 - **Short-notice reminder.** Deferred beyond M6. Cover visits booked too late for the 24-hour reminder. [D43](adr/D43-notification-delivery.md)
 - **Refunds.** Refund overpayments and payments with `needs_refund` (mismatched, cancelled or void-invoice Checkout payments), including the `refunded` payment status and `charge.refunded` events. M5 flags these cases and audits them. [D60](adr/D60-portal-checkout-and-webhooks.md)
 - **Real Stripe CLI check.** With `STRIPE_MODE=real` and the owner's test keys, run `stripe listen`, pay an invoice with test card 4242 4242 4242 4242 from the portal, and confirm that the forwarded `checkout.session.completed` settles the invoice and a resend is a duplicate. CI and the automated tests use the fake and local signatures only. [Local setup](LOCAL_DEV_NOTES.md#stripe-test-mode)
-- **M3-F07 chart bounds and pagination.** D59 approves the full chart in the M4 call panel for the demo. Define chart bounds and audited pagination. The largest seeded chart returned 566,995 bytes in 155, 112 and 103 ms across three requests and contained 1,057 labs and 109 timeline entries. [D59](adr/D59-in-call-chart.md) · [M3 audit](audits/2026-12-14-m3-audit.md)
+- **Done in the performance slice · M3-F07.** The chart holds the latest 20 lab results and visits, with audited pages for older ones. [D72](adr/D72-chart-pages.md)
 - **Pending portal invitations.** Show pending patient invitations after a page reload and let authorized staff revoke them from that view. [M4 review](audits/2026-12-14-m4-review.md#5-fix-list-one-sol-prompt)
 - **Daily participant renaming.** Verify a supported room or token property for locking the displayed role name and check the Prebuilt controls in a browser. [M4 review](audits/2026-12-14-m4-review.md#7-owner-browser-checks)
 - **Daily in-place reset of a future room gate.** Daily documents an `nbf` timestamp on room update. The reference gives no immediate reset or past-timestamp guarantee, and an omitted field preserves the gate. The app retires the old name when a reschedule brings its opening forward into the current window. Revisit an in-place reset if Daily documents one. [Daily room update](https://docs.daily.co/reference/rest-api/rooms/update-room)
@@ -41,7 +41,7 @@
 
 - **Done in M7 · Inactive charts.** D67 blocks open work and cancels future scheduled and confirmed visits.
 
-- Add a test-file typecheck for the API and web tests under OD-5. The current M2 audit round keeps the existing source typecheck. [API test coverage](../apps/api/test/README.md)
+- **Done in the performance slice · Test type checking.** `pnpm typecheck:test` covers every API and web test file and runs in CI. [D72](adr/D72-chart-pages.md#docker-and-ci)
 
 - Verify WF-2 on the owner's PR in the CI `compose-smoke` job. [WF-2](../apps/web/test/wf2-compose-smoke.spec.ts)
 - Run the owner browser checklist with two independent staff sessions against a local clinic. Chromium provides automated coverage with synthetic responses. [Browser tests](../apps/web/test/unit/ui-accessibility.spec.tsx)
@@ -62,7 +62,7 @@
 - Make verify-email denial auditing consistent. Invalid token attempts write a denial audit, while the rate-limit branch returns before that audit. [auth.service.ts:316](../apps/api/src/modules/identity/core/auth.service.ts#L316)
 - Reconcile stale account state in a second tab after session changes. The current auth forms clear their query client's cache on success. [auth-form.tsx:50](../apps/web/src/components/auth/auth-form.tsx#L50), [session.tsx:14](../apps/web/src/features/m1/session.tsx#L14), [M1 audit m-13](audits/2026-11-28-m1-audit.md#minor)
 - Evaluate moving credential tokens into URL fragments. Current links include invitation tokens in the path and reset or verification tokens in the query. [auth-mailer.ts:25](../apps/api/src/modules/notifications/auth-mailer.ts#L25), [auth-mailer.ts:83](../apps/api/src/modules/notifications/auth-mailer.ts#L83)
-- Pin the Mailpit image digest and add a persistence volume. The current service uses `axllent/mailpit:latest` with no persistent volume. [docker-compose.yml:47](../docker-compose.yml#L47)
+- Add a persistence volume for Mailpit. The image is pinned since [D72](adr/D72-chart-pages.md#docker-and-ci). [docker-compose.yml:47](../docker-compose.yml#L47)
 - Add `GIT_SHA` to health output for build identification. The current health DTO has two fields. [health.controller.ts:8](../apps/api/src/core/health/health.controller.ts#L8)
 
 ## Completed in M7

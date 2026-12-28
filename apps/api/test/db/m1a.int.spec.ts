@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../src/core/db/migrate';
+import type { DrizzleDatabase } from '../../src/core/db/database.module';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
 import { findRuntimeRoleViolations, readRuntimeRoleState } from '../../src/core/db/role-self-check';
@@ -32,8 +33,8 @@ const m1aTables = [
 
 let harness: DatabaseHarness;
 let m1Migrations: Awaited<ReturnType<typeof createM1MigrationFixture>>;
-let appDatabase: ReturnType<typeof drizzle>;
-let workerDatabase: ReturnType<typeof drizzle>;
+let appDatabase: DrizzleDatabase;
+let workerDatabase: DrizzleDatabase;
 
 async function expectSqlState(operation: Promise<unknown>, acceptedCodes: string[]): Promise<void> {
   try {

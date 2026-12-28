@@ -16,6 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check that merged migrations are unchanged
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node scripts/check-migrations.mjs "$BASE_SHA"
+
       - name: Install pinned pnpm before enabling the setup-node cache
         uses: pnpm/action-setup@v4
         with:
@@ -37,6 +45,9 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Typecheck tests
+        run: pnpm typecheck:test
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium

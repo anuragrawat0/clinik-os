@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '../../src/core/logging/logger';
-import { DAILY, DailyClient, type FakeDailyClient } from '../../src/modules/telehealth/daily';
+import {
+  DAILY,
+  DailyClient,
+  type FakeDailyClient,
+  type VideoProvider,
+} from '../../src/modules/telehealth/daily';
 import { AuthMailer } from '../../src/modules/notifications/auth-mailer';
 import { organizationA, organizationB } from '../db/harness';
 import { collectControllerRoutes } from '../helpers/express-routes';
@@ -583,7 +588,9 @@ describe('M4 telehealth and portal acceptance', () => {
       const ensure = vi
         .spyOn(provider, 'ensureRoom')
         .mockImplementation((input) => client.ensureRoom(input));
-      vi.spyOn(provider, 'issueToken').mockImplementation((input) => client.issueToken(input));
+      vi.spyOn(provider as VideoProvider, 'issueToken').mockImplementation((input) =>
+        client.issueToken(input),
+      );
       vi.spyOn(provider, 'deleteRoom').mockImplementation((name) => client.deleteRoom(name));
       for (let run = 0; run < 20; run++) {
         clock.set(initial);

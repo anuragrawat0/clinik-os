@@ -4,12 +4,13 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ClockModule } from '../../src/core/clock/clock';
 import { DatabaseModule } from '../../src/core/db/database.module';
-import { AuthService, IdentityCoreModule } from '../../src/modules/identity/core';
+import { AuthService, IdentityCoreModule, type RequestMeta } from '../../src/modules/identity/core';
 import { startDatabaseHarness, type DatabaseHarness } from './harness';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const name = 'Synthetic Demo Admin';
 const password = 'A-synthetic-bootstrap-passphrase-47';
-const meta = { ip: null, userAgent: null, requestId: null };
+const meta: FixtureMeta = { ip: null, userAgent: null, requestId: null };
 let harness: DatabaseHarness;
 let testingModule: TestingModule;
 
@@ -108,7 +109,7 @@ describe('platform admin bootstrap CLI', () => {
         metadata: {},
       },
     ]);
-    const result = await testingModule.get(AuthService).login(email, password, meta);
+    const result = await testingModule.get(AuthService).login(email, password, meta as RequestMeta);
     expect(result).toMatchObject({ ok: true, user: { id: user.id, isPlatformAdmin: true } });
   });
 

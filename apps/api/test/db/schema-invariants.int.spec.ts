@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { DrizzleDatabase } from '../../src/core/db/database.module';
 import { withTenantTransaction } from '../../src/core/db/transaction-context';
 import { assertExpectedSqlState } from '../../src/core/db/trigger-test-helper';
 import { type DatabaseHarness, organizationA, startDatabaseHarness } from './harness';
@@ -21,7 +22,7 @@ const deletedDraft = 'aaaaaaaa-0000-0000-0000-000000000003';
  */
 
 let harness: DatabaseHarness;
-let appDatabase: ReturnType<typeof drizzle>;
+let appDatabase: DrizzleDatabase;
 
 async function expectSqlState(operation: Promise<unknown>, acceptedCodes: string[]): Promise<void> {
   try {

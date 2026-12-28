@@ -16,6 +16,7 @@ import {
   startDatabaseHarness,
   type DatabaseHarness,
 } from './harness';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const migration = '0004_m2a_doctors_patients';
 const m1Chain = ['0001_foundations', '0002_m1a_identity_tenancy', '0003_v12_alignment'];
@@ -280,7 +281,7 @@ describe('M2a schema and privileges', () => {
           ip: null,
           userAgent: null,
           requestId: 'threshold-regression',
-        });
+        } as FixtureMeta);
         const cookie = `__Host-session=${rawToken}`;
         const path = `/api/v1/orgs/${organizationA}/patients`;
         const api = request(app.getHttpServer());

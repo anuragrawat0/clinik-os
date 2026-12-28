@@ -32,7 +32,7 @@ import {
   type TenantOperation,
 } from '../../core/tenancy-context/request-transaction';
 import { ClinicalRecordsService } from '../emr/clinical-records.service';
-import { ChartDto } from '../emr/emr.dto';
+import { ChartDto, ChartLabPageDto, ChartVisitPageDto } from '../emr/emr.dto';
 import {
   ChatInputDto,
   ChatMessageDto,
@@ -109,6 +109,42 @@ export class TelehealthController {
     const sessionId = tenantResourceId(id);
     const patientId = await this.video.chartPatient(actor, sessionId);
     return clinicalRead(patientId, 'chart', sessionId, await this.records.chart(actor, patientId));
+  }
+
+  @Get('video-sessions/:id/chart/lab-results')
+  @Require('telehealth.consult')
+  @ClinicalResource('chart', 'video_session')
+  @UseInterceptors(ClinicalReadInterceptor)
+  @ApiQuery({ name: 'cursor', required: false, type: String, description: 'Opaque page cursor' })
+  @ApiOkResponse({ type: ChartLabPageDto })
+  @ApiResponse({ status: 400, description: 'INVALID_CURSOR' })
+  async chartLabs(
+    @CurrentTenant() actor: TenantOperation,
+    @Param('id') id: string,
+    @Query('cursor') cursor: unknown,
+  ) {
+    const sessionId = tenantResourceId(id);
+    const patientId = await this.video.chartPatient(actor, sessionId);
+    const page = await this.records.olderLabs(actor, patientId, cursor);
+    return clinicalRead(patientId, 'chart', sessionId, page);
+  }
+
+  @Get('video-sessions/:id/chart/visits')
+  @Require('telehealth.consult')
+  @ClinicalResource('chart', 'video_session')
+  @UseInterceptors(ClinicalReadInterceptor)
+  @ApiQuery({ name: 'cursor', required: false, type: String, description: 'Opaque page cursor' })
+  @ApiOkResponse({ type: ChartVisitPageDto })
+  @ApiResponse({ status: 400, description: 'INVALID_CURSOR' })
+  async chartVisits(
+    @CurrentTenant() actor: TenantOperation,
+    @Param('id') id: string,
+    @Query('cursor') cursor: unknown,
+  ) {
+    const sessionId = tenantResourceId(id);
+    const patientId = await this.video.chartPatient(actor, sessionId);
+    const page = await this.records.olderVisits(actor, patientId, cursor);
+    return clinicalRead(patientId, 'chart', sessionId, page);
   }
 
   @Get('video-sessions/:id/messages')

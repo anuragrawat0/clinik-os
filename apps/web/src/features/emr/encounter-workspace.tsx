@@ -28,6 +28,7 @@ import {
   type Visit,
 } from './emr-data';
 import { Diagnoses, Prescriptions } from './encounter-orders';
+import { PatientIdentity } from './patient-identity';
 import { NoteText, SoapEditor } from './soap-editor';
 import { LabWorkspace } from './lab-workspace';
 import { VisitSummary } from './visit-summary';
@@ -152,9 +153,9 @@ function Workspace({
         <Heading
           title="Encounter workspace"
           detail={
-            <p className="text-muted-foreground">
-              {visit.mrn}, started {startedLabel(visit.startedAt, timezone)}
-            </p>
+            <PatientIdentity patient={visit}>
+              , started {startedLabel(visit.startedAt, timezone)}
+            </PatientIdentity>
           }
           actions={
             <Button asChild tone="quiet">

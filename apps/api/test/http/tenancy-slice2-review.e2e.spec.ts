@@ -27,6 +27,7 @@ import {
   collectMountedRoutes,
   type ExpressLayer,
 } from '../helpers/express-routes';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 /**
  * Independent review tests for M1b slice 2 (tenancy, provisioning, access core).
@@ -114,7 +115,7 @@ async function member(
     ip: null,
     userAgent: null,
     requestId: null,
-  });
+  } as FixtureMeta);
   return { ...user, cookie: `__Host-session=${rawToken}` };
 }
 
@@ -1578,6 +1579,16 @@ const routeCases: Record<string, RouteCase> = {
     status: 403,
     resourceKeys: ['videoId'],
   },
+  [`GET ${orgPrefix}/video-sessions/:id/chart/lab-results`]: {
+    permission: 'telehealth.consult',
+    status: 403,
+    resourceKeys: ['videoId'],
+  },
+  [`GET ${orgPrefix}/video-sessions/:id/chart/visits`]: {
+    permission: 'telehealth.consult',
+    status: 403,
+    resourceKeys: ['videoId'],
+  },
   [`GET ${orgPrefix}/video-sessions/:id/messages`]: {
     permission: 'telehealth.participate',
     status: 403,
@@ -1895,6 +1906,16 @@ const routeCases: Record<string, RouteCase> = {
     branchScoped: true,
   },
   [`GET ${orgPrefix}/patients/:id/chart`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['clinicalPatientId'],
+  },
+  [`GET ${orgPrefix}/patients/:id/chart/lab-results`]: {
+    permission: 'clinical.read',
+    status: 200,
+    resourceKeys: ['clinicalPatientId'],
+  },
+  [`GET ${orgPrefix}/patients/:id/chart/visits`]: {
     permission: 'clinical.read',
     status: 200,
     resourceKeys: ['clinicalPatientId'],

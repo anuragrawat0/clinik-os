@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
+import request, { type Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m3bRouteRows } from '../fixtures/rbac-matrix';
 import {
@@ -18,6 +18,7 @@ import {
 } from '../helpers/express-routes';
 import { AUTH_MAIL_TRANSPORT } from '../../src/modules/notifications/auth-mailer';
 import { PasswordService, SessionService, TokenService } from '../../src/modules/identity/core';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 const branchA = '20000000-0000-0000-0000-000000000001';
 const otherBranch = '20000000-0000-0000-0000-000000000002';
@@ -83,7 +84,7 @@ async function member(
     ip: null,
     userAgent: null,
     requestId: null,
-  });
+  } as FixtureMeta);
   return { ...user, cookie: `__Host-session=${rawToken}` };
 }
 
@@ -436,7 +437,7 @@ describe('P5/P8 invitation cursor scope', () => {
     const seen: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 10; page += 1) {
-      const response = await list(
+      const response: Response = await list(
         manager.cookie,
         cursor ? { limit: '1', cursor } : { limit: '1' },
       ).expect(200);
@@ -644,6 +645,8 @@ describe('P3 authorization sweep is driven by router enumeration', () => {
     'PATCH /api/v1/orgs/:orgId/encounters/:id/prescriptions/:prescriptionId',
     'POST /api/v1/orgs/:orgId/encounters/:id/prescriptions/:prescriptionId/:action',
     'GET /api/v1/orgs/:orgId/patients/:id/chart',
+    'GET /api/v1/orgs/:orgId/patients/:id/chart/lab-results',
+    'GET /api/v1/orgs/:orgId/patients/:id/chart/visits',
     'POST /api/v1/orgs/:orgId/patients/:id/allergies',
     'PATCH /api/v1/orgs/:orgId/patients/:id/allergies/:allergyId',
     ...m3bRouteRows.map(({ row }) => row.replace(' /', ' /api/v1/orgs/:orgId/')),
@@ -653,6 +656,8 @@ describe('P3 authorization sweep is driven by router enumeration', () => {
     'POST /api/v1/orgs/:orgId/video-sessions/:id/token',
     'POST /api/v1/orgs/:orgId/video-sessions/:id/end',
     'GET /api/v1/orgs/:orgId/video-sessions/:id/chart',
+    'GET /api/v1/orgs/:orgId/video-sessions/:id/chart/lab-results',
+    'GET /api/v1/orgs/:orgId/video-sessions/:id/chart/visits',
     'GET /api/v1/orgs/:orgId/video-sessions/:id/messages',
     'POST /api/v1/orgs/:orgId/video-sessions/:id/messages',
     'GET /api/v1/orgs/:orgId/service-codes',

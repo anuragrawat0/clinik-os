@@ -241,6 +241,8 @@ describe('M3 audit probes', () => {
         '/api/v1/orgs/:orgId/files/:id/download',
         '/api/v1/orgs/:orgId/my-open-visits',
         '/api/v1/orgs/:orgId/patients/:id/chart',
+        '/api/v1/orgs/:orgId/patients/:id/chart/lab-results',
+        '/api/v1/orgs/:orgId/patients/:id/chart/visits',
       ].sort(),
     );
     for (const { path } of routes) {
@@ -770,6 +772,29 @@ describe('M3 audit probes', () => {
         importedEncountersWithoutClosedAt: imported.rows[0].no_closed_at,
       }),
     );
-    expect(chart.timeline.length).toBeGreaterThan(100);
+    // The chart holds the latest 20 visits (D72). Its cursor leads to every older one.
+    expect(chart.timeline).toHaveLength(20);
+    const visits = [...chart.timeline] as { id: string }[];
+    let cursor: unknown = chart.timelineNextCursor;
+    expect(cursor).toEqual(expect.any(String));
+    while (cursor) {
+      const page = await http
+        .call(
+          'get',
+          `${org}/patients/${largest.patient_id}/chart/visits?cursor=${String(cursor)}`,
+          colleague.cookie,
+        )
+        .expect(200);
+      expect(page.body.items.length).toBeGreaterThan(0);
+      visits.push(...page.body.items);
+      cursor = page.body.nextCursor;
+    }
+    const stored = await http.harness.adminPool.query(
+      'SELECT id FROM encounters WHERE patient_id = $1 ORDER BY started_at DESC, id',
+      [largest.patient_id],
+    );
+    expect(visits.map(({ id }) => id)).toEqual(stored.rows.map(({ id }) => id));
+    expect(new Set(visits.map(({ id }) => id)).size).toBe(visits.length);
+    expect(visits.length).toBeGreaterThan(100);
   }, 180_000);
 });

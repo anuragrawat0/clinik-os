@@ -7,7 +7,8 @@ import { DatabaseConnection } from '../../src/core/db/database.module';
 import { seedDirectory } from '../../src/modules/fhir-import/seed';
 import { organizationA, startDatabaseHarness, type DatabaseHarness } from './harness';
 
-type Entry = { resource: Record<string, unknown> & { resourceType: string; id: string } };
+type Resource = Record<string, unknown> & { resourceType: string; id: string };
+type Entry = { resource: Resource };
 type Bundle = { entry: Entry[] };
 
 const source = resolve(process.cwd(), '../../database/seed/synthea');
@@ -49,7 +50,7 @@ describe('M3b review: Synthea seed isolation and rollback', () => {
 
   it('R3b-D1 rolls back a bundle that fails inside the database, never merges with a native twin, and recovers on rerun', async () => {
     // Native twin of bundle 1: same first name, last name and date of birth.
-    const twin = resources(bundles[0], 'Patient')[0] as {
+    const twin = resources(bundles[0], 'Patient')[0] as Resource & {
       name: { given: string[]; family: string }[];
       birthDate: string;
     };
@@ -65,7 +66,7 @@ describe('M3b review: Synthea seed isolation and rollback', () => {
     // Bundle 3 parses, but its first Observation code exceeds the 32-character column CHECK,
     // so the failure happens on the last INSERT of the bundle transaction.
     const broken = structuredClone(bundles[2]);
-    const observation = resources(broken, 'Observation')[0] as {
+    const observation = resources(broken, 'Observation')[0] as Resource & {
       code: { coding: { code: string }[] };
     };
     observation.code.coding[0].code = 'X'.repeat(40);

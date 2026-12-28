@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { HttpException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditWriter } from '../../src/core/audit';
@@ -17,6 +17,7 @@ import {
   organizationB,
   startDatabaseHarness,
 } from '../db/harness';
+import type { FixtureMeta } from '../helpers/request-meta';
 
 /**
  * Independent review of the M1 post-audit fix round (audit-report.md, B-1/M-3/M-5/m-3).
@@ -82,7 +83,7 @@ async function member(
     ip: null,
     userAgent: null,
     requestId: null,
-  });
+  } as FixtureMeta);
   return { ...user, cookie: `__Host-session=${rawToken}` };
 }
 
@@ -391,7 +392,7 @@ describe('M-5: database timeouts', () => {
   it('answers 503 with a diagnosable log line and no PHI when the pool cannot be acquired', async () => {
     const owner = await member({ orgId: organizationA, roles: [ownerRole] });
     const { pool } = app.get<DatabaseConnection>(DATABASE);
-    const clients: Awaited<ReturnType<typeof pool.connect>>[] = [];
+    const clients: PoolClient[] = [];
     const log = vi.spyOn(logger, 'error');
     try {
       for (let index = 0; index < 10; index += 1) clients.push(await pool.connect());

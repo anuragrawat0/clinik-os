@@ -9,6 +9,7 @@ import { useRefreshAppointments } from '@/features/appointments/appointment-data
 import { clinicalTime } from '@/features/emr/emr-data';
 import { EncounterWorkspace } from '@/features/emr/encounter-workspace';
 import { ChartContent } from '@/features/emr/patient-chart';
+import { PatientIdentity } from '@/features/emr/patient-identity';
 import { useClinic } from '@/features/m1/shell';
 import { Heading, LoadError, ReadError } from '@/features/m1/ui';
 import { apiClient } from '@/lib/api-client/client';
@@ -33,6 +34,7 @@ function ChartSummary({ orgId, id }: { orgId: string; id: string }) {
   return (
     <Card className="grid gap-3" aria-label="Chart summary">
       <CardTitle>Chart summary</CardTitle>
+      {chart.data && <PatientIdentity patient={chart.data} />}
       {chart.isPending && <LoadingSkeleton label="Loading chart summary" rows={3} />}
       {chart.isError && <ReadError error={chart.error} />}
       {chart.data && (
@@ -40,7 +42,13 @@ function ChartSummary({ orgId, id }: { orgId: string; id: string }) {
           <summary className="cursor-pointer py-3 font-semibold text-primary">
             View full chart
           </summary>
-          <ChartContent chart={chart.data} orgId={orgId} reload={chart.refetch} audit={false} />
+          <ChartContent
+            chart={chart.data}
+            orgId={orgId}
+            source={{ sessionId: id }}
+            reload={chart.refetch}
+            audit={false}
+          />
         </details>
       )}
     </Card>
@@ -106,17 +114,30 @@ function Room({
           </p>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {visit.canStart && (
-              <Button
-                type="button"
-                disabled={!hydrated || busy}
-                onClick={() => void run(() => start.mutateAsync())}
-              >
-                Start visit
-              </Button>
-            )}
-            {(visit.canChat || end.isError || end.isPending) && (
+          visit.canStart && (
+            <Button
+              type="button"
+              disabled={!hydrated || busy}
+              onClick={() => void run(() => start.mutateAsync())}
+            >
+              Start visit
+            </Button>
+          )
+        }
+      />
+      {start.isError && !isProblem(start.error, 'ENCOUNTER_ALREADY_EXISTS') && (
+        <LoadError error={start.error} />
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {/* Beside the side panel, the call and End call stay in view, no taller than a short window. */}
+        <CallPanel
+          className="lg:sticky lg:top-4 lg:[&_iframe]:max-h-[calc(100dvh-8rem)]"
+          visit={visit}
+          patient={false}
+          closeConfirmed={!end.isPending && !end.isError}
+          endedMessage={end.isSuccess ? 'The call has ended.' : 'This call has ended'}
+          action={
+            (visit.canChat || end.isError || end.isPending) && (
               <Button
                 type="button"
                 tone="quiet"
@@ -125,29 +146,18 @@ function Room({
               >
                 End call
               </Button>
-            )}
-          </div>
-        }
-      />
-      {start.isError && !isProblem(start.error, 'ENCOUNTER_ALREADY_EXISTS') && (
-        <LoadError error={start.error} />
-      )}
-      {end.isError &&
-        (isProblem(end.error, 'DAILY_UNAVAILABLE') ? (
-          <p role="alert" className="my-2 rounded-md bg-danger px-3.5 py-3 text-danger-foreground">
-            The provider could not close the room. Select End call again to retry.
-          </p>
-        ) : (
-          <LoadError error={end.error} />
-        ))}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {/* Beside the side panel, the call stays in view, no taller than a short window. */}
-        <CallPanel
-          className="lg:sticky lg:top-4 lg:[&_iframe]:max-h-[calc(100dvh-7.5rem)]"
-          visit={visit}
-          patient={false}
-          closeConfirmed={!end.isPending && !end.isError}
-          endedMessage={end.isSuccess ? 'The call has ended.' : 'This call has ended'}
+            )
+          }
+          notice={
+            end.isError &&
+            (isProblem(end.error, 'DAILY_UNAVAILABLE') ? (
+              <p role="alert" className="rounded-md bg-danger px-3.5 py-3 text-danger-foreground">
+                The provider could not close the room. Select End call again to retry.
+              </p>
+            ) : (
+              <LoadError error={end.error} />
+            ))
+          }
         />
         <aside className="grid min-w-0 gap-4" aria-label="Consultation side panel">
           <ChartSummary orgId={orgId} id={id} />

@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseInterceptors,
   type ExecutionContext,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ import {
   ApiHeader,
   ApiOkResponse,
   ApiParam,
+  ApiQuery,
   ApiResponse,
 } from '@nestjs/swagger';
 import { HideFromPlatformAdmin, Require, tenantResourceId } from '../../core/access/access';
@@ -37,6 +39,8 @@ import {
   AllergyInputDto,
   AmendmentDto,
   ChartDto,
+  ChartLabPageDto,
+  ChartVisitPageDto,
   DiagnosisDto,
   DiagnosisInputDto,
   DiagnosisUpdateDto,
@@ -347,6 +351,36 @@ export class EmrController {
   async chart(@CurrentTenant() actor: TenantOperation, @Param('id') id: string) {
     const patientId = tenantResourceId(id);
     return clinicalRead(patientId, 'chart', patientId, await this.records.chart(actor, patientId));
+  }
+
+  @Get('patients/:id/chart/lab-results')
+  @ClinicalResource('chart', 'patient')
+  @ApiQuery({ name: 'cursor', required: false, type: String, description: 'Opaque page cursor' })
+  @ApiOkResponse({ type: ChartLabPageDto })
+  @ApiResponse({ status: 400, description: 'INVALID_CURSOR' })
+  async chartLabs(
+    @CurrentTenant() actor: TenantOperation,
+    @Param('id') id: string,
+    @Query('cursor') cursor: unknown,
+  ) {
+    const patientId = tenantResourceId(id);
+    const page = await this.records.olderLabs(actor, patientId, cursor);
+    return clinicalRead(patientId, 'chart', patientId, page);
+  }
+
+  @Get('patients/:id/chart/visits')
+  @ClinicalResource('chart', 'patient')
+  @ApiQuery({ name: 'cursor', required: false, type: String, description: 'Opaque page cursor' })
+  @ApiOkResponse({ type: ChartVisitPageDto })
+  @ApiResponse({ status: 400, description: 'INVALID_CURSOR' })
+  async chartVisits(
+    @CurrentTenant() actor: TenantOperation,
+    @Param('id') id: string,
+    @Query('cursor') cursor: unknown,
+  ) {
+    const patientId = tenantResourceId(id);
+    const page = await this.records.olderVisits(actor, patientId, cursor);
+    return clinicalRead(patientId, 'chart', patientId, page);
   }
 
   @Post('patients/:id/allergies')

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { PgBoss, type Job } from 'pg-boss';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runInTenant } from '../../src/core/jobs/run-in-tenant';
+import type { DrizzleDatabase } from '../../src/core/db/database.module';
 import { InvalidTenantContextError } from '../../src/core/db/transaction-context';
 import { findRuntimeRoleViolations, readRuntimeRoleState } from '../../src/core/db/role-self-check';
 import {
@@ -22,7 +23,7 @@ const queueName = 'tenant-isolation-test';
 
 let harness: DatabaseHarness;
 let boss: PgBoss;
-let workerDatabase: ReturnType<typeof drizzle>;
+let workerDatabase: DrizzleDatabase;
 
 async function fetchOne(): Promise<Job<TenantJobData>> {
   for (let attempt = 0; attempt < 50; attempt += 1) {
