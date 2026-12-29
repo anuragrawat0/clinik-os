@@ -147,6 +147,7 @@ export function FormDialog({
   action,
   children,
   message,
+  tone = message === undefined ? 'primary' : 'destructive',
   returnFocus,
 }: {
   title: string;
@@ -156,6 +157,8 @@ export function FormDialog({
   action: (values: FormData) => Promise<void>;
   children?: ReactNode;
   message?: string;
+  /** A question is red unless its action destroys nothing. */
+  tone?: 'primary' | 'destructive';
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const hydrated = useHydrated();
@@ -207,7 +210,7 @@ export function FormDialog({
           </Button>
         </Close>
         <Button
-          tone={isConfirmation ? 'destructive' : 'primary'}
+          tone={tone}
           type="submit"
           disabled={!hydrated || submitDisabled || mutation.isPending}
         >
@@ -311,17 +314,26 @@ export function Confirm({
   title,
   message,
   submit,
+  tone,
   onClose,
   action,
 }: {
   title: string;
   message: string;
   submit: string;
+  tone?: 'primary' | 'destructive';
   onClose: () => void;
   action: () => Promise<void>;
 }) {
   return (
-    <FormDialog title={title} submit={submit} onClose={onClose} action={action} message={message} />
+    <FormDialog
+      title={title}
+      submit={submit}
+      tone={tone}
+      onClose={onClose}
+      action={action}
+      message={message}
+    />
   );
 }
 

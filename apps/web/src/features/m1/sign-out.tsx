@@ -11,6 +11,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
       title="Sign out?"
       message="You will need to sign in again to continue."
       submit="Sign out"
+      tone="primary"
       onClose={onClose}
       action={() => logout.mutateAsync()}
     />

@@ -61,6 +61,7 @@ export function Portal() {
     <>
       <PortalHeader
         title={active?.clinic ?? portalName}
+        patientName={active?.patientName}
         signOut
         action={
           active && rows.length > 1 ? { label: 'Switch clinic', run: () => select('') } : undefined
@@ -83,7 +84,13 @@ export function Portal() {
                     key={p.patientId}
                     onClick={() => select(p.patientId)}
                   >
-                    {p.clinic}
+                    <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-4 gap-y-0.5 wrap-anywhere">
+                      <span className="min-w-0">{p.clinic}</span>
+                      <span className="sr-only"> · </span>
+                      <span className="min-w-0 font-normal text-muted-foreground">
+                        {p.patientName}
+                      </span>
+                    </span>
                     <ChevronRight aria-hidden />
                   </Button>
                 ))}

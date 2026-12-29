@@ -27,6 +27,7 @@ const long = 'Synthetischerfachkrankenhausverbundname'.repeat(2);
 // These leave out the clinic's time zone. The test that depends on it adds one.
 const profile = (index: number, verified = true): Omit<Schema['LinkedProfileDto'], 'timezone'> => ({
   patientId: `profile-${index}`,
+  patientName: `Synthetic Patient ${index}`,
   clinic: index === 1 ? long : 'Second Clinic',
   slug: `clinic-${index}`,
   verified,
@@ -107,6 +108,8 @@ const invoice: Omit<Schema['PortalInvoiceDto'], 'timezone'> = {
   status: 'issued',
   issuedAt: stamp,
   dueDate: null,
+  subtotalMinor: 100_000,
+  discountMinor: 0,
   totalMinor: 100_000,
   amountPaidMinor: 0,
   balanceMinor: 100_000,

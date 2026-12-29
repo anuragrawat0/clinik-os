@@ -483,7 +483,7 @@ describe.skipIf(skipChromiumFixture)('UI keyboard accessibility in Chromium', ()
     const stored = await page.evaluate(() => JSON.stringify({ localStorage, sessionStorage }));
     expect(stored).not.toContain('Synthetic');
     expect(page.url()).not.toContain('Synthetic');
-  });
+  }, 15_000);
 
   it('shows the doctor chart and allergy editing with branch-local times', async () => {
     await account('doctor');

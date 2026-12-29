@@ -13455,6 +13455,12 @@
             "format": "date",
             "nullable": true
           },
+          "subtotalMinor": {
+            "type": "number"
+          },
+          "discountMinor": {
+            "type": "number"
+          },
           "totalMinor": {
             "type": "number"
           },
@@ -13490,6 +13496,8 @@
           "status",
           "issuedAt",
           "dueDate",
+          "subtotalMinor",
+          "discountMinor",
           "totalMinor",
           "amountPaidMinor",
           "balanceMinor",
@@ -13650,6 +13658,9 @@
             "type": "string",
             "description": "Opaque profile reference valid only in this session"
           },
+          "patientName": {
+            "type": "string"
+          },
           "clinic": {
             "type": "string"
           },
@@ -13665,6 +13676,7 @@
         },
         "required": [
           "patientId",
+          "patientName",
           "clinic",
           "timezone",
           "slug",

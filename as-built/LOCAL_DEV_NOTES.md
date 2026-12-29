@@ -41,6 +41,29 @@ Evidence is in [create-admin.ts:68](../apps/api/src/cli/create-admin.ts#L68) and
 - Run WF-1 in CI through the `compose-smoke` job. This is the supported WF-1 verification path. [.github/workflows/ci.yml:56](../.github/workflows/ci.yml#L56), [.github/workflows/ci.yml:151](../.github/workflows/ci.yml#L151)
 - After moving the repo, run `pnpm install` from the new root to refresh local workspace links. [pnpm-workspace.yaml](../pnpm-workspace.yaml), [package.json:4](../package.json#L4)
 
+## Emails do not arrive in Mailpit
+
+**Symptom.** The API logs `An authentication email could not be sent.` with `systemCode: ESOCKET`, and Mailpit shows nothing. Restarting Mailpit, or `down` and `up -d`, changes nothing.
+
+**Cause found on 2026-12-29.** The root `.env` had `SMTP_HOST=127.0.0.1`, which is the value for running the app outside Docker. Compose gives `.env` values to the containers. Inside a container, `127.0.0.1` is the container itself, where nothing listens on port 1025, so the connection is refused. The network, DNS, Mailpit and the image were all healthy.
+
+**Check** the value that each container really has:
+
+```powershell
+docker exec clinik-os-api-1 printenv SMTP_HOST
+docker exec clinik-os-worker-1 printenv SMTP_HOST
+```
+
+**Fix.** Set `SMTP_HOST=mailpit` in `.env`, and keep `SMTP_HOST=127.0.0.1` in `.env.host`, which only host runs read. Then recreate the containers. A plain `restart` keeps the old value.
+
+```powershell
+docker compose -p clinik-os up -d --force-recreate mailpit api worker
+```
+
+Recreating Mailpit deletes the messages it holds. If the containers still show `127.0.0.1`, the terminal has its own `SMTP_HOST`: see [Before starting on the host](#before-starting-on-the-host).
+
+`networkCode` in the log line names the reason: `ECONNREFUSED` means nothing listens at that address, and `ENOTFOUND` means the host name is unknown.
+
 ## Host-run worker
 
 From the repository root, run `pnpm --filter @clinik/api worker:dev` in its own terminal. The [host-run setup](#host-run-api-and-web) supplies `WORKER_DATABASE_URL` for the `clinic_worker` role and `SMTP_HOST=127.0.0.1` for Mailpit. `MAIL_FROM` comes from the root `.env`. Run one reminder worker at a time and leave the Compose worker stopped when running the host worker.
@@ -208,21 +231,21 @@ Docker Compose needs no Daily or Stripe keys. With `DAILY_API_KEY` and `STRIPE_S
 
 The host template sets `STRIPE_MODE=fake`. Fake Checkout skips Stripe and returns the patient straight to the payment status page, which keeps waiting until a signed webhook arrives. The fake is refused when `NODE_ENV=production`.
 
-To use the real Stripe test API on the host:
+To use the real Stripe test API:
 
-1. In `.env.host`, set `STRIPE_MODE=real`, `STRIPE_SECRET_KEY=sk_test_…` and optionally `STRIPE_PUBLISHABLE_KEY=pk_test_…`. The API refuses any other key prefix and names only the field.
+1. Set the keys in the file that your setup reads: `.env` for Docker, `.env.host` for the host setup. Docker reads `.env`, not `.env.host`. Set `STRIPE_MODE=real`, `STRIPE_SECRET_KEY=sk_test_…` and optionally `STRIPE_PUBLISHABLE_KEY=pk_test_…`. The API refuses any other key prefix and names only the field.
 2. Forward webhooks with the Stripe CLI:
 
    ```sh
-   stripe listen --forward-to http://127.0.0.1:3001/api/v1/webhooks/stripe
+   stripe listen --events checkout.session.completed --forward-to http://127.0.0.1:3000/api/v1/webhooks/stripe
    ```
 
-   Use the API port from `API_PORT` (3001 by default). Through the web proxy the URL is `http://127.0.0.1:3000/api/v1/webhooks/stripe`.
+   Port 3000 is for Docker, where the API has no port of its own on the PC. For the host setup use port 3001, or the `API_PORT` you set.
 
-3. Copy the `whsec_…` value that `stripe listen` prints into `STRIPE_WEBHOOK_SECRET`, then restart the API.
+3. Copy the `whsec_…` value that `stripe listen` prints into `STRIPE_WEBHOOK_SECRET` in the same file. Then restart the host API, or run `docker compose up -d api` for Docker. A plain `restart` keeps the old value.
 4. Sign in as a linked patient, open **My invoices**, select **Pay** and use test card `4242 4242 4242 4242` with any future expiry and any CVC.
 
-Return URLs default to `APP_BASE_URL`. `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` may override them, and `{INVOICE_ID}` is replaced with the invoice ID. Never commit `.env.host`, and never paste the keys or the webhook secret into logs or issues.
+Return URLs default to `APP_BASE_URL`. `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` may override them, and `{INVOICE_ID}` is replaced with the invoice ID. Never commit `.env` or `.env.host`, and never paste the keys or the webhook secret into logs or issues.
 
 The `clinik-smoke` stack runs WF-5 with `STRIPE_MODE=fake` and a synthetic `STRIPE_WEBHOOK_SECRET`. The test signs events locally.
 

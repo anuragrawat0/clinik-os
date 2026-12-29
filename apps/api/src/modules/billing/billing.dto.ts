@@ -419,6 +419,8 @@ export class PortalInvoiceDto {
   status!: 'issued' | 'partially_paid' | 'paid' | 'void';
   @ApiProperty({ type: Date }) issuedAt!: Date;
   @ApiProperty({ type: String, format: 'date', nullable: true }) dueDate!: string | null;
+  @ApiProperty({ type: Number }) subtotalMinor!: number;
+  @ApiProperty({ type: Number }) discountMinor!: number;
   @ApiProperty({ type: Number }) totalMinor!: number;
   @ApiProperty({ type: Number }) amountPaidMinor!: number;
   @ApiProperty({ type: Number }) balanceMinor!: number;

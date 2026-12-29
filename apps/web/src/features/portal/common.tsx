@@ -25,11 +25,13 @@ export const options = { gcTime: 0, retry: false, refetchOnWindowFocus: false } 
 /** The coloured band at the top of every portal page. */
 export function PortalHeader({
   title,
+  patientName,
   signOut = false,
   action,
   children,
 }: {
   title: string;
+  patientName?: string;
   signOut?: boolean;
   action?: { label: string; run: () => void };
   children?: ReactNode;
@@ -51,9 +53,12 @@ export function PortalHeader({
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="min-w-0 text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em] wrap-anywhere">
-            {title}
-          </h1>
+          <div className="grid min-w-0 gap-1 wrap-anywhere">
+            <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em]">
+              {title}
+            </h1>
+            {patientName && <p className="m-0 text-lg leading-6">{patientName}</p>}
+          </div>
           {action && (
             <Button
               tone="ghost"

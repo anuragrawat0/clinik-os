@@ -33,6 +33,24 @@ When only a filter, date, tab or branch changes, the old rows stay on screen, di
 - Video visits, Join video visit, My invoices and Payment status start with **Back to portal**. It is hidden from selecting Pay until the attempt fails, and on Payment status until the payment is confirmed, the page gives up or the invoice cannot be read. **My invoices** on Payment status follows the same rule.
 - **Sign out** asks first in the staff menu, the portal and the account page. An ended session goes to sign-in without a question.
 
+## Patient name in the portal
+
+`GET /portal/profiles` returns `patientName` for each profile, from the active patient that is already linked to the signed-in user. The access checks are unchanged. The portal shows it under the clinic name and beside each clinic in **Choose a clinic**, so a person with several profiles can tell them apart. The name never goes into the tab title, the address, logs, audit metadata or browser storage, and it leaves the header at once on **Switch clinic**.
+
+## Discounts on portal bills
+
+A portal bill also returns `subtotalMinor` and `discountMinor`, as stored on the invoice. With a discount, the bill shows **Subtotal**, **Discount** (with a minus sign), **Total** and **Paid** as separate rows. Without one it shows only **Total** and **Paid**. This covers Overview, Bills, My invoices and Payment status, which share one bill card. The browser never works out an amount, and the payment history does not mention the discount.
+
+No amount, payment or Stripe rule changed, and patients still get no staff name or note. A bill with a full discount cannot be issued (`INVOICE_TOTAL_ZERO`), so patients do not see one.
+
+## Mail errors in the log
+
+A failed email also logs `networkCode`, such as `ECONNREFUSED`, for account emails and reminders. Nodemailer replaces that code with its own, such as `ESOCKET`, which does not say what went wrong. Only codes on the shared allowlist are logged, never the message, address, recipient or token. The forgotten password page still gives the same answer for every email.
+
+## Button colours
+
+**Sign out?** and **Reactivate patient?** use the normal green button, because they destroy nothing. Other questions stay red.
+
 ## Wording
 
 - A paid invoice says **Paid in full**. Any other invoice says **Amount due**.

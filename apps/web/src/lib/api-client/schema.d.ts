@@ -3466,6 +3466,8 @@ export interface components {
             issuedAt: string;
             /** Format: date */
             dueDate: string | null;
+            subtotalMinor: number;
+            discountMinor: number;
             totalMinor: number;
             amountPaidMinor: number;
             balanceMinor: number;
@@ -3520,6 +3522,7 @@ export interface components {
         LinkedProfileDto: {
             /** @description Opaque profile reference valid only in this session */
             patientId: string;
+            patientName: string;
             clinic: string;
             timezone: string;
             slug: string;

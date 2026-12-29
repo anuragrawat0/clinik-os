@@ -139,6 +139,8 @@ function portalInvoice(overrides: Partial<Schema['PortalInvoiceDto']> = {}) {
     status: 'issued',
     issuedAt: stamp,
     dueDate: null,
+    subtotalMinor: 123_450,
+    discountMinor: 0,
     totalMinor: 123_450,
     amountPaidMinor: 0,
     balanceMinor: 123_450,

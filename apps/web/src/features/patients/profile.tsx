@@ -244,6 +244,7 @@ export function PatientProfileContent({
           title="Reactivate patient?"
           message="This patient can be booked again. Visits that were cancelled are not restored. Book again any that are still needed."
           submit="Reactivate"
+          tone="primary"
           onClose={() => setReactivating(false)}
           action={async () => {
             await reactivate.mutateAsync({ kind: 'reactivate' });

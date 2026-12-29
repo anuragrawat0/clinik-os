@@ -157,6 +157,8 @@ export class PortalBillingService {
       status,
       issuedAt: invoice.issuedAt ?? invoice.createdAt,
       dueDate: invoice.dueDate,
+      subtotalMinor: invoice.subtotalMinor,
+      discountMinor: invoice.discountMinor,
       totalMinor: invoice.totalMinor,
       amountPaidMinor: invoice.amountPaidMinor,
       balanceMinor: balanceMinor(invoice),

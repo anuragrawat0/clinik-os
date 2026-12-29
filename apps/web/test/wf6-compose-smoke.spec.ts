@@ -374,8 +374,8 @@ test('WF-6 self-registration through settlement on a mobile portal', async ({
   await button('Register').click();
   await check(patient.getByText(/Registration received/)).toBeVisible();
   await patient.getByRole('link', { name: 'Open portal' }).click();
-  await check(button('WF6 Second Clinic')).toBeVisible();
-  await check(button('WF6 Clinic')).toBeVisible();
+  await check(button('WF6 Second Clinic · Synthetic WF6patient')).toBeVisible();
+  await check(button('WF6 Clinic · Synthetic WF6patient')).toBeVisible();
   console.info('WF-6 no active profile and signed-in second clinic enrollment passed');
 });
 

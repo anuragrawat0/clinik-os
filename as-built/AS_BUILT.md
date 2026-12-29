@@ -169,6 +169,9 @@ M5 shared changes:
 ## Review and UI fixes
 
 - [D73](adr/D73-review-fixes-and-reactivation.md) adds `POST /patients/:patientId/reactivate` for an ordinarily deactivated patient. It uses the deactivation roles, locks and self-action rule and reads the reason from the audit trail. Duplicates, deceased patients and unclear reasons are refused. Cancelled visits stay cancelled.
+- [D73](adr/D73-review-fixes-and-reactivation.md) also adds `patientName` to `GET /portal/profiles`, for the signed-in user's own profiles only. The portal shows it in the header and in the clinic chooser.
+- Portal bills return the stored `subtotalMinor` and `discountMinor` and show both when there is a discount. [D73](adr/D73-review-fixes-and-reactivation.md)
+- A failed email logs an allowlisted `networkCode` beside Nodemailer's own code, in the API and the worker.
 - A changed filter, date, tab or branch keeps the old rows dimmed and out of reach until the new ones arrive. Rows never cross a user, clinic, patient, doctor or portal profile, and a 401, 403 or 404 removes them at once.
 - Every successful chart refresh drops the older lab results and visits. The End call error shows in the title row of the sticky video card. [D72](adr/D72-chart-pages.md)
 - Portal pages without tabs start with Back to portal, except during a payment. Signing out asks first. Every dialog has a visible way out.
