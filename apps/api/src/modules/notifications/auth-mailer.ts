@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createTransport, type SendMailOptions } from 'nodemailer';
 import type { ApiConfig } from '../../core/config/config';
 import { logger } from '../../core/logging/logger';
-import { errorClass, errorCode } from '../../core/logging/startup-failure';
+import { errorClass, errorCode, mailNetworkCode } from '../../core/logging/startup-failure';
 
 export const AUTH_MAIL_TRANSPORT = Symbol('AUTH_MAIL_TRANSPORT');
 export const AUTH_MAIL_CONFIG = Symbol('AUTH_MAIL_CONFIG');
@@ -49,6 +49,7 @@ function logDeliveryFailure(error: unknown): void {
     {
       errorClass: errorClass(error),
       systemCode: errorCode(error),
+      networkCode: mailNetworkCode(error),
       responseCode:
         typeof responseCode === 'number' &&
         Number.isInteger(responseCode) &&

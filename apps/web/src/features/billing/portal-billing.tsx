@@ -90,6 +90,40 @@ function PayButton({ invoice }: { invoice: PortalInvoice }) {
   );
 }
 
+function BillRow({ label, minor, minus }: { label: string; minor: number; minus?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt>{label}</dt>
+      <dd className="m-0 shrink-0">
+        {/* Screen readers often skip a minus sign, so the word is there for them. */}
+        {minus && (
+          <>
+            <span aria-hidden>−</span>
+            <span className="sr-only">minus </span>
+          </>
+        )}
+        <Money minor={minor} />
+      </dd>
+    </div>
+  );
+}
+
+/** Every amount is the stored one. Nothing is added up here. */
+function BillTotals({ invoice }: { invoice: PortalInvoice }) {
+  return (
+    <dl className="m-0 grid gap-1 border-t border-border pt-3.5 text-sm text-muted-foreground">
+      {invoice.discountMinor > 0 && (
+        <>
+          <BillRow label="Subtotal" minor={invoice.subtotalMinor} />
+          <BillRow label="Discount" minor={invoice.discountMinor} minus />
+        </>
+      )}
+      <BillRow label="Total" minor={invoice.totalMinor} />
+      <BillRow label="Paid" minor={invoice.amountPaidMinor} />
+    </dl>
+  );
+}
+
 export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; pay?: boolean }) {
   return (
     <Card className="grid gap-3.5 p-[18px]" aria-label={`Invoice ${invoice.invoiceNumber}`}>
@@ -120,13 +154,13 @@ export function InvoiceCard({ invoice, pay = true }: { invoice: PortalInvoice; p
             <span className="min-w-0">
               {item.description} × {item.quantity}
             </span>
-            <Money minor={item.lineSubtotalMinor} />
+            <span className="shrink-0">
+              <Money minor={item.lineSubtotalMinor} />
+            </span>
           </li>
         ))}
       </ul>
-      <p className="text-sm text-muted-foreground">
-        Total <Money minor={invoice.totalMinor} /> · Paid <Money minor={invoice.amountPaidMinor} />
-      </p>
+      <BillTotals invoice={invoice} />
       {invoice.claims.length > 0 && (
         <ul className="grid gap-2" aria-label="Insurance claims">
           {invoice.claims.map((claim) => (

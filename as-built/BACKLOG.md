@@ -10,6 +10,7 @@
 - **D67 · Branch name in the cancellation preview.** Show the branch name for each visit before deactivation or duplicate marking. The preview covers every branch but shows only the time, zone and visit mode. [D67](adr/D67-inactive-charts.md)
 - **D73 · Reactivating a duplicate.** A chart marked as a duplicate by mistake cannot be reactivated in the app. Undoing it also has to consider a portal link that moved to the surviving chart. [D73](adr/D73-review-fixes-and-reactivation.md)
 - **D73 · Browser cache of doctor schedules, members and the audit log.** These reads never had `gcTime: 0` and stay in memory for up to five minutes after leaving a screen. They are removed at sign-out and when the user changes. Consider the same setting there.
+- **API tests that send real mail.** Some existing API tests keep the real mail transport and send to port 1025 on this PC. With Mailpit running, each full run leaves 4 synthetic messages in it. They should use a fake transport or a closed port. Until then, set `SMTP_PORT=1` for the run.
 - **Two `demo:setup` runs started together.** On a slow machine the waiting run can reach the 10 s statement timeout while the first holds the setup lock. It fails before it writes anything and can be repeated. Consider a longer wait or a clear "already running" message. [M7 verification](M7_VERIFICATION.md#full-test-runs)
 - **A46-F04 · Appointment picker and cancelled-visit badge.** Add both when the invoice builder supports appointment links under D62.
 

@@ -20,6 +20,7 @@ export type Profile = TenantOperation & {
   clinic: string;
   timezone: string;
   reference: string;
+  patientName: string;
 };
 type Selector = { reference: string } | { slug: string } | { appointmentId: string };
 
@@ -110,7 +111,12 @@ export class PortalAccess {
           }
           if (write && (await lockOrganization(tx, orgId)).status !== 'active') notFound();
           const [patient] = await tx
-            .select({ patientId: patients.id, verification: patients.verificationStatus })
+            .select({
+              patientId: patients.id,
+              verification: patients.verificationStatus,
+              firstName: patients.firstName,
+              lastName: patients.lastName,
+            })
             .from(patientAccounts)
             .innerJoin(
               patients,
@@ -133,6 +139,7 @@ export class PortalAccess {
             slug,
             reference,
             patientId: patient.patientId,
+            patientName: `${patient.firstName} ${patient.lastName}`,
             verified: patient.verification === 'verified',
           };
           results.push(await work(profile));
@@ -151,6 +158,7 @@ export class PortalAccess {
       await this.read(profile, 'profile', requestId);
       return {
         patientId: profile.reference,
+        patientName: profile.patientName,
         clinic: profile.clinic,
         timezone: profile.timezone,
         slug: profile.slug,

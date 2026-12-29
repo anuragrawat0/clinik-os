@@ -20,6 +20,8 @@ export const invoice = (values: object = {}) => ({
   status: 'issued',
   issuedAt: now,
   dueDate: null,
+  subtotalMinor: 80_000,
+  discountMinor: 0,
   totalMinor: 80_000,
   amountPaidMinor: 30_000,
   balanceMinor: 50_000,
@@ -79,10 +81,11 @@ function portalAnswer({ path, query, method }: Call): Reply | undefined {
   if (path === '/portal/profiles')
     return {
       json: [
-        ['p1', 'Lotus Clinic', 'lotus'],
-        ['p2', 'Fern Clinic', 'fern'],
-      ].map(([patientId, clinic, slug]) => ({
+        ['p1', 'Lotus Clinic', 'lotus', 'Asha Synthetic'],
+        ['p2', 'Fern Clinic', 'fern', 'Ravi Synthetic'],
+      ].map(([patientId, clinic, slug, patientName]) => ({
         patientId,
+        patientName,
         clinic,
         slug,
         timezone: 'Asia/Kolkata',

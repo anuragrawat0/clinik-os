@@ -1,4 +1,4 @@
-import { knownS3Error, networkErrorClass, systemErrorCode } from '@clinik/shared';
+import { knownS3Error, knownSystemCode, networkErrorClass, systemErrorCode } from '@clinik/shared';
 import { DatabaseError } from 'pg';
 import type { Logger } from 'pino';
 import { ZodError } from 'zod';
@@ -97,6 +97,13 @@ export function errorCode(error: unknown): string | undefined {
   if (error instanceof DatabaseError)
     return /^[A-Z0-9]{5}$/.test(error.code) ? error.code : undefined;
   return /^[A-Z][A-Z0-9_]{1,31}$/.test(error.code) ? error.code : undefined;
+}
+
+/** The network code behind a mail error. Nodemailer moves it to `originalCode`, under its own `code`. */
+export function mailNetworkCode(error: unknown): string | undefined {
+  return error instanceof Error && 'originalCode' in error
+    ? knownSystemCode(error.originalCode)
+    : undefined;
 }
 
 export function errorConstraint(error: unknown): string | undefined {

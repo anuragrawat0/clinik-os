@@ -168,6 +168,7 @@ const portalAnswers = {
   '/api/v1/portal/profiles': [
     {
       patientId: id(50),
+      patientName: 'Synthetic Patient',
       clinic: 'Lotus Clinic',
       timezone: 'Asia/Kolkata',
       slug: 'lotus',
@@ -195,6 +196,8 @@ const portalAnswers = {
       status: 'issued',
       issuedAt: now,
       dueDate: null,
+      subtotalMinor: 80_000,
+      discountMinor: 0,
       totalMinor: 80_000,
       amountPaidMinor: 30_000,
       balanceMinor: 50_000,
