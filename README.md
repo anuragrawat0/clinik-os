@@ -151,7 +151,7 @@ Open <http://127.0.0.1:3000> and sign in with one of these emails. Then choose *
 | `demo-doctor@example.test`  | Doctor       |
 | `demo-patient@example.test` | Patient      |
 
-Emails sent by the app appear in Mailpit at <http://127.0.0.1:8025>. The [demo script](as-built/DEMO_SCRIPT.md) walks through six complete workflows.
+Emails sent by the app appear in Mailpit at <http://127.0.0.1:8025>.
 
 ### Start empty instead
 
@@ -177,9 +177,28 @@ pnpm exec playwright install chromium
 pnpm test
 ```
 
+### Run without Docker for the API, worker and web
+
+You need Node.js 22.12 or a later 22 release. Do step 1 first. PostgreSQL, MinIO and Mailpit stay in Docker.
+
+```sh
+docker compose stop api worker web
+corepack enable
+pnpm install --frozen-lockfile
+pnpm --filter @clinik/shared build
+```
+
+Copy `.env.host.example` to `.env.host`. Then run each command in its own terminal:
+
+```sh
+pnpm --filter @clinik/api start:dev
+pnpm --filter @clinik/api worker:dev
+pnpm --filter @clinik/web dev
+```
+
 There are 1,242 API tests and 446 web tests. On 30 December 2026 all of them passed, but four API tests first failed on a busy computer and passed when run again on their own. A full run took about 20 minutes.
 
-GitHub Actions also starts the whole app in Docker and runs six workflows from start to finish, from setting up a clinic to a patient paying a bill. [CI workflow](.github/workflows/ci.yml)
+GitHub Actions also starts the whole app in Docker and runs six workflows from start to finish, from setting up a clinic to a patient paying a bill.
 
 ## Known limits
 
