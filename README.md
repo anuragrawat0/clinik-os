@@ -88,11 +88,11 @@ The API and the worker are one codebase that runs as two processes. The browser 
 
 **Keeping clinics separate.** Every table that belongs to a clinic has a PostgreSQL row-level security rule, so the database itself hides other clinics' rows. Each request sets its clinic inside one transaction, and the app's database user cannot turn the rule off. [Security rule](apps/api/migrations/0001_foundations.up.sql#L58) · [Transaction code](apps/api/src/core/db/transaction-context.ts)
 
-**Preventing double booking.** A PostgreSQL constraint refuses two active visits that overlap for the same doctor or the same patient. If two people book the same slot at once, one succeeds and the other sees a clear message. [Constraint](apps/api/migrations/0007_m2c_appointments.up.sql#L52) · [Decision D40](as-built/adr/D40-appointment-booking.md)
+**Preventing double booking.** A PostgreSQL constraint refuses two active visits that overlap for the same doctor or the same patient. If two people book the same slot at once, one succeeds and the other sees a clear message. [Constraint](apps/api/migrations/0007_m2c_appointments.up.sql#L52)
 
-**Logging every chart read.** When staff open a chart, the API writes a log entry before it sends the data. If the entry cannot be saved, the chart is not shown. [Code](apps/api/src/core/access/clinical-read.interceptor.ts) · [Decision D46](as-built/adr/D46-clinical-read-audit.md)
+**Logging every chart read.** When staff open a chart, the API writes a log entry before it sends the data. If the entry cannot be saved, the chart is not shown. [Code](apps/api/src/core/access/clinical-read.interceptor.ts)
 
-**Confirming online payments.** An online payment counts only when Stripe's signed message arrives and its amount matches. Returning to the "paid" page changes nothing by itself. [Code](apps/api/src/modules/billing/webhook.service.ts) · [Decision D60](as-built/adr/D60-portal-checkout-and-webhooks.md)
+**Confirming online payments.** An online payment counts only when Stripe's signed message arrives and its amount matches. Returning to the "paid" page changes nothing by itself. [Code](apps/api/src/modules/billing/webhook.service.ts)
 
 ## Quick start
 
