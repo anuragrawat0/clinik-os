@@ -2,7 +2,7 @@
 
 The six baseline docs are frozen at v1.2. ADRs in this folder and `as-built/AS_BUILT.md` override them where they conflict. Read these first.
 
-The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE_DESIGN](../../docs/DATABASE_DESIGN.md), [RBAC_MATRIX](../../docs/RBAC_MATRIX.md), [DEVELOPMENT_ROADMAP](../../docs/DEVELOPMENT_ROADMAP.md), [LOCAL_DEVELOPMENT](../../docs/LOCAL_DEVELOPMENT.md), and [PROJECT_CONTEXT](../../docs/PROJECT_CONTEXT.md). See [AS_BUILT.md](../AS_BUILT.md) for the implementation record and [STATUS.md](../STATUS.md) for verification.
+The baseline documents are [ARCHITECTURE](../../docs/ARCHITECTURE.md), [DATABASE_DESIGN](../../docs/DATABASE_DESIGN.md), [RBAC_MATRIX](../../docs/RBAC_MATRIX.md), [DEVELOPMENT_ROADMAP](../../docs/DEVELOPMENT_ROADMAP.md), [LOCAL_DEVELOPMENT](../../docs/LOCAL_DEVELOPMENT.md), and [PROJECT_CONTEXT](../../docs/PROJECT_CONTEXT.md). See [AS_BUILT.md](../AS_BUILT.md) for the implementation record.
 
 | ID                                           | Title                                               | Status                | Baseline sections superseded or clarified                |
 | -------------------------------------------- | --------------------------------------------------- | --------------------- | -------------------------------------------------------- |

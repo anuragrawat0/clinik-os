@@ -1,6 +1,6 @@
 # D61 · Money in integer paise, INR only
 
-**Status:** Accepted, implemented in M5. Revised after the [M5 review](../audits/2026-12-15-m5-review.md). **Owner decisions:** M5 prompt and M5 review-fix prompt.
+**Status:** Accepted, implemented in M5. Revised after the M5 review of 2026-12-15. **Owner decisions:** M5 prompt and M5 review-fix prompt.
 
 All amounts are `bigint` columns ending in `_minor`, holding paise, and are handled as safe integers in TypeScript. INR is the only currency: invoices store `currency = 'INR'` under a CHECK, and Stripe sessions use `inr`. There is no tax or GST (D11r).
 

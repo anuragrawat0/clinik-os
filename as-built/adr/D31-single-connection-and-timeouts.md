@@ -2,7 +2,7 @@
 
 ## Context
 
-The M1 audit found that ownership-transfer denial processing could hold the tenant transaction open while waiting for a second pool connection. Under concurrent requests the pool could fill with transactions waiting for each other to release a connection. See [M1 audit B-1](../audits/2026-11-28-m1-audit.md#blocker).
+The M1 audit found that ownership-transfer denial processing could hold the tenant transaction open while waiting for a second pool connection. Under concurrent requests the pool could fill with transactions waiting for each other to release a connection. This was finding B-1, the audit's only blocker.
 
 ## Decision
 

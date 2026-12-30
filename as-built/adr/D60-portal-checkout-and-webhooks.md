@@ -1,6 +1,6 @@
 # D60 · Portal Stripe Checkout and webhooks
 
-**Status:** Accepted, implemented in M5. Revised after the [M5 review](../audits/2026-12-15-m5-review.md). **Owner decisions:** M5 prompt and M5 review-fix prompt.
+**Status:** Accepted, implemented in M5. Revised after the M5 review of 2026-12-15. **Owner decisions:** M5 prompt and M5 review-fix prompt.
 
 ## Checkout
 
@@ -42,7 +42,7 @@ Checkout is a hosted redirect. The web has no Stripe client-side JavaScript and 
 - A completed session for an invoice voided in the meantime records the payment as succeeded with `failure_reason = refund_due` and `needs_refund = true`, is audited, and leaves the void invoice unchanged. Refunds are in the backlog.
 - The stored payload is an allowlist: session ID, status, amount, currency, payment intent and our metadata IDs. Customer details, emails and the signature are never stored or logged.
 
-Known limit: only `checkout.session.completed` is processed. A payment method that confirms later (`checkout.session.async_payment_succeeded`) would leave the payment `pending` and the invoice unpaid. Use immediate methods such as cards, or handle those events first. [Backlog](../BACKLOG.md)
+Known limit: only `checkout.session.completed` is processed. A payment method that confirms later (`checkout.session.async_payment_succeeded`) would leave the payment `pending` and the invoice unpaid. Use immediate methods such as cards, or handle those events first.
 
 ## Permission
 
